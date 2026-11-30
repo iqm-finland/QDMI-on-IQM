@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from iqm.qdmi import IQM_QDMI_CMAKE_DIR, IQM_QDMI_INCLUDE_DIR, IQM_QDMI_LIBRARY_PATH, __version__
+from iqm.qdmi import IQM_QDMI_CATALOG_PATH, IQM_QDMI_CMAKE_DIR, IQM_QDMI_INCLUDE_DIR, IQM_QDMI_LIBRARY_PATH, __version__
 
 if TYPE_CHECKING:
     from pytest_console_scripts import ScriptRunner
@@ -61,3 +61,10 @@ def test_cli_lib_path(script_runner: ScriptRunner) -> None:
     result = script_runner.run(["iqm-qdmi", "--lib_path"])
     assert result.success
     assert str(IQM_QDMI_LIBRARY_PATH) in result.stdout
+
+
+def test_cli_catalog_path(script_runner: ScriptRunner) -> None:
+    """Print the installed manifest path."""
+    result = script_runner.run(["iqm-qdmi", "--catalog_path"])
+    assert result.success
+    assert result.stdout.strip() == str(IQM_QDMI_CATALOG_PATH)

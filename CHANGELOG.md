@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Expose the installed device catalogue path with `iqm-qdmi --catalog_path`
+  and `iqm.qdmi.IQM_QDMI_CATALOG_PATH` ([#368]) ([**@burgholzer**]).
 - 📦 Ship installable C++ archives for Linux, macOS, and Windows with GitHub
   Releases ([#270]) ([**@marcelwa**], [**@denialhaag**])
 
@@ -389,6 +391,7 @@ Compatible with QDMI `v1.3.0`.
 
 <!-- PR links -->
 
+[#368]: https://github.com/iqm-finland/QDMI-on-IQM/pull/368
 [#355]: https://github.com/iqm-finland/QDMI-on-IQM/pull/355
 [#341]: https://github.com/iqm-finland/QDMI-on-IQM/pull/341
 [#334]: https://github.com/iqm-finland/QDMI-on-IQM/pull/334

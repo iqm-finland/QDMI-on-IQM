@@ -208,6 +208,14 @@ The helper copies the MQT Core QDMI driver, device library, and manifest beside
 the application. The driver resolves relative library paths from the manifest
 directory.
 
+Use `iqm-qdmi --catalog_path` to print the absolute path to the packaged device
+catalogue. Python code can read the same path from
+`iqm.qdmi.IQM_QDMI_CATALOG_PATH`.
+
+```bash
+export MQT_CORE_QDMI_CONFIG_FILE="$(iqm-qdmi --catalog_path)"
+```
+
 Python consumers use installed entry-point metadata to discover the manifest
 without importing provider code or loading the native library. The Python
 package advertises its manifest with:

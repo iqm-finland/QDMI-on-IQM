@@ -27,6 +27,7 @@ from pathlib import Path
 from mqt.core.qdmi import builtin_driver
 
 from iqm.qdmi import (
+    IQM_QDMI_CATALOG_PATH,
     IQM_QDMI_CMAKE_DIR,
     IQM_QDMI_DEVICE_ID,
     IQM_QDMI_INCLUDE_DIR,
@@ -81,6 +82,7 @@ def test_paths_are_pathlib_objects() -> None:
     assert isinstance(IQM_QDMI_INCLUDE_DIR, Path)
     assert isinstance(IQM_QDMI_CMAKE_DIR, Path)
     assert isinstance(IQM_QDMI_LIBRARY_PATH, Path)
+    assert isinstance(IQM_QDMI_CATALOG_PATH, Path)
 
 
 def test_paths_are_absolute() -> None:
@@ -88,13 +90,14 @@ def test_paths_are_absolute() -> None:
     assert IQM_QDMI_INCLUDE_DIR.is_absolute()
     assert IQM_QDMI_CMAKE_DIR.is_absolute()
     assert IQM_QDMI_LIBRARY_PATH.is_absolute()
+    assert IQM_QDMI_CATALOG_PATH.is_absolute()
 
 
 def test_installed_manifest() -> None:
     """Publish each Resonance preset and discover it without opening devices."""
     entries = [entry for entry in distribution("iqm-qdmi").entry_points if entry.group == "mqt.core.qdmi.manifests"]
     assert [(entry.name, entry.value) for entry in entries] == [("iqm", "iqm.qdmi")]
-    manifest = IQM_QDMI_LIBRARY_PATH.with_name("iqm-qdmi-device.qdmi.json")
+    manifest = IQM_QDMI_CATALOG_PATH
     devices = json.loads(manifest.read_text())["qdmi"]["devices"]
     aliases = {
         IQM_QDMI_DEVICE_ID: None,
