@@ -127,7 +127,8 @@ struct IQM_QDMI_Device_Session_impl_d {
   bool supports_calibration_jobs_ = false;
 
   /// Sites of the device
-  std::vector<std::unique_ptr<IQM_QDMI_Site_impl_d>> sites_;
+  std::unordered_map<IQM_QDMI_Site, std::unique_ptr<IQM_QDMI_Site_impl_d>>
+      sites_;
   std::vector<IQM_QDMI_Site_impl_d *> sites_ptr_;
   std::unordered_map<std::string, IQM_QDMI_Site_impl_d *> sites_map_;
 
@@ -467,12 +468,12 @@ int Process_static_quantum_architecture(IQM_QDMI_Device_Session session) {
   session->sites_map_.reserve(total_sites);
 
   const auto add_site = [&](const std::string &site_name, size_t site_index) {
-    auto &site =
-        session->sites_.emplace_back(std::make_unique<IQM_QDMI_Site_impl_d>());
+    auto site = std::make_unique<IQM_QDMI_Site_impl_d>();
     site->name_ = site_name;
     site->id_ = site_index;
     session->sites_ptr_.emplace_back(site.get());
     session->sites_map_[site->name_] = site.get();
+    session->sites_.emplace(site.get(), std::move(site));
   };
 
   for (size_t i = 0; i < num_qubits; ++i) {
@@ -713,7 +714,7 @@ int Process_calibration_metrics(IQM_QDMI_Device_Session session) {
     metrics[dut_field] = value;
   }
 
-  for (const auto &qubit : session->sites_) {
+  for (auto *const qubit : session->sites_ptr_) {
     const std::string t1_key =
         "characterization.model." + qubit->name_ + ".t1_time";
     if (const auto t1_value = metrics.find(t1_key); t1_value != metrics.end()) {
@@ -2350,8 +2351,7 @@ int IQM_QDMI_device_session_query_site_property(IQM_QDMI_Device_Session session,
   if (session->session_status_ != IQM_QDMI_DEVICE_SESSION_STATUS::INITIALIZED) {
     return QDMI_ERROR_BADSTATE;
   }
-  if (std::ranges::find(session->sites_ptr_, site) ==
-      session->sites_ptr_.end()) {
+  if (!session->sites_.contains(site)) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
   ADD_SINGLE_VALUE_PROPERTY(QDMI_SITE_PROPERTY_INDEX, size_t, site->id_, prop,
@@ -2391,8 +2391,28 @@ int IQM_QDMI_device_session_query_operation_property(
   }
   const auto &available_sites_for_op = operation_it->second;
   const auto num_op_sites = available_sites_for_op.front().size();
+  if (sites != nullptr &&
+      !std::all_of(sites, sites + num_sites, [session](const auto site) {
+        return session->sites_.contains(site);
+      })) {
+    return QDMI_ERROR_INVALIDARGUMENT;
+  }
+  ADD_STRING_PROPERTY(QDMI_OPERATION_PROPERTY_NAME, operation->name_.c_str(),
+                      prop, size, value, size_ret)
+  ADD_SINGLE_VALUE_PROPERTY(QDMI_OPERATION_PROPERTY_QUBITSNUM, size_t,
+                            num_op_sites, prop, size, value, size_ret)
   if (sites != nullptr && num_sites != num_op_sites) {
     return QDMI_ERROR_INVALIDARGUMENT;
+  }
+
+  if (prop == QDMI_OPERATION_PROPERTY_SITES) {
+    std::vector<IQM_QDMI_Site> sites_list;
+    sites_list.reserve(num_op_sites * available_sites_for_op.size());
+    for (const auto &site_group : available_sites_for_op) {
+      sites_list.insert(sites_list.end(), site_group.begin(), site_group.end());
+    }
+    ADD_LIST_PROPERTY(QDMI_OPERATION_PROPERTY_SITES, IQM_QDMI_Site, sites_list,
+                      prop, size, value, size_ret);
   }
 
   if (sites != nullptr) {
@@ -2411,19 +2431,6 @@ int IQM_QDMI_device_session_query_operation_property(
     if (it == available_sites_for_op.end()) {
       return QDMI_ERROR_INVALIDARGUMENT;
     }
-  }
-  ADD_STRING_PROPERTY(QDMI_OPERATION_PROPERTY_NAME, operation->name_.c_str(),
-                      prop, size, value, size_ret)
-  ADD_SINGLE_VALUE_PROPERTY(QDMI_OPERATION_PROPERTY_QUBITSNUM, size_t,
-                            num_op_sites, prop, size, value, size_ret)
-  if (prop == QDMI_OPERATION_PROPERTY_SITES) {
-    std::vector<IQM_QDMI_Site> sites_list;
-    sites_list.reserve(num_op_sites * available_sites_for_op.size());
-    for (const auto &site_group : available_sites_for_op) {
-      sites_list.insert(sites_list.end(), site_group.begin(), site_group.end());
-    }
-    ADD_LIST_PROPERTY(QDMI_OPERATION_PROPERTY_SITES, IQM_QDMI_Site, sites_list,
-                      prop, size, value, size_ret);
   }
   size_t num_op_params = 0;
   if (operation->name_ == "prx") {

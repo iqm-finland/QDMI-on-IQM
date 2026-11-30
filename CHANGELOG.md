@@ -21,8 +21,9 @@ releases may include breaking changes.
 
 ### Fixed
 
-- 🐛 Reject site and operation queries on uninitialized sessions or with handles
-  from another session ([#367]) ([**@marcelwa**]).
+- 🐛 Reject site and operation queries on uninitialized sessions or with foreign
+  handles. Report operation query failures through QDMI status codes ([#367])
+  ([**@marcelwa**]).
 
 ## [1.6.1] - 2026-11-15
 

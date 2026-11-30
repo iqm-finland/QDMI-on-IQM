@@ -2954,6 +2954,10 @@ TEST_F(DeviceIntegrationMockTest, PropertyQueriesRequireTheOwningSession) {
   ASSERT_FALSE(sites.empty());
   auto *const operation = Query_operation(session, "prx");
   ASSERT_NE(operation, nullptr);
+  EXPECT_EQ(IQM_QDMI_device_session_query_operation_property(
+                session, operation, sites.size(), sites.data(), 0, nullptr,
+                QDMI_OPERATION_PROPERTY_NAME, 0, nullptr, nullptr),
+            QDMI_SUCCESS);
 
   IQM_QDMI_Device_Session other = nullptr;
   ASSERT_EQ(IQM_QDMI_device_session_alloc(&other), QDMI_SUCCESS);
