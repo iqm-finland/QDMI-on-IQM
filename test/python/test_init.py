@@ -19,6 +19,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import json
 from importlib.metadata import distribution
 from pathlib import Path
@@ -69,11 +70,10 @@ def test_cmake_dir_exists() -> None:
     assert "cmake" in str(IQM_QDMI_CMAKE_DIR)
 
 
-def test_library_path_exists() -> None:
-    """Test that IQM_QDMI_LIBRARY_PATH exists and is a file."""
-    assert IQM_QDMI_LIBRARY_PATH.exists()
-    assert IQM_QDMI_LIBRARY_PATH.is_file()
-    assert "iqm-qdmi-device" in str(IQM_QDMI_LIBRARY_PATH)
+def test_installed_library_loads() -> None:
+    """Load the packaged device library and resolve its QDMI entry point."""
+    library = ctypes.CDLL(str(IQM_QDMI_LIBRARY_PATH))
+    assert callable(library.IQM_QDMI_device_initialize)
 
 
 def test_paths_are_pathlib_objects() -> None:
