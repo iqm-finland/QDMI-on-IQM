@@ -19,6 +19,11 @@ releases may include breaking changes.
 
 - ⬆️ Require CMake 3.28 or newer for source builds ([#355]) ([**@denialhaag**])
 
+### Fixed
+
+- 🐛 Reject site and operation queries on uninitialized sessions or with handles
+  from another session ([#367]) ([**@marcelwa**]).
+
 ## [1.6.1] - 2026-11-15
 
 ### Changed
@@ -389,6 +394,7 @@ Compatible with QDMI `v1.3.0`.
 
 <!-- PR links -->
 
+[#367]: https://github.com/iqm-finland/QDMI-on-IQM/pull/367
 [#355]: https://github.com/iqm-finland/QDMI-on-IQM/pull/355
 [#341]: https://github.com/iqm-finland/QDMI-on-IQM/pull/341
 [#334]: https://github.com/iqm-finland/QDMI-on-IQM/pull/334

@@ -2347,6 +2347,13 @@ int IQM_QDMI_device_session_query_site_property(IQM_QDMI_Device_Session session,
       QDMI_IS_INVALID_ENUM_VALUE(prop, QDMI_SITE_PROPERTY)) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
+  if (session->session_status_ != IQM_QDMI_DEVICE_SESSION_STATUS::INITIALIZED) {
+    return QDMI_ERROR_BADSTATE;
+  }
+  if (std::ranges::find(session->sites_ptr_, site) ==
+      session->sites_ptr_.end()) {
+    return QDMI_ERROR_INVALIDARGUMENT;
+  }
   ADD_SINGLE_VALUE_PROPERTY(QDMI_SITE_PROPERTY_INDEX, size_t, site->id_, prop,
                             size, value, size_ret)
   if (site->t1_ > 0) {
@@ -2366,37 +2373,26 @@ int IQM_QDMI_device_session_query_operation_property(
     IQM_QDMI_Device_Session session, IQM_QDMI_Operation operation,
     const size_t num_sites, const IQM_QDMI_Site *sites, const size_t num_params,
     const double *params, const QDMI_Operation_Property prop, const size_t size,
-    void *value, size_t *size_ret) {
+    void *value, size_t *size_ret) try {
   if (session == nullptr || operation == nullptr ||
       (sites != nullptr && num_sites == 0) ||
       (params != nullptr && num_params == 0) ||
       (value != nullptr && size == 0) ||
-      QDMI_IS_INVALID_ENUM_VALUE(prop, QDMI_OPERATION_PROPERTY) ||
-      !session->operations_sites_map_.contains(operation) ||
-      session->operations_sites_map_.at(operation).empty()) {
+      QDMI_IS_INVALID_ENUM_VALUE(prop, QDMI_OPERATION_PROPERTY)) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
-  // General properties
-  ADD_STRING_PROPERTY(QDMI_OPERATION_PROPERTY_NAME, operation->name_.c_str(),
-                      prop, size, value, size_ret)
-
-  const auto &available_sites_for_op =
-      session->operations_sites_map_.at(operation);
+  if (session->session_status_ != IQM_QDMI_DEVICE_SESSION_STATUS::INITIALIZED) {
+    return QDMI_ERROR_BADSTATE;
+  }
+  const auto operation_it = session->operations_sites_map_.find(operation);
+  if (operation_it == session->operations_sites_map_.end() ||
+      operation_it->second.empty()) {
+    return QDMI_ERROR_INVALIDARGUMENT;
+  }
+  const auto &available_sites_for_op = operation_it->second;
   const auto num_op_sites = available_sites_for_op.front().size();
-  ADD_SINGLE_VALUE_PROPERTY(QDMI_OPERATION_PROPERTY_QUBITSNUM, size_t,
-                            num_op_sites, prop, size, value, size_ret)
   if (sites != nullptr && num_sites != num_op_sites) {
     return QDMI_ERROR_INVALIDARGUMENT;
-  }
-
-  if (prop == QDMI_OPERATION_PROPERTY_SITES) {
-    std::vector<IQM_QDMI_Site> sites_list;
-    sites_list.reserve(num_op_sites * available_sites_for_op.size());
-    for (const auto &site_group : available_sites_for_op) {
-      sites_list.insert(sites_list.end(), site_group.begin(), site_group.end());
-    }
-    ADD_LIST_PROPERTY(QDMI_OPERATION_PROPERTY_SITES, IQM_QDMI_Site, sites_list,
-                      prop, size, value, size_ret);
   }
 
   if (sites != nullptr) {
@@ -2415,6 +2411,19 @@ int IQM_QDMI_device_session_query_operation_property(
     if (it == available_sites_for_op.end()) {
       return QDMI_ERROR_INVALIDARGUMENT;
     }
+  }
+  ADD_STRING_PROPERTY(QDMI_OPERATION_PROPERTY_NAME, operation->name_.c_str(),
+                      prop, size, value, size_ret)
+  ADD_SINGLE_VALUE_PROPERTY(QDMI_OPERATION_PROPERTY_QUBITSNUM, size_t,
+                            num_op_sites, prop, size, value, size_ret)
+  if (prop == QDMI_OPERATION_PROPERTY_SITES) {
+    std::vector<IQM_QDMI_Site> sites_list;
+    sites_list.reserve(num_op_sites * available_sites_for_op.size());
+    for (const auto &site_group : available_sites_for_op) {
+      sites_list.insert(sites_list.end(), site_group.begin(), site_group.end());
+    }
+    ADD_LIST_PROPERTY(QDMI_OPERATION_PROPERTY_SITES, IQM_QDMI_Site, sites_list,
+                      prop, size, value, size_ret);
   }
   size_t num_op_params = 0;
   if (operation->name_ == "prx") {
@@ -2464,4 +2473,8 @@ int IQM_QDMI_device_session_query_operation_property(
   }
 
   return QDMI_ERROR_NOTSUPPORTED;
+} catch (const std::bad_alloc &) {
+  return QDMI_ERROR_OUTOFMEM;
+} catch (...) {
+  return QDMI_ERROR_FATAL;
 }
