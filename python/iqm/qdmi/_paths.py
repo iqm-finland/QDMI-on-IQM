@@ -65,9 +65,12 @@ def _resolve_library_dir() -> Path:
 
 
 IQM_QDMI_LIBRARY_DIR = _require_existing_path(_resolve_library_dir(), name="IQM_QDMI_LIBRARY_DIR")
+IQM_QDMI_CATALOG_PATH = _require_existing_path(
+    IQM_QDMI_LIBRARY_DIR / "iqm-qdmi-device.qdmi.json", name="IQM_QDMI_CATALOG_PATH"
+)
 
 library_files = sorted(
-    (path for path in IQM_QDMI_LIBRARY_DIR.glob("*iqm-qdmi-device*") if path.name != "iqm-qdmi-device.qdmi.json"),
+    (path for path in IQM_QDMI_LIBRARY_DIR.glob("*iqm-qdmi-device*") if path != IQM_QDMI_CATALOG_PATH),
     key=lambda path: path.name,
 )
 if not library_files:
