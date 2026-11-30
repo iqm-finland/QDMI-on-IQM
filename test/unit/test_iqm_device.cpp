@@ -2947,6 +2947,48 @@ IQM_QDMI_Operation Query_operation(IQM_QDMI_Device_Session session,
   return nullptr;
 }
 
+TEST_F(DeviceIntegrationMockTest, PropertyQueriesRequireTheOwningSession) {
+  queue_successful_initialization();
+  ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
+  const auto sites = Query_sites(session);
+  ASSERT_FALSE(sites.empty());
+  auto *const operation = Query_operation(session, "prx");
+  ASSERT_NE(operation, nullptr);
+  EXPECT_EQ(IQM_QDMI_device_session_query_operation_property(
+                session, operation, sites.size(), sites.data(), 0, nullptr,
+                QDMI_OPERATION_PROPERTY_NAME, 0, nullptr, nullptr),
+            QDMI_SUCCESS);
+
+  IQM_QDMI_Device_Session other = nullptr;
+  ASSERT_EQ(IQM_QDMI_device_session_alloc(&other), QDMI_SUCCESS);
+  const auto check_queries = [&](const int expected) {
+    EXPECT_EQ(IQM_QDMI_device_session_query_site_property(
+                  other, sites.front(), QDMI_SITE_PROPERTY_INDEX, 0, nullptr,
+                  nullptr),
+              expected);
+    EXPECT_EQ(IQM_QDMI_device_session_query_operation_property(
+                  other, operation, 0, nullptr, 0, nullptr,
+                  QDMI_OPERATION_PROPERTY_NAME, 0, nullptr, nullptr),
+              expected);
+  };
+  check_queries(QDMI_ERROR_BADSTATE);
+  const std::string base_url = "https://localhost";
+  EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
+                other, QDMI_DEVICE_SESSION_PARAMETER_BASEURL,
+                base_url.size() + 1, base_url.c_str()),
+            QDMI_SUCCESS);
+  queue_successful_initialization();
+  EXPECT_EQ(IQM_QDMI_device_session_init(other), QDMI_SUCCESS);
+  check_queries(QDMI_ERROR_INVALIDARGUMENT);
+  auto *const other_operation = Query_operation(other, "prx");
+  EXPECT_NE(other_operation, nullptr);
+  EXPECT_EQ(IQM_QDMI_device_session_query_operation_property(
+                other, other_operation, 1, sites.data(), 0, nullptr,
+                QDMI_OPERATION_PROPERTY_NAME, 0, nullptr, nullptr),
+            QDMI_ERROR_INVALIDARGUMENT);
+  IQM_QDMI_device_session_free(other);
+}
+
 /// The fidelity an initialized session reports for @p name on @p sites.
 int Query_fidelity(IQM_QDMI_Device_Session session, const std::string &name,
                    const std::vector<IQM_QDMI_Site> &sites, double &fidelity) {

@@ -127,7 +127,8 @@ struct IQM_QDMI_Device_Session_impl_d {
   bool supports_calibration_jobs_ = false;
 
   /// Sites of the device
-  std::vector<std::unique_ptr<IQM_QDMI_Site_impl_d>> sites_;
+  std::unordered_map<IQM_QDMI_Site, std::unique_ptr<IQM_QDMI_Site_impl_d>>
+      sites_;
   std::vector<IQM_QDMI_Site_impl_d *> sites_ptr_;
   std::unordered_map<std::string, IQM_QDMI_Site_impl_d *> sites_map_;
 
@@ -467,12 +468,12 @@ int Process_static_quantum_architecture(IQM_QDMI_Device_Session session) {
   session->sites_map_.reserve(total_sites);
 
   const auto add_site = [&](const std::string &site_name, size_t site_index) {
-    auto &site =
-        session->sites_.emplace_back(std::make_unique<IQM_QDMI_Site_impl_d>());
+    auto site = std::make_unique<IQM_QDMI_Site_impl_d>();
     site->name_ = site_name;
     site->id_ = site_index;
     session->sites_ptr_.emplace_back(site.get());
     session->sites_map_[site->name_] = site.get();
+    session->sites_.emplace(site.get(), std::move(site));
   };
 
   for (size_t i = 0; i < num_qubits; ++i) {
@@ -713,7 +714,7 @@ int Process_calibration_metrics(IQM_QDMI_Device_Session session) {
     metrics[dut_field] = value;
   }
 
-  for (const auto &qubit : session->sites_) {
+  for (auto *const qubit : session->sites_ptr_) {
     const std::string t1_key =
         "characterization.model." + qubit->name_ + ".t1_time";
     if (const auto t1_value = metrics.find(t1_key); t1_value != metrics.end()) {
@@ -2268,6 +2269,19 @@ QDMI_Device_Status Get_device_status(IQM_QDMI_Device_Session session) {
   }
   return QDMI_DEVICE_STATUS_IDLE;
 }
+
+/// Translate the active exception from a property query into a QDMI status.
+int Current_query_error() noexcept {
+  try {
+    throw;
+  } catch (const iqm::ClientAuthenticationError &) {
+    return QDMI_ERROR_PERMISSIONDENIED;
+  } catch (const std::bad_alloc &) {
+    return QDMI_ERROR_OUTOFMEM;
+  } catch (...) {
+    return QDMI_ERROR_FATAL;
+  }
+}
 } // namespace
 
 int IQM_QDMI_device_session_query_device_property(
@@ -2329,12 +2343,8 @@ int IQM_QDMI_device_session_query_device_property(
                       session->calibration_set_id_.c_str(), prop, size, value,
                       size_ret)
   return QDMI_ERROR_NOTSUPPORTED;
-} catch (const iqm::ClientAuthenticationError &) {
-  return QDMI_ERROR_PERMISSIONDENIED;
-} catch (const std::bad_alloc &) {
-  return QDMI_ERROR_OUTOFMEM;
 } catch (...) {
-  return QDMI_ERROR_FATAL;
+  return Current_query_error();
 }
 
 int IQM_QDMI_device_session_query_site_property(IQM_QDMI_Device_Session session,
@@ -2345,6 +2355,12 @@ int IQM_QDMI_device_session_query_site_property(IQM_QDMI_Device_Session session,
   if (session == nullptr || site == nullptr ||
       (value != nullptr && size == 0) ||
       QDMI_IS_INVALID_ENUM_VALUE(prop, QDMI_SITE_PROPERTY)) {
+    return QDMI_ERROR_INVALIDARGUMENT;
+  }
+  if (session->session_status_ != IQM_QDMI_DEVICE_SESSION_STATUS::INITIALIZED) {
+    return QDMI_ERROR_BADSTATE;
+  }
+  if (!session->sites_.contains(site)) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
   ADD_SINGLE_VALUE_PROPERTY(QDMI_SITE_PROPERTY_INDEX, size_t, site->id_, prop,
@@ -2366,23 +2382,32 @@ int IQM_QDMI_device_session_query_operation_property(
     IQM_QDMI_Device_Session session, IQM_QDMI_Operation operation,
     const size_t num_sites, const IQM_QDMI_Site *sites, const size_t num_params,
     const double *params, const QDMI_Operation_Property prop, const size_t size,
-    void *value, size_t *size_ret) {
+    void *value, size_t *size_ret) try {
   if (session == nullptr || operation == nullptr ||
       (sites != nullptr && num_sites == 0) ||
       (params != nullptr && num_params == 0) ||
       (value != nullptr && size == 0) ||
-      QDMI_IS_INVALID_ENUM_VALUE(prop, QDMI_OPERATION_PROPERTY) ||
-      !session->operations_sites_map_.contains(operation) ||
-      session->operations_sites_map_.at(operation).empty()) {
+      QDMI_IS_INVALID_ENUM_VALUE(prop, QDMI_OPERATION_PROPERTY)) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
-  // General properties
+  if (session->session_status_ != IQM_QDMI_DEVICE_SESSION_STATUS::INITIALIZED) {
+    return QDMI_ERROR_BADSTATE;
+  }
+  const auto operation_it = session->operations_sites_map_.find(operation);
+  if (operation_it == session->operations_sites_map_.end() ||
+      operation_it->second.empty()) {
+    return QDMI_ERROR_INVALIDARGUMENT;
+  }
+  const auto &available_sites_for_op = operation_it->second;
+  const auto num_op_sites = available_sites_for_op.front().size();
+  if (sites != nullptr &&
+      !std::all_of(sites, sites + num_sites, [session](const auto site) {
+        return session->sites_.contains(site);
+      })) {
+    return QDMI_ERROR_INVALIDARGUMENT;
+  }
   ADD_STRING_PROPERTY(QDMI_OPERATION_PROPERTY_NAME, operation->name_.c_str(),
                       prop, size, value, size_ret)
-
-  const auto &available_sites_for_op =
-      session->operations_sites_map_.at(operation);
-  const auto num_op_sites = available_sites_for_op.front().size();
   ADD_SINGLE_VALUE_PROPERTY(QDMI_OPERATION_PROPERTY_QUBITSNUM, size_t,
                             num_op_sites, prop, size, value, size_ret)
   if (sites != nullptr && num_sites != num_op_sites) {
@@ -2464,4 +2489,6 @@ int IQM_QDMI_device_session_query_operation_property(
   }
 
   return QDMI_ERROR_NOTSUPPORTED;
+} catch (...) {
+  return Current_query_error();
 }
