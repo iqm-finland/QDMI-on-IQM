@@ -2972,10 +2972,10 @@ TEST_F(DeviceIntegrationMockTest, PropertyQueriesRequireTheOwningSession) {
               expected);
   };
   check_queries(QDMI_ERROR_BADSTATE);
-  constexpr char base_url[] = "https://localhost";
+  const std::string base_url = "https://localhost";
   EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
-                other, QDMI_DEVICE_SESSION_PARAMETER_BASEURL, sizeof(base_url),
-                base_url),
+                other, QDMI_DEVICE_SESSION_PARAMETER_BASEURL,
+                base_url.size() + 1, base_url.c_str()),
             QDMI_SUCCESS);
   queue_successful_initialization();
   EXPECT_EQ(IQM_QDMI_device_session_init(other), QDMI_SUCCESS);

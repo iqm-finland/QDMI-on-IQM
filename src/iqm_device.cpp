@@ -2269,6 +2269,19 @@ QDMI_Device_Status Get_device_status(IQM_QDMI_Device_Session session) {
   }
   return QDMI_DEVICE_STATUS_IDLE;
 }
+
+/// Translate the active exception from a property query into a QDMI status.
+int Current_query_error() noexcept {
+  try {
+    throw;
+  } catch (const iqm::ClientAuthenticationError &) {
+    return QDMI_ERROR_PERMISSIONDENIED;
+  } catch (const std::bad_alloc &) {
+    return QDMI_ERROR_OUTOFMEM;
+  } catch (...) {
+    return QDMI_ERROR_FATAL;
+  }
+}
 } // namespace
 
 int IQM_QDMI_device_session_query_device_property(
@@ -2330,12 +2343,8 @@ int IQM_QDMI_device_session_query_device_property(
                       session->calibration_set_id_.c_str(), prop, size, value,
                       size_ret)
   return QDMI_ERROR_NOTSUPPORTED;
-} catch (const iqm::ClientAuthenticationError &) {
-  return QDMI_ERROR_PERMISSIONDENIED;
-} catch (const std::bad_alloc &) {
-  return QDMI_ERROR_OUTOFMEM;
 } catch (...) {
-  return QDMI_ERROR_FATAL;
+  return Current_query_error();
 }
 
 int IQM_QDMI_device_session_query_site_property(IQM_QDMI_Device_Session session,
@@ -2480,8 +2489,6 @@ int IQM_QDMI_device_session_query_operation_property(
   }
 
   return QDMI_ERROR_NOTSUPPORTED;
-} catch (const std::bad_alloc &) {
-  return QDMI_ERROR_OUTOFMEM;
 } catch (...) {
-  return QDMI_ERROR_FATAL;
+  return Current_query_error();
 }
