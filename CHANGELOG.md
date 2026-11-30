@@ -42,8 +42,9 @@ releases may include breaking changes.
 
 ### Fixed
 
-- 🐛 Reject site and operation queries on uninitialized sessions or with handles
-  from another session ([#367]) ([**@marcelwa**]).
+- 🐛 Reject site and operation queries on uninitialized sessions or with foreign
+  handles. Report operation query failures through QDMI status codes ([#367])
+  ([**@marcelwa**])
 - 🐛 Submit circuit jobs to the reserved timeslot queue when `use_timeslot` is
   enabled ([#391]) ([**@burgholzer**])
 - 🐛 Treat empty Python connection settings as unset so they do not override
