@@ -1519,7 +1519,7 @@ int IQM_QDMI_device_job_submit(IQM_QDMI_Device_Job job) try {
     return QDMI_ERROR_BADSTATE;
   }
   if (job->programs_.empty()) {
-    return QDMI_ERROR_INVALIDARGUMENT;
+    return QDMI_ERROR_BADSTATE;
   }
   if (job->program_format_ == QDMI_PROGRAM_FORMAT_IQMJSON ||
       job->program_format_ == QDMI_PROGRAM_FORMAT_QIRBASESTRING) {

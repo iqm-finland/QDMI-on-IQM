@@ -247,8 +247,9 @@ ctest --preset release
 ctest --test-dir build/release/test/unit --output-on-failure
 ```
 
-Provider-access tests carry the `live` CTest label, which normal test presets
-exclude.
+The shared QDMI device conformance suite uses the offline fixture and runs with
+`ctest --preset release -R DeviceConformance`. Provider-access tests carry the
+`live` CTest label, which normal test presets exclude.
 
 **Running integration tests (requires IQM access):**
 

@@ -18,7 +18,6 @@
 add_subdirectory(qdmi_client)
 add_subdirectory(integration)
 
-set(QDMI_PREFIX "IQM")
 generate_device_defs_executable(${QDMI_PREFIX} TARGET iqm-qdmi-device)
 
 if(NOT USE_INSTALLED_IQM_QDMI_DEVICE)

@@ -45,15 +45,8 @@ set(CMAKE_VERIFY_INTERFACE_HEADER_SETS
 
 set(QDMI_PREFIX "IQM")
 
-# check if this is the master project or used via add_subdirectory
-if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
-  set(IQM_QDMI_MASTER_PROJECT ON)
-else()
-  set(IQM_QDMI_MASTER_PROJECT OFF)
-endif()
-
 option(BUILD_IQM_QDMI_TESTS "Build tests for the IQM QDMI device"
-       ${IQM_QDMI_MASTER_PROJECT})
+       ${PROJECT_IS_TOP_LEVEL})
 option(BUILD_IQM_QDMI_DOCS "Build API documentation" OFF)
 option(ENABLE_COVERAGE "Enable coverage reporting" OFF)
 
