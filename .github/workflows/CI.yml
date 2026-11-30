@@ -22,7 +22,7 @@ jobs:
     with:
       additional-cpp-files: '[".github/workflows/CI.yml", ".github/workflows/live-tests.yml"]'
       additional-python-files: '[".github/workflows/CI.yml", ".github/workflows/live-tests.yml", ".github/workflows/python-*.yml", "examples/**"]'
-      additional-cd-files: '[".github/workflows/CI.yml", ".github/workflows/CD.yml", ".github/cpp-packaging.json", "test/install.cmake"]'
+      additional-cd-files: '[".github/workflows/CI.yml", ".github/workflows/CD.yml", ".github/cpp-packaging.json", "test/install.cmake", "pyproject.toml", "test/python/test_init.py", "test/python/test_main.py"]'
 
   cpp-tests-ubuntu:
     name: 🇨 Test 🐧
