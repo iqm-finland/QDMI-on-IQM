@@ -144,7 +144,8 @@ jobs:
 
   python-coverage:
     name: 🐍 Coverage
-    needs: python-tests
+    needs: [change-detection, python-tests]
+    if: fromJSON(needs.change-detection.outputs.run-python-tests)
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-coverage.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
     permissions:
       contents: read
@@ -226,8 +227,8 @@ jobs:
       - cpp-tests-ubuntu
       - cpp-tests-macos
       - cpp-tests-windows
-      - cpp-sanitizers
       - cpp-coverage
+      - cpp-sanitizers
       - cpp-install-tests
       - cpp-linter
       - python-tests
