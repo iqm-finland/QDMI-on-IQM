@@ -85,7 +85,8 @@ iqm-sampler = "iqm.qdmi.sampler:main"
 dev = [
   { include-group = "build" },
   { include-group = "test" },
-  "nox>=2026.4.10",
+  "mqt-nox~=1.0.2",
+  "nox>=2026.10.20",
 ]
 test = [
   "mqt-core[pennylane]>=4.2.1",
