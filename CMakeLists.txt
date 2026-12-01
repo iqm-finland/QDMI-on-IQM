@@ -19,7 +19,7 @@ cmake_minimum_required(VERSION 3.28...4.5)
 project(
   iqm-qdmi-device
   LANGUAGES C CXX
-  VERSION 1.6.2
+  VERSION 1.7.0
   DESCRIPTION "Implementation of a QDMI device for IQM Quantum Computers")
 
 set(PROJECT_VERSION_PRERELEASE ".dev0")
