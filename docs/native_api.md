@@ -1,0 +1,9 @@
+# C/C++ API reference
+
+<!-- rumdl-disable MD033 -->
+- <a href="cpp/index.html">Full reference</a>
+- <a href="cpp/group__device__interface.html">Device lifecycle</a>
+- <a href="cpp/group__device__session__interface.html">Sessions</a>
+- <a href="cpp/group__device__query__interface.html">Queries</a>
+- <a href="cpp/group__device__job__interface.html">Jobs</a>
+<!-- rumdl-enable MD033 -->

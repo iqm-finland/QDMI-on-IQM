@@ -55,6 +55,13 @@ set(CMAKE_VERIFY_INTERFACE_HEADER_SETS
 
 set(QDMI_PREFIX "IQM")
 
+option(BUILD_QDMI_DEVICE_DOCS "Build only the native API documentation" OFF)
+if(BUILD_QDMI_DEVICE_DOCS)
+  set(QDMI_DOCS_PUBLIC_HEADERS "include/iqm_qdmi")
+  add_subdirectory(docs)
+  return()
+endif()
+
 # check if this is the master project or used via add_subdirectory
 if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
   set(IQM_QDMI_MASTER_PROJECT ON)
@@ -64,12 +71,7 @@ endif()
 
 option(BUILD_IQM_QDMI_TESTS "Build tests for the IQM QDMI device"
        ${IQM_QDMI_MASTER_PROJECT})
-option(BUILD_IQM_QDMI_DOCS "Build API documentation" OFF)
 option(ENABLE_COVERAGE "Enable coverage reporting" OFF)
-
-if(BUILD_IQM_QDMI_DOCS AND USE_INSTALLED_IQM_QDMI_DEVICE)
-  message(FATAL_ERROR "Documentation requires a source build")
-endif()
 
 if(USE_INSTALLED_IQM_QDMI_DEVICE)
   find_package(iqm-qdmi-device REQUIRED ${PROJECT_VERSION})
@@ -89,11 +91,6 @@ set(QDMI_TARGET_NAME "iqm-qdmi-device")
 # Add the main library code
 if(NOT USE_INSTALLED_IQM_QDMI_DEVICE)
   add_subdirectory(src)
-endif()
-
-# Add the documentation
-if(BUILD_IQM_QDMI_DOCS)
-  add_subdirectory(docs)
 endif()
 
 # Add the tests

@@ -1,3 +1,11 @@
+---
+file_format: mystnb
+kernelspec:
+  name: python3
+language_info:
+  name: python
+---
+
 # IQM on Slurm
 
 A Slurm job requests a device license and uses the QDMI Client Interface to
@@ -16,8 +24,8 @@ for token renewal and other credential sources.
 Save this workload as `bell.py`. This example requests and opens the fixed
 catalogue ID `iqm.emerald.mock`:
 
-```{code-block} python
-:caption: bell.py
+```{code-cell} ipython3
+:tags: [skip-execution]
 
 from qiskit import QuantumCircuit
 from iqm.qdmi.qiskit import IQMBackend

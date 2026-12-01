@@ -1,3 +1,11 @@
+---
+file_format: mystnb
+kernelspec:
+  name: python3
+language_info:
+  name: python
+---
+
 # PennyLane
 
 The {py:class}`iqm.qdmi.pennylane.IQMDevice` adapter uses MQT Core for
@@ -14,8 +22,12 @@ uv pip install "iqm-qdmi[pennylane]"
 Select a device from the
 [installed catalogue](usage.md#using-the-device-with-mqt-core):
 
-```python
+```{code-cell} ipython3
 import pennylane as qp
+```
+
+```{code-cell} ipython3
+:tags: [skip-execution]
 
 device = qp.device("iqm.qdmi", device_id="iqm.emerald.mock", wires=2)
 ```
@@ -32,7 +44,9 @@ heralding; see [IQM run-request options](qiskit.md#iqm-run-request-options).
 
 ## Run a QNode
 
-```python
+```{code-cell} ipython3
+:tags: [skip-execution]
+
 @qp.qnode(device)
 def bell():
     qp.Hadamard(0)

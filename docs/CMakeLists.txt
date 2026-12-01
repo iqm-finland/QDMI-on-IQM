@@ -17,16 +17,20 @@
 
 find_package(Doxygen 1.15 REQUIRED)
 
+include("${PROJECT_SOURCE_DIR}/cmake/QDMI.cmake")
+FetchContent_MakeAvailable(qdmi)
+generate_prefixed_qdmi_headers("${QDMI_PREFIX}")
+
 string(TOLOWER "${QDMI_PREFIX}" _qdmi_prefix)
-set(_device_headers "${PROJECT_BINARY_DIR}/src/include/${_qdmi_prefix}_qdmi")
+set(_device_headers "${CMAKE_CURRENT_BINARY_DIR}/include/${_qdmi_prefix}_qdmi")
 if(QDMI_INCLUDE_BUILD_DIR)
   set(_qdmi_headers "${QDMI_INCLUDE_BUILD_DIR}/qdmi")
 else()
   set(_qdmi_headers "${qdmi_INCLUDE_DIR}/qdmi")
 endif()
 
-set(DOXYGEN_PROJECT_NAME "QDMI on IQM")
-set(DOXYGEN_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/_build/doxygen")
+set(DOXYGEN_PROJECT_NAME "${PROJECT_NAME}")
+set(DOXYGEN_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/doxygen")
 set(DOXYGEN_HTML_OUTPUT cpp)
 set(DOXYGEN_GENERATE_HTML YES)
 set(DOXYGEN_GENERATE_TREEVIEW YES)
@@ -38,15 +42,13 @@ set(DOXYGEN_FULL_PATH_NAMES NO)
 set(DOXYGEN_STRIP_FROM_PATH "${PROJECT_SOURCE_DIR}" "${PROJECT_BINARY_DIR}")
 set(DOXYGEN_MACRO_EXPANSION YES)
 set(DOXYGEN_EXPAND_ONLY_PREDEF YES)
-set(DOXYGEN_PREDEFINED "${QDMI_PREFIX}_QDMI_EXPORT=" "QDMI_EXPORT="
-                       "QDMI_DRIVER_EXPORT=")
+set(_device_export "${QDMI_PREFIX}_QDMI_EXPORT=")
+set(DOXYGEN_PREDEFINED "${_device_export}" QDMI_EXPORT= QDMI_DRIVER_EXPORT=)
 set(DOXYGEN_QUIET YES)
 set(DOXYGEN_WARN_AS_ERROR YES)
 set(DOXYGEN_WARN_IF_UNDOCUMENTED NO)
 set(DOXYGEN_WARN_NO_PARAMDOC YES)
 
-doxygen_add_docs(
-  ${QDMI_TARGET_NAME}-docs "${_device_headers}" "${_qdmi_headers}"
-  "${PROJECT_SOURCE_DIR}/include/iqm_qdmi"
-  WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
-add_dependencies(${QDMI_TARGET_NAME} ${QDMI_TARGET_NAME}-docs)
+set(_public_headers "${PROJECT_SOURCE_DIR}/${QDMI_DOCS_PUBLIC_HEADERS}")
+set(_headers "${_device_headers}" "${_qdmi_headers}" "${_public_headers}")
+doxygen_add_docs(qdmi-device-docs ${_headers})

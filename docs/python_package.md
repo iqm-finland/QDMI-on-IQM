@@ -29,7 +29,7 @@ uv pip install iqm-qdmi
 
 The package itself makes the following variables available for import:
 
-- {py:data}`~iqm.qdmi.__version__`: installed package version.
+- `__version__`: installed package version.
 - {py:data}`~iqm.qdmi.IQM_QDMI_INCLUDE_DIR`: include directory for C/C++
   headers.
 - {py:data}`~iqm.qdmi.IQM_QDMI_CMAKE_DIR`: CMake package directory for
@@ -51,23 +51,10 @@ The above values can also be conveniently queried from the command line via the
 `iqm-qdmi` entry point.
 
 ```{code-cell} ipython3
-!iqm-qdmi --help
-```
+import subprocess
 
-```{code-cell} ipython3
-!iqm-qdmi --version
-```
-
-```{code-cell} ipython3
-!iqm-qdmi --include_dir
-```
-
-```{code-cell} ipython3
-!iqm-qdmi --cmake_dir
-```
-
-```{code-cell} ipython3
-!iqm-qdmi --lib_path
+for option in ("--help", "--version", "--include_dir", "--cmake_dir", "--lib_path"):
+    subprocess.run(["iqm-qdmi", option], check=True)
 ```
 
 ## Sampler and Estimator CLI Utilities
@@ -141,7 +128,9 @@ resolved in this order:
    set the site's name once for every user. An empty value counts as unset.
 3. `quantum`.
 
-```python
+```{code-cell} ipython3
+:tags: [skip-execution]
+
 counts = sample(qc, shots=512, partition="qc-nodes")
 ```
 
@@ -196,7 +185,9 @@ to `IQMBackend`, as shown in
 
 ### Programmatic Sampling Example
 
-```python
+```{code-cell} ipython3
+:tags: [skip-execution]
+
 from iqm.qdmi.offloader import sample
 from qiskit import QuantumCircuit
 
@@ -218,7 +209,9 @@ importing device implementation code or loading the device library. Open its
 stable ID {py:data}`~iqm.qdmi.IQM_QDMI_DEVICE_ID` through the MQT Core QDMI
 driver:
 
-```python
+```{code-cell} ipython3
+:tags: [skip-execution]
+
 from mqt.core.qdmi import builtin_driver as qdmi_driver
 
 from iqm.qdmi import IQM_QDMI_DEVICE_ID
@@ -234,7 +227,9 @@ print(device.supported_program_formats())
 The device reports how busy the quantum computer is, so a client can decide
 whether to submit now or wait:
 
-```python
+```{code-cell} ipython3
+:tags: [skip-execution]
+
 waiting = device.queue_length()  # jobs waiting, excluding those executing
 ```
 
@@ -242,7 +237,9 @@ waiting = device.queue_length()  # jobs waiting, excluding those executing
 value. A queued job reports how many jobs are ahead of it; querying it refreshes
 the job's status first:
 
-```python
+```{code-cell} ipython3
+:tags: [skip-execution]
+
 ahead = job.queue_position  # None once the job is no longer queued
 ```
 
@@ -251,7 +248,9 @@ ahead = job.queue_position  # None once the job is no longer queued
 A job outlives the session that submitted it. Given its ID, a later session can
 pick it up again to poll, wait, cancel, or fetch results:
 
-```python
+```{code-cell} ipython3
+:tags: [skip-execution]
+
 job = device.retrieve_job_by_id("d3416f0a-…")
 print(job.check())
 ```

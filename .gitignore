@@ -28,7 +28,7 @@ htmlcov/
 # Documentation
 docs/_build/
 docs/**/build/
-docs/api/
+docs/python-api/
 
 # Environments
 .env

@@ -1,8 +1,16 @@
+---
+file_format: mystnb
+kernelspec:
+  name: python3
+language_info:
+  name: python
+---
+
 # Directly Using the QDMI Device Library to Run Quantum Workloads on IQM Hardware via QDMI-on-IQM
 
 This guide demonstrates how to use the IQM QDMI Device library to communicate
 with IQM's quantum computing hardware. See the
-{doc}`C/C++ API reference <capi/index>` for the public interfaces.
+{doc}`C/C++ API reference <native_api>` for the public interfaces.
 
 ## Configuring the QDMI Device
 
@@ -240,10 +248,15 @@ environment-based selection.
 
 List configured IDs offline, then open only the selected device:
 
-```python
+```{code-cell} ipython3
 from mqt.core.qdmi import builtin_driver as qdmi_driver
 
 print(qdmi_driver.registered_device_ids())
+```
+
+```{code-cell} ipython3
+:tags: [skip-execution]
+
 device = qdmi_driver.open_device("iqm.emerald.mock", token="…")
 ```
 
@@ -570,6 +583,11 @@ measurement data, not state vectors or probability distributions:
 Attempting to retrieve these formats will return `QDMI_ERROR_NOTSUPPORTED`.
 
 ## Triggering Calibration Jobs
+
+<!-- rumdl-disable MD033 -->
+See the <a href="cpp/calibration_8h.html">calibration extension</a> for the C
+API.
+<!-- rumdl-enable MD033 -->
 
 Use `IQM_QDMI_device_job_submit_calibration` from `iqm_qdmi/calibration.h`. The
 extension returns `QDMI_ERROR_NOTSUPPORTED` if the server does not support

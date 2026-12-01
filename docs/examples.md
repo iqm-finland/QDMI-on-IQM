@@ -165,7 +165,13 @@ Execution on a simulator backend should yield a near-perfect distribution of the
 expected bitstrings (all 0s and all 1s for the GHZ state):
 
 ```{code-cell} ipython3
-!../examples/mqt_bench.py --benchmark ghz --backend sim --shots 8192 --num-qubits 20
+import subprocess
+import sys
+
+subprocess.run(
+    [sys.executable, "../examples/mqt_bench.py", "--benchmark", "ghz", "--backend", "sim", "--shots", "8192", "--num-qubits", "20"],
+    check=True,
+)
 ```
 
 Now try running the same script with `--backend iqm` to see how the distribution
