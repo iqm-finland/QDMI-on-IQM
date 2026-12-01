@@ -29,10 +29,10 @@ from __future__ import annotations
 
 import argparse
 import os
-import shutil
 from pathlib import Path
 
 import mqt.nox
+import mqt.nox.utils
 import nox
 
 nox.needs_version = ">=2026.10.20"
@@ -130,17 +130,11 @@ def docs(session: nox.Session) -> None:
     """
     parser = argparse.ArgumentParser()
     parser.add_argument("--live", action="store_true", help="Execute provider-backed notebook examples")
-    parser.add_argument("-b", dest="builder", default="html", help="Build target (default: html)")
     args, posargs = parser.parse_known_args(session.posargs)
+    session.posargs[:] = posargs
 
-    serve = args.builder == "html" and session.interactive
-    if serve:
-        session.install("sphinx-autobuild")
+    mqt.nox.utils.prepare_build_env(session)
     env = {"UV_PROJECT_ENVIRONMENT": session.virtualenv.location}
-    if shutil.which("cmake") is None:
-        session.install("cmake")
-    if shutil.which("ninja") is None:
-        session.install("ninja")
     session.run(
         "uv",
         "sync",
@@ -160,20 +154,8 @@ def docs(session: nox.Session) -> None:
         "iqm-qdmi:cmake.define.BUILD_IQM_QDMI_DOCS=ON",
         env=env,
     )
-    session.run(
-        "uv",
-        "run",
-        "--no-sync",
-        "sphinx-autobuild" if serve else "sphinx-build",
-        "-n",
-        "-T",
-        "-W",
-        f"-b={args.builder}",
-        "docs",
-        f"docs/_build/{args.builder}",
-        *posargs,
-        env={**env, "IQM_QDMI_LIVE_DOCS": "1" if args.live else "0"},
-    )
+    session.env["IQM_QDMI_LIVE_DOCS"] = "1" if args.live else "0"
+    mqt.nox.utils.run_sphinx(session, sphinx_args=["-W"])
 
 
 if __name__ == "__main__":
