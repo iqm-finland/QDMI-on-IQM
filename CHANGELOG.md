@@ -15,12 +15,12 @@ releases may include breaking changes.
 - ✨ Expose the installed device catalogue path with `iqm-qdmi --catalog_path`
   and `iqm.qdmi.IQM_QDMI_CATALOG_PATH` ([#368]) ([**@burgholzer**]).
 - 📦 Ship installable C++ archives for Linux, macOS, and Windows with GitHub
-  Releases ([#270]) ([**@marcelwa**], [**@denialhaag**]).
+  Releases ([#270]) ([**@marcelwa**], [**@denialhaag**])
 
 ### Changed
 
 - ⬆️ Update [munich-quantum-toolkit/workflows] to `v3.0.0` ([#270])
-  ([**@marcelwa**], [**@denialhaag**]).
+  ([**@marcelwa**], [**@denialhaag**])
 - ⬆️ Require CMake 3.28 or newer for source builds ([#355]) ([**@denialhaag**])
 
 ## [1.6.1] - 2026-11-15
@@ -391,10 +391,6 @@ Compatible with QDMI `v1.3.0`.
 [1.0.1]: https://github.com/iqm-finland/QDMI-on-IQM/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/iqm-finland/QDMI-on-IQM/compare/...v1.0.0
 
-[munich-quantum-toolkit/workflows]: https://github.com/munich-quantum-toolkit/workflows
-
-<!-- PR links -->
-
 <!-- PR links (sorted by PR number in descending order) -->
 
 [#368]: https://github.com/iqm-finland/QDMI-on-IQM/pull/368
@@ -495,3 +491,4 @@ Compatible with QDMI `v1.3.0`.
 [Keep a Changelog]: https://keepachangelog.com/en/1.1.0/
 [Common Changelog]: https://common-changelog.org
 [Semantic Versioning]: https://semver.org/spec/v2.0.0.html
+[munich-quantum-toolkit/workflows]: https://github.com/munich-quantum-toolkit/workflows
