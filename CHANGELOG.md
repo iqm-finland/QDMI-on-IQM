@@ -19,6 +19,8 @@ releases may include breaking changes.
 
 ### Changed
 
+- ⬆️ Update [munich-quantum-toolkit/workflows] to `v3.0.0` ([#270])
+  ([**@marcelwa**], [**@denialhaag**])
 - ⬆️ Require CMake 3.28 or newer for source builds ([#355]) ([**@denialhaag**])
 
 ## [1.6.1] - 2026-11-15
@@ -389,7 +391,7 @@ Compatible with QDMI `v1.3.0`.
 [1.0.1]: https://github.com/iqm-finland/QDMI-on-IQM/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/iqm-finland/QDMI-on-IQM/compare/...v1.0.0
 
-<!-- PR links -->
+<!-- PR links (sorted by PR number in descending order) -->
 
 [#368]: https://github.com/iqm-finland/QDMI-on-IQM/pull/368
 [#355]: https://github.com/iqm-finland/QDMI-on-IQM/pull/355
@@ -489,3 +491,4 @@ Compatible with QDMI `v1.3.0`.
 [Keep a Changelog]: https://keepachangelog.com/en/1.1.0/
 [Common Changelog]: https://common-changelog.org
 [Semantic Versioning]: https://semver.org/spec/v2.0.0.html
+[munich-quantum-toolkit/workflows]: https://github.com/munich-quantum-toolkit/workflows

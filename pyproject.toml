@@ -22,7 +22,9 @@ requires = [ "scikit-build-core>=1.1" ]
 
 [project]
 name = "iqm-qdmi"
-version = "1.6.1"
+version = "1.7.0.dev0"
+import-names = [ "iqm.qdmi" ]
+import-namespaces = [ "iqm" ]
 description = "Implementation of a QDMI device for IQM Quantum Computers"
 readme = "README.md"
 license = "Apache-2.0 WITH LLVM-exception"
@@ -46,7 +48,6 @@ classifiers = [
   "Topic :: Scientific/Engineering :: Quantum Computing",
   "Typing :: Typed",
 ]
-dynamic = [ "import-names", "import-namespaces" ]
 
 [[project.authors]]
 name = "IQM Finland Oy"
@@ -85,14 +86,14 @@ iqm-sampler = "iqm.qdmi.sampler:main"
 dev = [
   { include-group = "build" },
   { include-group = "test" },
-  "nox>=2026.4.10",
+  "mqt-nox~=1.0.2",
+  "nox>=2026.10.20",
 ]
 test = [
   "mqt-core[pennylane]>=4.2.1",
   "pytest>=9.0.1",
   "pytest-console-scripts>=1.4.1",
   "pytest-cov>=7.1",
-  "pytest-sugar>=1.1.1",
   "pytest-xdist>=3.8",
   { include-group = "qiskit" },
 ]
@@ -316,8 +317,6 @@ strict = true
 testpaths = [ "test/python" ]
 
 
-[tool.coverage]
-
 [tool.coverage.run]
 source = [ "iqm.qdmi" ]
 parallel = true
@@ -327,11 +326,14 @@ disable_warnings = [
 core = "sysmon"
 
 [tool.coverage.report]
+precision = 1
 exclude_also = [
   "@overload",                 # Overloads are only for static typing
   '\.\.\.',
   "def __dir__()",             # Ignore __dir__ method that exists mainly for better IDE support
   "if TYPE_CHECKING:",
   "raise AssertionError",
-  "raise NotImplementedError"
+  "raise NotImplementedError",
 ]
+skip_empty = true
+show_missing = true

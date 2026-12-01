@@ -47,7 +47,7 @@ The
 [offloader](python_package.md#programmatic-offloading-with-the-offloader-module)
 also submits IQM sampler and estimator jobs through `srun`. IQM supports IQM
 JSON and QIR. The
-[MQT Core PennyLane device](https://mqt.readthedocs.io/projects/core/en/latest/qdmi/pennylane_device.html)
+[MQT Core PennyLane device](https://mqt.readthedocs.io/projects/core/latest/qdmi/pennylane_device.html)
 also compiles to IQM JSON and reconstructs the requested measurement results.
 
 ## Prepare the cluster

@@ -696,5 +696,5 @@ request with less time than that left proceeds without waiting. Other clients
 using the same token spend from the same quota, so the device still honors the
 `Retry-After` header of an HTTP 429 response.
 
-[MQT Core installation guide]: https://mqt.readthedocs.io/projects/core/en/latest/installation.html#integrating-mqt-core-into-your-project
+[MQT Core installation guide]: https://mqt.readthedocs.io/projects/core/latest/installation.html#integrating-mqt-core-into-your-project
 [Releases page]: https://github.com/iqm-finland/QDMI-on-IQM/releases

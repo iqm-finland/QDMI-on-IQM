@@ -43,7 +43,7 @@ print(result.get_counts())
 ```
 
 Follow MQT Core's
-[compile-and-run guide](https://mqt.readthedocs.io/projects/core/en/latest/qdmi/qdmi_backend.html)
+[compile-and-run guide](https://mqt.readthedocs.io/projects/core/latest/qdmi/qdmi_backend.html)
 for native compilation and result handling. Qiskit's `transpile(qc, backend)`
 supports devices with direct qubit connectivity. Devices with computational
 resonators use MQT Core compilation. MQT Core places qubits only on sites with
@@ -94,9 +94,9 @@ result = backend.run(backend.compile(circuit), shots=128).result()
 Qiskit's `transpile` and primitives do not route two-qubit gates through
 resonators. Use `backend.compile`, MQT Core's `compile_program` with
 `submit_program`, or the
-[PennyLane device](https://mqt.readthedocs.io/projects/core/en/latest/qdmi/pennylane_device.html).
+[PennyLane device](https://mqt.readthedocs.io/projects/core/latest/qdmi/pennylane_device.html).
 See the
-[MQT Core compiler guide](https://mqt.readthedocs.io/projects/core/en/latest/mlir/target_compilation.html)
+[MQT Core compiler guide](https://mqt.readthedocs.io/projects/core/latest/mlir/target_compilation.html)
 for compilation options and resonator routing.
 
 ## Measurement results
