@@ -49,6 +49,8 @@ venv/
 
 # Jupyter
 .ipynb_checkpoints/
+.jupyter_cache/
+jupyter_execute/
 
 # Versioning
 python/**/_version.py

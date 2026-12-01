@@ -48,15 +48,7 @@ extensions = [
 ]
 
 source_suffix = [".rst", ".md"]
-exclude_patterns = [
-    "_build",
-    "_static/README.md",
-    "**.ipynb_checkpoints",
-    "**.jupyter_cache",
-    "**.jupyter_execute",
-    "Thumbs.db",
-    ".DS_Store",
-]
+exclude_patterns = ["_build", "_static/README.md", ".ipynb_checkpoints", "**/.ipynb_checkpoints"]
 
 myst_enable_extensions = [
     "amsmath",
