@@ -131,7 +131,7 @@ copybutton_prompt_is_regexp = True
 copybutton_line_continuation_character = "\\"
 
 
-def build_native_api(_app: Sphinx, _config: Config) -> None:
+def build_c_cpp_api(_app: Sphinx, _config: Config) -> None:
     """Generate the Doxygen HTML copied into the Sphinx site."""
     root = Path(__file__).resolve().parents[1]
     build = root / "build" / "docs-api"
@@ -142,5 +142,5 @@ def build_native_api(_app: Sphinx, _config: Config) -> None:
 
 
 def setup(app: Sphinx) -> None:
-    """Build the native API before Sphinx copies the generated files."""
-    app.connect("config-inited", build_native_api)
+    """Build the C/C++ API before Sphinx copies the generated files."""
+    app.connect("config-inited", build_c_cpp_api)

@@ -10,7 +10,7 @@ language_info:
 
 This guide demonstrates how to use the IQM QDMI Device library to communicate
 with IQM's quantum computing hardware. See the
-{doc}`C/C++ API reference <native_api>` for the public interfaces.
+{doc}`C/C++ API reference <c-cpp-api>` for the public interfaces.
 
 ## Configuring the QDMI Device
 
