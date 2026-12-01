@@ -47,5 +47,5 @@ samples = qp.set_shots(bell, shots=1000)()
 
 MQT Core compiles circuits for the selected device, including routing through
 computational resonators. Execution uses finite shots. See the
-[MQT Core PennyLane guide](https://mqt.readthedocs.io/projects/core/en/latest/qdmi/pennylane_device.html)
+[MQT Core PennyLane guide](https://mqt.readthedocs.io/projects/core/latest/qdmi/pennylane_device.html)
 for supported operations, measurements, and optional Catalyst integration.

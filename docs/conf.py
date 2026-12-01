@@ -104,7 +104,7 @@ intersphinx_mapping = {
     "numpy": ("https://numpy.org/doc/stable/", None),
     "qiskit": ("https://docs.quantum.ibm.com/api/qiskit", None),
     "qiskit-algorithms": ("https://qiskit-community.github.io/qiskit-algorithms", None),
-    "core": ("https://mqt.readthedocs.io/projects/core/en/stable", None),
+    "core": ("https://mqt.readthedocs.io/projects/core/stable", None),
 }
 
 myst_enable_extensions = [
