@@ -254,7 +254,7 @@ jobs:
             }}
             ${{
               !fromJSON(needs.change-detection.outputs.run-python-tests)
-              && 'python-tests,python-coverage,python-examples,' || ''
+              && 'python-tests, python-coverage, python-examples,' || ''
             }}
             ${{
               !fromJSON(needs.change-detection.outputs.run-python-linter)
@@ -262,7 +262,7 @@ jobs:
             }}
             ${{
               !fromJSON(needs.change-detection.outputs.run-cd)
-              && 'build-python,build-cpp,' || ''
+              && 'build-python, build-cpp,' || ''
             }}
             ${{
               github.event_name == 'pull_request'
