@@ -24,7 +24,7 @@ set(QDMI_VERSION
 if(NOT TARGET qdmi::qdmi)
   # QDMI source revision.
   set(QDMI_REV
-      "c1641e5da1ce44ad44d70513662d18ddfb5452ef"
+      "a980004460f8dc2cbadc4c745333ecf45ac99cc2"
       CACHE STRING "QDMI identifier (tag, branch or commit hash)")
   set(QDMI_REPO_OWNER
       "Munich-Quantum-Software-Stack"

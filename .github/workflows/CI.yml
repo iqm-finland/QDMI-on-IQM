@@ -4,10 +4,12 @@ on:
     branches:
       - main
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
   merge_group:
   workflow_dispatch:
+
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 permissions:
@@ -16,13 +18,16 @@ permissions:
 jobs:
   change-detection:
     name: 🔍 Change
-    permissions:
-      pull-requests: read
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-change-detection.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
     with:
-      additional-cpp-files: '[".github/workflows/CI.yml", ".github/workflows/live-tests.yml"]'
-      additional-python-files: '[".github/workflows/CI.yml", ".github/workflows/live-tests.yml", ".github/workflows/python-*.yml", "examples/**"]'
-      additional-cd-files: '[".github/workflows/CI.yml", ".github/workflows/CD.yml", ".github/cpp-packaging.json", "test/install.cmake", "pyproject.toml", "test/python/test_init.py", "test/python/test_main.py"]'
+      additional-cpp-files: >-
+        [".github/workflows/CI.yml", ".github/workflows/live-tests.yml"]
+      additional-python-files: >-
+        [".github/workflows/CI.yml", ".github/workflows/live-tests.yml", ".github/workflows/python-*.yml", "examples/**"]
+      additional-cd-files: >-
+        [".github/workflows/CI.yml", ".github/workflows/CD.yml", ".github/cpp-packaging.json", "test/install.cmake", "pyproject.toml", "test/python/test_init.py", "test/python/test_main.py"]
+    permissions:
+      pull-requests: read
 
   cpp-tests-ubuntu:
     name: 🇨 Test 🐧
@@ -34,15 +39,10 @@ jobs:
         runs-on:
           - ubuntu-26.04
           - ubuntu-26.04-arm
-        preset:
-          - release
-        include:
-          - runs-on: ubuntu-26.04
-            preset: debug
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-cpp-tests-ubuntu.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
     with:
       runs-on: ${{ matrix.runs-on }}
-      preset-name: ${{ matrix.preset }}
+      preset-name: release
 
   cpp-tests-macos:
     name: 🇨 Test 🍎
@@ -87,10 +87,10 @@ jobs:
     name: 🇨 Coverage
     needs: change-detection
     if: fromJSON(needs.change-detection.outputs.run-cpp-tests)
+    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-cpp-coverage.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
     permissions:
       contents: read
       id-token: write
-    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-cpp-coverage.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
 
   cpp-sanitizers:
     name: 🇨 Sanitizers
@@ -116,21 +116,21 @@ jobs:
           - windows-11-arm
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-cpp-install-tests.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
     with:
-      runs-on: ${{ matrix.runs-on }}
       apt-packages: libssl-dev zlib1g-dev
+      runs-on: ${{ matrix.runs-on }}
 
   cpp-linter:
     name: 🇨 Lint
     needs: change-detection
     if: fromJSON(needs.change-detection.outputs.run-cpp-linter)
-    permissions:
-      contents: read
-      pull-requests: write
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-cpp-linter.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
     with:
       clang-version: 23
       files-changed-only: true
       cpp-linter-extra-args: "-Wunused-template"
+    permissions:
+      contents: read
+      pull-requests: write
 
   python-tests:
     name: 🐍 Test
@@ -144,11 +144,12 @@ jobs:
 
   python-coverage:
     name: 🐍 Coverage
-    needs: python-tests
+    needs: [change-detection, python-tests]
+    if: fromJSON(needs.change-detection.outputs.run-python-tests)
+    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-coverage.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
     permissions:
       contents: read
       id-token: write
-    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-coverage.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
 
   python-examples:
     name: 🐍 Examples
@@ -166,7 +167,7 @@ jobs:
       enable-mypy: false
 
   build-python:
-    name: 📦 Package Python distributions
+    name: 🐍 Packaging
     needs: change-detection
     if: fromJSON(needs.change-detection.outputs.run-cd)
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-packaging-cibuildwheel.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
@@ -217,8 +218,10 @@ jobs:
     secrets:
       IQM_TOKEN: ${{ secrets.RESONANCE_API_KEY }}
 
+  # this job does nothing and is only used for branch protection
   required-checks-pass:
     name: 🚦 Check
+    if: always()
     needs:
       - change-detection
       - cpp-tests-ubuntu
@@ -236,15 +239,16 @@ jobs:
       - build-cpp
       - documentation
       - live-tests
-    if: always()
     runs-on: ubuntu-slim
     steps:
-      - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+      - name: Decide whether the needed jobs succeeded or failed
+        uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
           allowed-skips: >-
             ${{
               !fromJSON(needs.change-detection.outputs.run-cpp-tests)
-              && 'cpp-tests-ubuntu,cpp-tests-macos,cpp-tests-windows,cpp-coverage,cpp-sanitizers,cpp-install-tests,' || ''
+              && 'cpp-tests-ubuntu, cpp-tests-macos, cpp-tests-windows, cpp-coverage, cpp-sanitizers, cpp-install-tests,'
+              || ''
             }}
             ${{
               !fromJSON(needs.change-detection.outputs.run-cpp-linter)
@@ -252,7 +256,7 @@ jobs:
             }}
             ${{
               !fromJSON(needs.change-detection.outputs.run-python-tests)
-              && 'python-tests,python-coverage,python-examples,' || ''
+              && 'python-tests, python-coverage, python-examples,' || ''
             }}
             ${{
               !fromJSON(needs.change-detection.outputs.run-python-linter)
@@ -260,7 +264,7 @@ jobs:
             }}
             ${{
               !fromJSON(needs.change-detection.outputs.run-cd)
-              && 'build-python,build-cpp,' || ''
+              && 'build-python, build-cpp,' || ''
             }}
             ${{
               github.event_name == 'pull_request'

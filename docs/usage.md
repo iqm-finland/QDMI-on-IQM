@@ -1,8 +1,16 @@
+---
+file_format: mystnb
+kernelspec:
+  name: python3
+language_info:
+  name: python
+---
+
 # Directly Using the QDMI Device Library to Run Quantum Workloads on IQM Hardware via QDMI-on-IQM
 
 This guide demonstrates how to use the IQM QDMI Device library to communicate
 with IQM's quantum computing hardware. See the
-{doc}`C/C++ API reference <capi/index>` for the public interfaces.
+{doc}`C/C++ API reference <c-cpp-api>` for the public interfaces.
 
 ## Configuring the QDMI Device
 
@@ -208,6 +216,14 @@ The helper copies the MQT Core QDMI driver, device library, and manifest beside
 the application. The driver resolves relative library paths from the manifest
 directory.
 
+Use `iqm-qdmi --catalog_path` to print the absolute path to the packaged device
+catalogue. Python code can read the same path from
+`iqm.qdmi.IQM_QDMI_CATALOG_PATH`.
+
+```bash
+export MQT_CORE_QDMI_CONFIG_FILE="$(iqm-qdmi --catalog_path)"
+```
+
 Python consumers use installed entry-point metadata to discover the manifest
 without importing provider code or loading the native library. The Python
 package advertises its manifest with:
@@ -232,10 +248,15 @@ environment-based selection.
 
 List configured IDs offline, then open only the selected device:
 
-```python
+```{code-cell} ipython3
 from mqt.core.qdmi import builtin_driver as qdmi_driver
 
 print(qdmi_driver.registered_device_ids())
+```
+
+```{code-cell} ipython3
+:tags: [skip-execution]
+
 device = qdmi_driver.open_device("iqm.emerald.mock", token="…")
 ```
 
@@ -563,6 +584,11 @@ Attempting to retrieve these formats will return `QDMI_ERROR_NOTSUPPORTED`.
 
 ## Triggering Calibration Jobs
 
+<!-- rumdl-disable MD033 -->
+See the <a href="cpp/calibration_8h.html">calibration extension</a> for the C
+API.
+<!-- rumdl-enable MD033 -->
+
 Use `IQM_QDMI_device_job_submit_calibration` from `iqm_qdmi/calibration.h`. The
 extension returns `QDMI_ERROR_NOTSUPPORTED` if the server does not support
 calibration jobs, as checked during session initialization.
@@ -688,5 +714,5 @@ request with less time than that left proceeds without waiting. Other clients
 using the same token spend from the same quota, so the device still honors the
 `Retry-After` header of an HTTP 429 response.
 
-[MQT Core installation guide]: https://mqt.readthedocs.io/projects/core/en/latest/installation.html#integrating-mqt-core-into-your-project
+[MQT Core installation guide]: https://mqt.readthedocs.io/projects/core/latest/installation.html#integrating-mqt-core-into-your-project
 [Releases page]: https://github.com/iqm-finland/QDMI-on-IQM/releases

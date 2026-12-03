@@ -22,7 +22,9 @@ requires = [ "scikit-build-core>=1.1" ]
 
 [project]
 name = "iqm-qdmi"
-version = "1.6.1"
+version = "1.7.0.dev0"
+import-names = [ "iqm.qdmi" ]
+import-namespaces = [ "iqm" ]
 description = "Implementation of a QDMI device for IQM Quantum Computers"
 readme = "README.md"
 license = "Apache-2.0 WITH LLVM-exception"
@@ -46,7 +48,6 @@ classifiers = [
   "Topic :: Scientific/Engineering :: Quantum Computing",
   "Typing :: Typed",
 ]
-dynamic = [ "import-names", "import-namespaces" ]
 
 [[project.authors]]
 name = "IQM Finland Oy"
@@ -85,23 +86,25 @@ iqm-sampler = "iqm.qdmi.sampler:main"
 dev = [
   { include-group = "build" },
   { include-group = "test" },
-  "nox>=2026.4.10",
+  "mqt-nox~=1.0.2",
+  "nox>=2026.10.20",
 ]
 test = [
   "mqt-core[pennylane]>=4.2.1",
   "pytest>=9.0.1",
   "pytest-console-scripts>=1.4.1",
   "pytest-cov>=7.1",
-  "pytest-sugar>=1.1.1",
   "pytest-xdist>=3.8",
   { include-group = "qiskit" },
 ]
 docs = [
-  "mqt-core[pennylane]>=4.2.1",
   { include-group = "qiskit" },
+  "cmake>=3.28",
   "furo>=2025.12.19",
+  "mqt-bench>=2.2.2",
+  "mqt-core[pennylane]>=4.2.1",
   "myst-nb>=1.4",
-  "sphinx>=9",
+  "sphinx>=9.0.4",
   "sphinx-autoapi>=3.6.1",
   "sphinx-copybutton>=0.5.2",
   "sphinx-design>=0.7",
@@ -142,7 +145,6 @@ exclude = [
   "sitecustomize.py",
   ".*",
 ]
-include = [ "python/iqm/qdmi/_version.py" ]
 
 [tool.scikit-build.wheel]
 expand-macos-universal-tags = true
@@ -152,12 +154,6 @@ py-api = "py311"
 
 [tool.scikit-build.install]
 components = [ "iqm-qdmi-device_Runtime", "iqm-qdmi-device_Development" ]
-
-[[tool.scikit-build.generate]]
-path = "iqm/qdmi/_version.py"
-template = '''
-version = "${version}"
-'''
 
 
 [tool.uv]
@@ -277,6 +273,11 @@ delocate = "delocate"
 
 [tool.ty]
 
+[tool.ty.src]
+exclude = [
+  "docs/**",
+]
+
 [tool.ty.terminal]
 # Warnings are not surfaced by the exit code unless this is set, so `ty` findings
 # below error level would otherwise pass CI unnoticed.
@@ -316,8 +317,6 @@ strict = true
 testpaths = [ "test/python" ]
 
 
-[tool.coverage]
-
 [tool.coverage.run]
 source = [ "iqm.qdmi" ]
 parallel = true
@@ -327,11 +326,14 @@ disable_warnings = [
 core = "sysmon"
 
 [tool.coverage.report]
+precision = 1
 exclude_also = [
   "@overload",                 # Overloads are only for static typing
   '\.\.\.',
   "def __dir__()",             # Ignore __dir__ method that exists mainly for better IDE support
   "if TYPE_CHECKING:",
   "raise AssertionError",
-  "raise NotImplementedError"
+  "raise NotImplementedError",
 ]
+skip_empty = true
+show_missing = true

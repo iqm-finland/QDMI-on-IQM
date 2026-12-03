@@ -414,43 +414,15 @@ If you touch one of these examples, update the corresponding documentation in
 
 ## Working on the Documentation
 
-The documentation is written in [Markdown](https://www.markdownguide.org/) and
-built with Sphinx + MyST, using Doxygen for the C/C++ API and AutoAPI for the
-Python package. The documentation source files are in `docs/`.
+Install `uv` and put Doxygen 1.15+ on `PATH`. Edit guides in `docs/` and API
+docs in public headers and docstrings.
 
-Install Doxygen 1.15 or newer on `PATH` to build the API reference.
+- Build HTML in `docs/_build/html/` with `uvx nox --non-interactive -s docs`.
+- Preview locally with `uvx nox -s docs`.
+- Check links with `uvx nox -s docs -- -b linkcheck`.
 
-### Writing Documentation
-
-We expect any new additions to the code base to be documented using
-[Doxygen](https://www.doxygen.nl/index.html) comments. When touching existing
-code, we encourage you to add Doxygen comments to the code you touch or
-refactor.
-
-For some tips on how to write good Doxygen comments, see the
-[Doxygen Manual](https://www.doxygen.nl/manual/docblocks.html).
-
-Documentation improvements are highly valued! This includes:
-
-- Adding or improving Doxygen comments in the C++ code
-- Improving the user guides and tutorials in the `docs/` directory
-- Adding examples and code snippets
-- Fixing typos and improving clarity
-
-### Building the Documentation
-
-To build the documentation locally, run the dedicated nox session (dependencies
-are installed automatically by the nox session):
-
-```console
-uvx nox -s docs
-```
-
-The generated HTML site is written to `docs/_build/html/`.
-
-Documentation builds execute offline examples and cache their outputs. Use
-`uvx nox --non-interactive -s docs -- --live` with valid IQM credentials and an
-explicit target to execute provider-backed notebooks.
+MyST cells run during the build. Tag cells that need credentials or Slurm with
+`:tags: [skip-execution]`.
 
 ## Releasing
 
