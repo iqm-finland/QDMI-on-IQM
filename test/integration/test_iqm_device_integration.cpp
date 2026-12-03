@@ -27,18 +27,14 @@
 #include "nlohmann/json_fwd.hpp"
 
 #include <algorithm>
-#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdlib>
 #include <cstring>
-#include <exception>
 #include <iostream>
 #include <map>
 #include <numeric>
 #include <optional>
-#include <random>
-#include <ranges>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -62,7 +58,7 @@ protected:
   std::optional<std::string> requested_qc_alias = std::nullopt;
 
   void SetUp() override {
-    EXPECT_EQ(IQM_QDMI_device_initialize(), QDMI_SUCCESS);
+    ASSERT_EQ(IQM_QDMI_device_initialize(), QDMI_SUCCESS);
     const auto *token_env = std::getenv("IQM_TOKEN");
     const auto *tokens_file_env = std::getenv("IQM_TOKENS_FILE");
     if (token_env == nullptr && tokens_file_env == nullptr) {
@@ -382,70 +378,13 @@ attributes #1 = { "irreversible" }
 };
 } // namespace
 
-TEST_F(QDMIIntegrationTest, QueryDeviceProperties) {
+TEST_F(QDMIIntegrationTest, SelectedBackendProvidesCalibrationId) {
   const auto device_name = client.get_name();
-  ASSERT_FALSE(device_name.empty()) << "Device must provide a name";
+  EXPECT_FALSE(device_name.empty());
   if (requested_qc_alias.has_value()) {
-    EXPECT_EQ(device_name, *requested_qc_alias)
-        << "Device name must match the selected QC alias";
+    EXPECT_EQ(device_name, *requested_qc_alias);
   }
-
-  const auto version = client.get_version();
-  ASSERT_FALSE(version.empty()) << "Device must provide a version";
-
-  const auto library_version = client.get_library_version();
-  ASSERT_FALSE(library_version.empty())
-      << "Device must provide a library version";
-
-  ASSERT_GT(client.get_qubits_num(), 0);
-
-  const auto gates = client.get_operation_map();
-  ASSERT_GT(gates.size(), 0);
-  for (const auto &[op_name, op] : gates) {
-    ASSERT_FALSE(op_name.empty());
-    const auto name = client.get_operation_name(op);
-    EXPECT_EQ(op_name, name);
-  }
-
-  const auto coupling_map = client.get_coupling_map();
-  if (const auto num_qubits = client.get_qubits_num(); num_qubits == 1) {
-    ASSERT_TRUE(coupling_map.empty());
-  } else {
-    ASSERT_GT(coupling_map.size(), 0);
-  }
-
-  const auto duration_unit = client.get_duration_unit();
-  ASSERT_FALSE(duration_unit.empty());
-
-  const auto duration_scale_factor = client.get_duration_scale_factor();
-  ASSERT_GT(duration_scale_factor, 0.0);
-
-  const auto calibration_set_id = client.get_calibration_set_id();
-  ASSERT_FALSE(calibration_set_id.empty())
-      << "Device must provide a calibration set ID";
-
-  // The MAX property is not a valid value for any device.
-  EXPECT_EQ(IQM_QDMI_device_session_query_device_property(
-                session, QDMI_DEVICE_PROPERTY_MAX, 0, nullptr, nullptr),
-            QDMI_ERROR_INVALIDARGUMENT);
-
-  // Custom property 1 exposes the calibration set ID.
-  EXPECT_EQ(IQM_QDMI_device_session_query_device_property(
-                session, QDMI_DEVICE_PROPERTY_CUSTOM1, 0, nullptr, nullptr),
-            QDMI_SUCCESS);
-  // The IQM device does not support the remaining custom device properties.
-  EXPECT_EQ(IQM_QDMI_device_session_query_device_property(
-                session, QDMI_DEVICE_PROPERTY_CUSTOM2, 0, nullptr, nullptr),
-            QDMI_ERROR_NOTSUPPORTED);
-  EXPECT_EQ(IQM_QDMI_device_session_query_device_property(
-                session, QDMI_DEVICE_PROPERTY_CUSTOM3, 0, nullptr, nullptr),
-            QDMI_ERROR_NOTSUPPORTED);
-  EXPECT_EQ(IQM_QDMI_device_session_query_device_property(
-                session, QDMI_DEVICE_PROPERTY_CUSTOM4, 0, nullptr, nullptr),
-            QDMI_ERROR_NOTSUPPORTED);
-  EXPECT_EQ(IQM_QDMI_device_session_query_device_property(
-                session, QDMI_DEVICE_PROPERTY_CUSTOM5, 0, nullptr, nullptr),
-            QDMI_ERROR_NOTSUPPORTED);
+  EXPECT_FALSE(client.get_calibration_set_id().empty());
 }
 
 TEST_F(QDMIIntegrationTest, QueuePropertiesOnGarnetMock) {
@@ -514,286 +453,20 @@ TEST_F(QDMIIntegrationTest, QueuePropertiesOnGarnetMock) {
   }
 }
 
-TEST_F(QDMIIntegrationTest, QuerySiteProperties) {
-  // Sites include qubits and computational resonators.
-  const auto sites = client.get_sites();
-  const auto qubits_num = client.get_qubits_num();
-  EXPECT_GE(sites.size(), qubits_num);
-
-  const auto duration_scale_factor = client.get_duration_scale_factor();
-  ASSERT_GT(duration_scale_factor, 0.0);
-
-  // Site IDs index the site list, so they are bounded by its size rather than
-  // by the qubit count.
-  for (const auto &site : sites) {
-    const auto site_id = client.get_site_index(site);
-    EXPECT_LT(site_id, sites.size());
-    const auto site_name = client.get_site_name(site);
-    EXPECT_FALSE(site_name.empty());
-
-    // T1 and T2 properties are optional
-    try {
-      const auto t1 =
-          static_cast<double>(client.get_site_t1(site)) * duration_scale_factor;
-      EXPECT_GT(t1, 0.0) << "T1 should be positive when available";
-    } catch (const std::runtime_error &) {
-      // T1 property is not supported - this is acceptable
-      GTEST_LOG_(INFO) << "T1 property not supported for site " + site_name;
-    }
-
-    try {
-      const auto t2 =
-          static_cast<double>(client.get_site_t2(site)) * duration_scale_factor;
-      EXPECT_GT(t2, 0.0) << "T2 should be positive when available";
-    } catch (const std::runtime_error &) {
-      // T2 property is not supported - this is acceptable
-      GTEST_LOG_(INFO) << "T2 property not supported for site " + site_name;
-    }
-
-    // The MAX property is not a valid value for any device.
-    EXPECT_EQ(IQM_QDMI_device_session_query_site_property(
-                  session, site, QDMI_SITE_PROPERTY_MAX, 0, nullptr, nullptr),
-              QDMI_ERROR_INVALIDARGUMENT);
-
-    // The IQM device does not support custom properties for sites.
-    EXPECT_EQ(
-        IQM_QDMI_device_session_query_site_property(
-            session, site, QDMI_SITE_PROPERTY_CUSTOM1, 0, nullptr, nullptr),
-        QDMI_ERROR_NOTSUPPORTED);
-    EXPECT_EQ(
-        IQM_QDMI_device_session_query_site_property(
-            session, site, QDMI_SITE_PROPERTY_CUSTOM2, 0, nullptr, nullptr),
-        QDMI_ERROR_NOTSUPPORTED);
-    EXPECT_EQ(
-        IQM_QDMI_device_session_query_site_property(
-            session, site, QDMI_SITE_PROPERTY_CUSTOM3, 0, nullptr, nullptr),
-        QDMI_ERROR_NOTSUPPORTED);
-    EXPECT_EQ(
-        IQM_QDMI_device_session_query_site_property(
-            session, site, QDMI_SITE_PROPERTY_CUSTOM4, 0, nullptr, nullptr),
-        QDMI_ERROR_NOTSUPPORTED);
-    EXPECT_EQ(
-        IQM_QDMI_device_session_query_site_property(
-            session, site, QDMI_SITE_PROPERTY_CUSTOM5, 0, nullptr, nullptr),
-        QDMI_ERROR_NOTSUPPORTED);
-  }
-}
-
-TEST_F(QDMIIntegrationTest, QueryGatePropertiesForEachGate) {
-  const auto ops = client.get_operation_map();
+TEST_F(QDMIIntegrationTest, TwoQubitGateLociFollowBackendConnectivity) {
   const auto coupling_map = client.get_coupling_map();
-
-  for (const auto &op : ops | std::views::values) {
-    const auto gate_name = client.get_operation_name(op);
-    const auto gate_num_qubits = client.get_operation_operands_num(op);
-    const auto gate_num_params = client.get_operation_parameters_num(op);
-
-    if (gate_name == "prx_12") {
-      continue; // The mock device does not expose calibration data for this
-                // gate
+  for (const auto &[name, op] : client.get_operation_map()) {
+    if (client.get_operation_operands_num(op) != 2U) {
+      continue;
     }
-
-    std::mt19937 gen(std::random_device{}());
-    std::uniform_real_distribution dis(0.0, 1.0);
-    std::vector<double> params(gate_num_params);
-    for (auto &param : params) {
-      param = dis(gen);
+    SCOPED_TRACE(name);
+    const auto sites = client.get_operation_sites(op);
+    ASSERT_EQ(sites.size() % 2U, 0U);
+    for (size_t i = 0; i < sites.size(); i += 2U) {
+      EXPECT_NE(
+          std::ranges::find(coupling_map, std::pair{sites[i], sites[i + 1]}),
+          coupling_map.end());
     }
-
-    // Query the supported sites for the operation
-    const auto supported_sites = client.get_operation_sites(op);
-    EXPECT_FALSE(supported_sites.empty())
-        << "Operation " + gate_name + " must support at least one site set";
-
-    if (gate_num_qubits == 1) {
-      for (const auto &site : supported_sites) {
-        // Fidelity property is optional
-        try {
-          const auto fidelity =
-              client.get_operation_fidelity(op, {site}, params);
-          EXPECT_GE(fidelity, 0.0)
-              << "Fidelity should be between 0 and 1 when available";
-          EXPECT_LE(fidelity, 1.0)
-              << "Fidelity should be between 0 and 1 when available";
-        } catch (const std::invalid_argument &) {
-          GTEST_LOG_(INFO) << "Fidelity property not available for operation " +
-                                  gate_name + " on site " +
-                                  client.get_site_name(site);
-        } catch (const std::runtime_error &) {
-          // Fidelity property is not supported - this is acceptable
-          try {
-            GTEST_LOG_(INFO)
-                << "Fidelity property not supported for operation " +
-                       gate_name + " on site " + client.get_site_name(site);
-          } catch (...) {
-            // If we can't get site names, just log without them
-            GTEST_LOG_(INFO)
-                << "Fidelity property not supported for operation " + gate_name;
-          }
-        }
-
-        // Duration property is optional
-        try {
-          const auto duration =
-              client.get_operation_duration(op, {site}, params);
-          EXPECT_GT(duration, 0.0)
-              << "Duration should be positive when available";
-        } catch (const std::invalid_argument &) {
-          GTEST_LOG_(INFO) << "Duration property not available for operation " +
-                                  gate_name + " on site " +
-                                  client.get_site_name(site);
-        } catch (const std::runtime_error &) {
-          // Duration property is not supported - this is acceptable
-          try {
-            GTEST_LOG_(INFO)
-                << "Duration property not supported for operation " +
-                       gate_name + " on site " + client.get_site_name(site);
-          } catch (...) {
-            // If we can't get site names, just log without them
-            GTEST_LOG_(INFO)
-                << "Duration property not supported for operation " + gate_name;
-          }
-        }
-      }
-    }
-    if (gate_num_qubits == 2) {
-      // Form site pairs out of the supported sites by always taking successive
-      // pairs
-      std::vector<std::pair<IQM_QDMI_Site, IQM_QDMI_Site>> site_pairs;
-      for (size_t i = 0; i + 1 < supported_sites.size(); i += 2) {
-        site_pairs.emplace_back(supported_sites[i], supported_sites[i + 1]);
-      }
-      // Each site pair should be part of the coupling map
-      for (const auto &[control, target] : site_pairs) {
-        const auto it = std::ranges::find_if(
-            coupling_map, [control, target](const auto &pair) {
-              return pair.first == control && pair.second == target;
-            });
-        if (it == coupling_map.end()) {
-          // Try to get site names for better error message
-          try {
-            FAIL() << "Operation " + gate_name + " supports site pair (" +
-                          client.get_site_name(control) + ", " +
-                          client.get_site_name(target) +
-                          ") which is not in the coupling map";
-          } catch (...) {
-            // If we can't get site names, fail without them
-            FAIL()
-                << "Operation " + gate_name +
-                       " supports a site pair which is not in the coupling map";
-          }
-        }
-      }
-
-      for (const auto &[control, target] : coupling_map) {
-        // Check if this coupling map pair is in the operation's supported sites
-        const bool is_supported = std::ranges::any_of(
-            site_pairs, [control, target](const auto &pair) {
-              return pair.first == control && pair.second == target;
-            });
-
-        // Only query properties if the operation supports this pair
-        if (!is_supported) {
-          continue;
-        }
-
-        // Fidelity property is optional
-        try {
-          const auto fidelity =
-              client.get_operation_fidelity(op, {control, target}, params);
-          EXPECT_GE(fidelity, 0.0)
-              << "Fidelity should be between 0 and 1 when available";
-          EXPECT_LE(fidelity, 1.0)
-              << "Fidelity should be between 0 and 1 when available";
-        } catch (const std::invalid_argument &e) {
-          FAIL() << "Invalid argument when querying fidelity for operation " +
-                        gate_name + ": " + e.what();
-        } catch (const std::runtime_error &) {
-          // Fidelity property is not supported - this is acceptable
-          try {
-            GTEST_LOG_(INFO)
-                << "Fidelity property not supported for operation " +
-                       gate_name + " on sites " +
-                       client.get_site_name(control) + ", " +
-                       client.get_site_name(target);
-          } catch (...) {
-            // If we can't get site names, just log without them
-            GTEST_LOG_(INFO)
-                << "Fidelity property not supported for operation " + gate_name;
-          }
-        } catch (const std::exception &e) {
-          // Catch any other standard exception
-          FAIL()
-              << "Unexpected exception when querying fidelity for operation " +
-                     gate_name + ": " + e.what();
-        } catch (...) {
-          // Catch everything else
-          FAIL() << "Unknown exception when querying fidelity for operation " +
-                        gate_name;
-        }
-
-        // Duration property is optional
-        try {
-          const auto duration =
-              client.get_operation_duration(op, {control, target}, params);
-          EXPECT_GT(duration, 0.0)
-              << "Duration should be positive when available";
-        } catch (const std::invalid_argument &e) {
-          FAIL() << "Invalid argument when querying duration for operation " +
-                        gate_name + ": " + e.what();
-        } catch (const std::runtime_error &) {
-          // Duration property is not supported - this is acceptable
-          try {
-            GTEST_LOG_(INFO)
-                << "Duration property not supported for operation " +
-                       gate_name + " on sites " +
-                       client.get_site_name(control) + ", " +
-                       client.get_site_name(target);
-          } catch (...) {
-            // If we can't get site names, just log without them
-            GTEST_LOG_(INFO)
-                << "Duration property not supported for operation " + gate_name;
-          }
-        } catch (const std::exception &e) {
-          // Catch any other standard exception
-          FAIL()
-              << "Unexpected exception when querying duration for operation " +
-                     gate_name + ": " + e.what();
-        } catch (...) {
-          // Catch absolutely everything else
-          FAIL() << "Unknown exception when querying duration for operation " +
-                        gate_name;
-        }
-      }
-    }
-
-    // The MAX property is not a valid value for any device
-    EXPECT_EQ(IQM_QDMI_device_session_query_operation_property(
-                  session, op, 0, nullptr, 0, nullptr,
-                  QDMI_OPERATION_PROPERTY_MAX, 0, nullptr, nullptr),
-              QDMI_ERROR_INVALIDARGUMENT);
-
-    // The example devices do not support custom properties
-    EXPECT_EQ(IQM_QDMI_device_session_query_operation_property(
-                  session, op, 0, nullptr, 0, nullptr,
-                  QDMI_OPERATION_PROPERTY_CUSTOM1, 0, nullptr, nullptr),
-              QDMI_ERROR_NOTSUPPORTED);
-    EXPECT_EQ(IQM_QDMI_device_session_query_operation_property(
-                  session, op, 0, nullptr, 0, nullptr,
-                  QDMI_OPERATION_PROPERTY_CUSTOM2, 0, nullptr, nullptr),
-              QDMI_ERROR_NOTSUPPORTED);
-    EXPECT_EQ(IQM_QDMI_device_session_query_operation_property(
-                  session, op, 0, nullptr, 0, nullptr,
-                  QDMI_OPERATION_PROPERTY_CUSTOM3, 0, nullptr, nullptr),
-              QDMI_ERROR_NOTSUPPORTED);
-    EXPECT_EQ(IQM_QDMI_device_session_query_operation_property(
-                  session, op, 0, nullptr, 0, nullptr,
-                  QDMI_OPERATION_PROPERTY_CUSTOM4, 0, nullptr, nullptr),
-              QDMI_ERROR_NOTSUPPORTED);
-    EXPECT_EQ(IQM_QDMI_device_session_query_operation_property(
-                  session, op, 0, nullptr, 0, nullptr,
-                  QDMI_OPERATION_PROPERTY_CUSTOM5, 0, nullptr, nullptr),
-              QDMI_ERROR_NOTSUPPORTED);
   }
 }
 
@@ -821,12 +494,13 @@ TEST_F(QDMIIntegrationTest, JobCycle) {
     std::cout << key << ": " << count << ",\n";
   }
   std::cout << "}\n";
-  ASSERT_EQ(sum, shots_num);
+  EXPECT_EQ(sum, shots_num);
 
   size_t size = 0;
   ASSERT_EQ(IQM_QDMI_device_job_get_results(job, 0, QDMI_JOB_RESULT_HIST_KEYS,
                                             0, nullptr, &size),
             QDMI_SUCCESS);
+  ASSERT_GT(size, 0U);
   std::vector<char> buffer(size - 1); // Buffer too small
   EXPECT_EQ(IQM_QDMI_device_job_get_results(job, 0, QDMI_JOB_RESULT_HIST_KEYS,
                                             buffer.size(), buffer.data(),
@@ -837,25 +511,21 @@ TEST_F(QDMIIntegrationTest, JobCycle) {
   ASSERT_EQ(IQM_QDMI_device_job_get_results(job, 0, QDMI_JOB_RESULT_HIST_VALUES,
                                             0, nullptr, &size2),
             QDMI_SUCCESS);
+  ASSERT_GT(size2, 0U);
   std::vector<char> buffer2(size2 - 1); // Buffer too small
   EXPECT_EQ(IQM_QDMI_device_job_get_results(job, 0, QDMI_JOB_RESULT_HIST_VALUES,
                                             buffer2.size(), buffer2.data(),
                                             nullptr),
             QDMI_ERROR_INVALIDARGUMENT);
 
-  // The MAX parameter is not a valid value for any device
-  EXPECT_EQ(IQM_QDMI_device_job_get_results(job, 0, QDMI_JOB_RESULT_MAX, 0,
-                                            nullptr, nullptr),
-            QDMI_ERROR_INVALIDARGUMENT);
-
   size_t shots_size{};
-  EXPECT_EQ(IQM_QDMI_device_job_get_results(job, 0, QDMI_JOB_RESULT_SHOTS, 0,
+  ASSERT_EQ(IQM_QDMI_device_job_get_results(job, 0, QDMI_JOB_RESULT_SHOTS, 0,
                                             nullptr, &shots_size),
             QDMI_SUCCESS);
   // shots_size > 1 means there's actual data beyond the null terminator
   if (shots_size > 1) {
     std::vector<char> shots_buffer(shots_size);
-    EXPECT_EQ(IQM_QDMI_device_job_get_results(job, 0, QDMI_JOB_RESULT_SHOTS,
+    ASSERT_EQ(IQM_QDMI_device_job_get_results(job, 0, QDMI_JOB_RESULT_SHOTS,
                                               shots_size, shots_buffer.data(),
                                               nullptr),
               QDMI_SUCCESS);
@@ -956,72 +626,6 @@ TEST_F(QDMIIntegrationTest, JobCancellation) {
   }
 }
 
-TEST_F(QDMIIntegrationTest, JobCycleCornerCases) {
-  auto &job = jobs.emplace_back();
-  EXPECT_EQ(IQM_QDMI_device_session_create_device_job(session, nullptr),
-            QDMI_ERROR_INVALIDARGUMENT);
-  EXPECT_EQ(IQM_QDMI_device_session_create_device_job(nullptr, &job),
-            QDMI_ERROR_INVALIDARGUMENT);
-  ASSERT_EQ(IQM_QDMI_device_session_create_device_job(session, &job),
-            QDMI_SUCCESS);
-
-  // The MAX parameter is not a valid program format for any device
-  constexpr QDMI_Program_Format format = QDMI_PROGRAM_FORMAT_MAX;
-  EXPECT_EQ(IQM_QDMI_device_job_set_programs(job, format, 1, nullptr, nullptr),
-            QDMI_ERROR_INVALIDARGUMENT);
-
-  for (const auto &program_format : client.get_supported_program_formats()) {
-    ASSERT_EQ(IQM_QDMI_device_job_set_programs(job, program_format, 1, nullptr,
-                                               nullptr),
-              QDMI_SUCCESS);
-  }
-
-  constexpr std::array unsupported_formats = {
-      QDMI_PROGRAM_FORMAT_QASM2,
-      QDMI_PROGRAM_FORMAT_QASM3,
-      QDMI_PROGRAM_FORMAT_QIRBASEMODULE,
-      QDMI_PROGRAM_FORMAT_QIRADAPTIVESTRING,
-      QDMI_PROGRAM_FORMAT_QIRADAPTIVEMODULE,
-      QDMI_PROGRAM_FORMAT_QPY,
-      QDMI_PROGRAM_FORMAT_CUSTOM1,
-      QDMI_PROGRAM_FORMAT_CUSTOM2,
-      QDMI_PROGRAM_FORMAT_CUSTOM3,
-      QDMI_PROGRAM_FORMAT_CUSTOM4,
-      QDMI_PROGRAM_FORMAT_CUSTOM5,
-  };
-
-  for (const auto &unsupported_format : unsupported_formats) {
-    EXPECT_EQ(IQM_QDMI_device_job_set_programs(job, unsupported_format, 1,
-                                               nullptr, nullptr),
-              QDMI_ERROR_NOTSUPPORTED);
-  }
-
-  // The MAX parameter is not a valid value for any device
-  EXPECT_EQ(IQM_QDMI_device_job_set_parameter(
-                job, QDMI_DEVICE_JOB_PARAMETER_MAX, 0, nullptr),
-            QDMI_ERROR_INVALIDARGUMENT);
-
-  size_t shots = 5;
-  EXPECT_EQ(
-      IQM_QDMI_device_job_set_parameter(job, QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM,
-                                        sizeof(size_t), &shots),
-      QDMI_SUCCESS);
-  EXPECT_EQ(IQM_QDMI_device_job_set_parameter(
-                job, QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM, 0, nullptr),
-            QDMI_SUCCESS);
-  EXPECT_EQ(IQM_QDMI_device_job_submit(nullptr), QDMI_ERROR_INVALIDARGUMENT);
-  EXPECT_EQ(IQM_QDMI_device_job_check(job, nullptr),
-            QDMI_ERROR_INVALIDARGUMENT);
-  QDMI_Job_Status status{};
-  EXPECT_EQ(IQM_QDMI_device_job_check(nullptr, &status),
-            QDMI_ERROR_INVALIDARGUMENT);
-  constexpr size_t timeout = 60;
-  EXPECT_EQ(IQM_QDMI_device_job_wait(nullptr, timeout),
-            QDMI_ERROR_INVALIDARGUMENT);
-  EXPECT_EQ(IQM_QDMI_device_job_cancel(job), QDMI_ERROR_INVALIDARGUMENT);
-  EXPECT_EQ(IQM_QDMI_device_job_cancel(nullptr), QDMI_ERROR_INVALIDARGUMENT);
-}
-
 TEST_F(QDMIIntegrationTest, OptionalJobParameters) {
   constexpr size_t shots_num = 64;
   const auto qubit_sites = get_qubit_sites();
@@ -1110,7 +714,7 @@ TEST_F(QDMIIntegrationTest, OptionalJobParameters) {
     std::cout << key << ": " << count << ",\n";
   }
   std::cout << "}\n";
-  ASSERT_LE(sum, shots_num);
+  EXPECT_LE(sum, shots_num);
 }
 
 // Resonance currently rejects valid QIR programs with an internal server error.
@@ -1140,7 +744,7 @@ TEST_F(QDMIIntegrationTest, DISABLED_JobCycleQIR) {
     std::cout << key << ": " << count << ",\n";
   }
   std::cout << "}\n";
-  ASSERT_EQ(sum, shots_num);
+  EXPECT_EQ(sum, shots_num);
 }
 
 TEST_F(QDMIIntegrationTest, FailedJobErrorLog) {
@@ -1195,7 +799,7 @@ TEST_F(QDMIIntegrationTest, CalibrationJob) {
   // Try to submit the calibration job
   const auto submit_result = IQM_QDMI_device_job_submit_calibration(job);
   ASSERT_EQ(submit_result, QDMI_SUCCESS);
-  EXPECT_EQ(IQM_QDMI_device_job_wait(job, DEFAULT_JOB_WAIT_TIMEOUT),
+  ASSERT_EQ(IQM_QDMI_device_job_wait(job, DEFAULT_JOB_WAIT_TIMEOUT),
             QDMI_SUCCESS);
   const auto calibration_set_id = QDMIClient::get_calibration_set_id(job);
   EXPECT_FALSE(calibration_set_id.empty())

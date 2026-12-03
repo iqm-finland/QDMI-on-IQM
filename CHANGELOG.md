@@ -19,9 +19,16 @@ releases may include breaking changes.
 
 ### Changed
 
+- 🧪 Run shared QDMI device conformance tests with the offline fixture ([#313])
+  ([**@marcelwa**], [**@burgholzer**])
 - ⬆️ Update [munich-quantum-toolkit/workflows] to `v3.0.0` ([#270])
   ([**@marcelwa**], [**@denialhaag**])
 - ⬆️ Require CMake 3.28 or newer for source builds ([#355]) ([**@denialhaag**])
+
+### Fixed
+
+- 🐛 Return `QDMI_ERROR_BADSTATE` when submitting a job with no configured
+  program ([#313]) ([**@marcelwa**], [**@burgholzer**])
 
 ## [1.6.1] - 2026-11-15
 
@@ -399,6 +406,7 @@ Compatible with QDMI `v1.3.0`.
 [#333]: https://github.com/iqm-finland/QDMI-on-IQM/pull/333
 [#327]: https://github.com/iqm-finland/QDMI-on-IQM/pull/327
 [#321]: https://github.com/iqm-finland/QDMI-on-IQM/pull/321
+[#313]: https://github.com/iqm-finland/QDMI-on-IQM/pull/313
 [#311]: https://github.com/iqm-finland/QDMI-on-IQM/pull/311
 [#308]: https://github.com/iqm-finland/QDMI-on-IQM/pull/308
 [#306]: https://github.com/iqm-finland/QDMI-on-IQM/pull/306
