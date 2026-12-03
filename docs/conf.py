@@ -19,13 +19,15 @@
 
 from __future__ import annotations
 
+import importlib.metadata
 import shutil
 import subprocess
-from importlib.metadata import distribution
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 from urllib.request import urlopen
+
+from iqm.qdmi import IQM_QDMI_INCLUDE_DIR as INCLUDE_DIR
 
 if TYPE_CHECKING:
     from sphinx.application import Sphinx
@@ -34,9 +36,7 @@ project = "QDMI on IQM"
 author = "IQM Finland Oy"
 project_copyright = "2025 - 2026 IQM Finland Oy"
 repository = "https://github.com/iqm-finland/QDMI-on-IQM/"
-package = distribution("iqm-qdmi")
-version = package.version
-device_include = Path(package.locate_file("iqm/qdmi/data/include"))
+version = importlib.metadata.version("iqm-qdmi")
 device_export = "IQM_QDMI_EXPORT"
 release = version.split("+", maxsplit=1)[0]
 language = "en"
@@ -153,8 +153,8 @@ def build_c_cpp_api(app: Sphinx) -> None:
         doxyfile = (source / "Doxyfile").read_text(encoding="utf-8")
         doxyfile += (
             f'\nPROJECT_NAME = "{project}"\n'
-            f'INPUT = "{device_include.as_posix()}"\n'
-            f'STRIP_FROM_PATH = "{device_include.as_posix()}"\n'
+            f'INPUT = "{INCLUDE_DIR.as_posix()}"\n'
+            f'STRIP_FROM_PATH = "{INCLUDE_DIR.as_posix()}"\n'
             f'OUTPUT_DIRECTORY = "{build.as_posix()}"\n'
             f"PREDEFINED = {device_export}=\n"
             f'TAGFILES = "{tagfile.as_posix()}={qdmi_docs}"\n'
