@@ -58,7 +58,7 @@ protected:
   std::optional<std::string> requested_qc_alias = std::nullopt;
 
   void SetUp() override {
-    EXPECT_EQ(IQM_QDMI_device_initialize(), QDMI_SUCCESS);
+    ASSERT_EQ(IQM_QDMI_device_initialize(), QDMI_SUCCESS);
     const auto *token_env = std::getenv("IQM_TOKEN");
     const auto *tokens_file_env = std::getenv("IQM_TOKENS_FILE");
     if (token_env == nullptr && tokens_file_env == nullptr) {
@@ -380,7 +380,7 @@ attributes #1 = { "irreversible" }
 
 TEST_F(QDMIIntegrationTest, SelectedBackendProvidesCalibrationId) {
   const auto device_name = client.get_name();
-  ASSERT_FALSE(device_name.empty());
+  EXPECT_FALSE(device_name.empty());
   if (requested_qc_alias.has_value()) {
     EXPECT_EQ(device_name, *requested_qc_alias);
   }
@@ -494,12 +494,13 @@ TEST_F(QDMIIntegrationTest, JobCycle) {
     std::cout << key << ": " << count << ",\n";
   }
   std::cout << "}\n";
-  ASSERT_EQ(sum, shots_num);
+  EXPECT_EQ(sum, shots_num);
 
   size_t size = 0;
   ASSERT_EQ(IQM_QDMI_device_job_get_results(job, 0, QDMI_JOB_RESULT_HIST_KEYS,
                                             0, nullptr, &size),
             QDMI_SUCCESS);
+  ASSERT_GT(size, 0U);
   std::vector<char> buffer(size - 1); // Buffer too small
   EXPECT_EQ(IQM_QDMI_device_job_get_results(job, 0, QDMI_JOB_RESULT_HIST_KEYS,
                                             buffer.size(), buffer.data(),
@@ -510,6 +511,7 @@ TEST_F(QDMIIntegrationTest, JobCycle) {
   ASSERT_EQ(IQM_QDMI_device_job_get_results(job, 0, QDMI_JOB_RESULT_HIST_VALUES,
                                             0, nullptr, &size2),
             QDMI_SUCCESS);
+  ASSERT_GT(size2, 0U);
   std::vector<char> buffer2(size2 - 1); // Buffer too small
   EXPECT_EQ(IQM_QDMI_device_job_get_results(job, 0, QDMI_JOB_RESULT_HIST_VALUES,
                                             buffer2.size(), buffer2.data(),
@@ -517,13 +519,13 @@ TEST_F(QDMIIntegrationTest, JobCycle) {
             QDMI_ERROR_INVALIDARGUMENT);
 
   size_t shots_size{};
-  EXPECT_EQ(IQM_QDMI_device_job_get_results(job, 0, QDMI_JOB_RESULT_SHOTS, 0,
+  ASSERT_EQ(IQM_QDMI_device_job_get_results(job, 0, QDMI_JOB_RESULT_SHOTS, 0,
                                             nullptr, &shots_size),
             QDMI_SUCCESS);
   // shots_size > 1 means there's actual data beyond the null terminator
   if (shots_size > 1) {
     std::vector<char> shots_buffer(shots_size);
-    EXPECT_EQ(IQM_QDMI_device_job_get_results(job, 0, QDMI_JOB_RESULT_SHOTS,
+    ASSERT_EQ(IQM_QDMI_device_job_get_results(job, 0, QDMI_JOB_RESULT_SHOTS,
                                               shots_size, shots_buffer.data(),
                                               nullptr),
               QDMI_SUCCESS);
@@ -712,7 +714,7 @@ TEST_F(QDMIIntegrationTest, OptionalJobParameters) {
     std::cout << key << ": " << count << ",\n";
   }
   std::cout << "}\n";
-  ASSERT_LE(sum, shots_num);
+  EXPECT_LE(sum, shots_num);
 }
 
 // Resonance currently rejects valid QIR programs with an internal server error.
@@ -742,7 +744,7 @@ TEST_F(QDMIIntegrationTest, DISABLED_JobCycleQIR) {
     std::cout << key << ": " << count << ",\n";
   }
   std::cout << "}\n";
-  ASSERT_EQ(sum, shots_num);
+  EXPECT_EQ(sum, shots_num);
 }
 
 TEST_F(QDMIIntegrationTest, FailedJobErrorLog) {
@@ -797,7 +799,7 @@ TEST_F(QDMIIntegrationTest, CalibrationJob) {
   // Try to submit the calibration job
   const auto submit_result = IQM_QDMI_device_job_submit_calibration(job);
   ASSERT_EQ(submit_result, QDMI_SUCCESS);
-  EXPECT_EQ(IQM_QDMI_device_job_wait(job, DEFAULT_JOB_WAIT_TIMEOUT),
+  ASSERT_EQ(IQM_QDMI_device_job_wait(job, DEFAULT_JOB_WAIT_TIMEOUT),
             QDMI_SUCCESS);
   const auto calibration_set_id = QDMIClient::get_calibration_set_id(job);
   EXPECT_FALSE(calibration_set_id.empty())

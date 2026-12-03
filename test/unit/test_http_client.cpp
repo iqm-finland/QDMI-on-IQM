@@ -45,6 +45,15 @@
 
 namespace {
 
+/// Set a test environment variable, or clear it for a null value.
+int Set_env_var(const char *name, const char *value) {
+#ifdef _WIN32
+  return _putenv_s(name, value == nullptr ? "" : value);
+#else
+  return value == nullptr ? unsetenv(name) : setenv(name, value, 1);
+#endif
+}
+
 /// Restore the caller's CA configuration after each test.
 class CaBundleTest : public testing::Test {
 protected:
@@ -53,22 +62,18 @@ protected:
       if (const auto *value = std::getenv(VARIABLES[i]); value != nullptr) {
         previous_[i] = value;
       }
-      set(VARIABLES[i], nullptr);
+    }
+    for (const auto *name : VARIABLES) {
+      ASSERT_EQ(Set_env_var(name, nullptr), 0);
     }
   }
 
   void TearDown() override {
     for (std::size_t i = 0; i < VARIABLES.size(); ++i) {
-      set(VARIABLES[i], previous_[i] ? previous_[i]->c_str() : nullptr);
+      EXPECT_EQ(Set_env_var(VARIABLES[i],
+                            previous_[i] ? previous_[i]->c_str() : nullptr),
+                0);
     }
-  }
-
-  static void set(const char *name, const char *value) {
-#ifdef _WIN32
-    ASSERT_EQ(_putenv_s(name, value == nullptr ? "" : value), 0);
-#else
-    ASSERT_EQ(value == nullptr ? unsetenv(name) : setenv(name, value, 1), 0);
-#endif
   }
 
 private:
@@ -77,15 +82,15 @@ private:
 };
 
 TEST_F(CaBundleTest, ExplicitBundleTakesPrecedenceEvenWhenMissing) {
-  set("SSL_CERT_FILE", "/ssl-ca.pem");
-  set("CURL_CA_BUNDLE", "/missing-curl-ca.pem");
+  ASSERT_EQ(Set_env_var("SSL_CERT_FILE", "/ssl-ca.pem"), 0);
+  ASSERT_EQ(Set_env_var("CURL_CA_BUNDLE", "/missing-curl-ca.pem"), 0);
   EXPECT_EQ(iqm::http::internal::Resolve_ca_bundle(), "/missing-curl-ca.pem");
 }
 
 TEST_F(CaBundleTest, UsesSslCertFileWhenCurlBundleIsUnsetOrEmpty) {
-  set("SSL_CERT_FILE", "/ssl-ca.pem");
+  ASSERT_EQ(Set_env_var("SSL_CERT_FILE", "/ssl-ca.pem"), 0);
   EXPECT_EQ(iqm::http::internal::Resolve_ca_bundle(), "/ssl-ca.pem");
-  set("CURL_CA_BUNDLE", "");
+  ASSERT_EQ(Set_env_var("CURL_CA_BUNDLE", ""), 0);
   EXPECT_EQ(iqm::http::internal::Resolve_ca_bundle(), "/ssl-ca.pem");
 }
 
@@ -97,8 +102,8 @@ TEST_F(CaBundleTest, UsesPlatformTrustWhenOverridesAreUnsetOrEmpty) {
 #else
   EXPECT_TRUE(bundle.empty());
 #endif
-  set("CURL_CA_BUNDLE", "");
-  set("SSL_CERT_FILE", "");
+  ASSERT_EQ(Set_env_var("CURL_CA_BUNDLE", ""), 0);
+  ASSERT_EQ(Set_env_var("SSL_CERT_FILE", ""), 0);
   EXPECT_EQ(iqm::http::internal::Resolve_ca_bundle(), bundle);
 }
 
@@ -159,18 +164,8 @@ cpr::Header Quota_headers(const std::string &remaining) {
 /// threshold, so a value the developer exports cannot change what a test means.
 class RateLimitTest : public testing::Test {
 protected:
-  void SetUp() override { set_threshold(nullptr); }
-
-  /// Set the threshold to @p percent, or unset it for the built-in default.
-  static void set_threshold(const char *percent) {
-#ifdef _WIN32
-    static_cast<void>(
-        _putenv_s(THRESHOLD_VARIABLE, percent == nullptr ? "" : percent));
-#else
-    static_cast<void>(percent == nullptr
-                          ? unsetenv(THRESHOLD_VARIABLE)
-                          : setenv(THRESHOLD_VARIABLE, percent, 1));
-#endif
+  void SetUp() override {
+    ASSERT_EQ(Set_env_var(THRESHOLD_VARIABLE, nullptr), 0);
   }
 
   /// Issue @p count requests on this session, spending its quota.
@@ -579,6 +574,7 @@ TEST_F(RateLimitTest, WaitsForTheWindowWhenTheQuotaRunsLow) {
   EXPECT_EQ(http_stub_.get_urls().size(), 2U);
   EXPECT_EQ(http_stub_.sleep_durations(), std::vector<int>{10});
   // The wait comes out of the request's own timeout.
+  ASSERT_FALSE(http_stub_.get_timeouts().empty());
   EXPECT_EQ(http_stub_.get_timeouts().back(),
             std::chrono::hours{1} - std::chrono::seconds{10});
   EXPECT_NE(logger_capture.str().find("is holding back for 10 second(s) to let "
@@ -645,7 +641,7 @@ TEST_F(RateLimitTest, DoesNotWaitLongerThanTheRequestTimeout) {
 }
 
 TEST_F(RateLimitTest, AZeroThresholdTurnsTheWaitingOff) {
-  set_threshold("0");
+  ASSERT_EQ(Set_env_var(THRESHOLD_VARIABLE, "0"), 0);
   // An overdrawn quota is the extreme the knob still has to let through.
   http_stub_.queue_get(200, "", Quota_headers("-5")).queue_get(200);
 
@@ -656,7 +652,7 @@ TEST_F(RateLimitTest, AZeroThresholdTurnsTheWaitingOff) {
 }
 
 TEST_F(RateLimitTest, AConfiguredThresholdMovesThePoint) {
-  set_threshold("50");
+  ASSERT_EQ(Set_env_var(THRESHOLD_VARIABLE, "50"), 0);
   // Healthy at the default threshold of ten percent, low at fifty.
   http_stub_.queue_get(200, "", Quota_headers("900")).queue_get(200);
 
@@ -667,7 +663,7 @@ TEST_F(RateLimitTest, AConfiguredThresholdMovesThePoint) {
 
 TEST_F(RateLimitTest, AMalformedThresholdFallsBackToTheDefault) {
   const LoggerCapture logger_capture;
-  set_threshold("101");
+  ASSERT_EQ(Set_env_var(THRESHOLD_VARIABLE, "101"), 0);
   http_stub_.queue_get(200, "", Quota_headers("50")).queue_get(200);
 
   get(2);

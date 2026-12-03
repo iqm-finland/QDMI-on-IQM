@@ -64,6 +64,10 @@ int Set_program(IQM_QDMI_Device_Job job, const size_t size,
       program == nullptr ? nullptr : &program);
 }
 
+int Set_program(IQM_QDMI_Device_Job job, std::span<const char> program) {
+  return Set_program(job, program.size(), program.data());
+}
+
 int Set_env_var_raw(const char *key, const char *value) {
 #ifdef _WIN32
   return _putenv_s(key, value);
@@ -161,8 +165,8 @@ private:
 protected:
   void SetUp() override {
     iqm::Logger::get_instance().set_level(iqm::LOG_LEVEL::DEBUG);
-    EXPECT_EQ(IQM_QDMI_device_initialize(), QDMI_SUCCESS);
-    EXPECT_EQ(IQM_QDMI_device_session_alloc(&session), QDMI_SUCCESS);
+    ASSERT_EQ(IQM_QDMI_device_initialize(), QDMI_SUCCESS);
+    ASSERT_EQ(IQM_QDMI_device_session_alloc(&session), QDMI_SUCCESS);
   }
 
   void TearDown() override {
@@ -484,10 +488,10 @@ protected:
     })";
 
   void SetUp() override {
-    EXPECT_EQ(IQM_QDMI_device_initialize(), QDMI_SUCCESS);
-    EXPECT_EQ(IQM_QDMI_device_session_alloc(&session), QDMI_SUCCESS);
+    ASSERT_EQ(IQM_QDMI_device_initialize(), QDMI_SUCCESS);
+    ASSERT_EQ(IQM_QDMI_device_session_alloc(&session), QDMI_SUCCESS);
     const std::string base_url = "https://localhost";
-    EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
+    ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
                   session, QDMI_DEVICE_SESSION_PARAMETER_BASEURL,
                   base_url.size() + 1, base_url.c_str()),
               QDMI_SUCCESS);
@@ -514,7 +518,7 @@ protected:
     http_stub.queue_get(200, cocos_health_response);
   }
 
-  static constexpr auto TEST_CIRCUIT_IQM_JSON = R"(
+  static constexpr auto PRX_CZ_MEASURE_QB1 = std::to_array(R"(
     {
       "name": "test_circuit",
       "instructions": [
@@ -548,10 +552,10 @@ protected:
       ],
       "metadata": {}
     }
-  )";
-  static constexpr auto SECOND_TEST_CIRCUIT_IQM_JSON =
+  )");
+  static constexpr auto MEASURE_QB2 = std::to_array(
       R"({"name":"second","instructions":[
-    {"name":"measure","locus":["QB2"],"args":{"key":"c"}}]})";
+    {"name":"measure","locus":["QB2"],"args":{"key":"c"}}]})");
 };
 
 class DeviceJobMockTest : public DeviceIntegrationMockTest {
@@ -559,7 +563,7 @@ protected:
   IQM_QDMI_Device_Job job = nullptr;
 
   void SetUp() override {
-    DeviceIntegrationMockTest::SetUp();
+    ASSERT_NO_FATAL_FAILURE(DeviceIntegrationMockTest::SetUp());
 
     queue_successful_initialization();
 
@@ -580,8 +584,8 @@ protected:
 class DeviceIntegrationEnvMockTest : public DeviceIntegrationMockTest {
 protected:
   void SetUp() override {
-    EXPECT_EQ(IQM_QDMI_device_initialize(), QDMI_SUCCESS);
-    EXPECT_EQ(IQM_QDMI_device_session_alloc(&session), QDMI_SUCCESS);
+    ASSERT_EQ(IQM_QDMI_device_initialize(), QDMI_SUCCESS);
+    ASSERT_EQ(IQM_QDMI_device_session_alloc(&session), QDMI_SUCCESS);
   }
 };
 
@@ -680,7 +684,7 @@ TEST_F(DeviceIntegrationMockTest,
        DeviceSessionReusesConnectionPoolAfterInitialization) {
   queue_successful_initialization();
 
-  EXPECT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
+  ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
   http_stub.queue_get(200, R"({"queue_length": 0})");
   size_t queue_length = 0;
   EXPECT_EQ(IQM_QDMI_device_session_query_device_property(
@@ -715,11 +719,8 @@ TEST_F(DeviceIntegrationMockTest, DeviceConformance) {
     return response;
   };
 
-  qdmi::conformance::check_device(
-      session, QDMI_PROGRAM_FORMAT_IQMJSON,
-      std::span{TEST_CIRCUIT_IQM_JSON, strlen(TEST_CIRCUIT_IQM_JSON) + 1},
-      std::span{SECOND_TEST_CIRCUIT_IQM_JSON,
-                strlen(SECOND_TEST_CIRCUIT_IQM_JSON) + 1});
+  qdmi::conformance::check_device(session, QDMI_PROGRAM_FORMAT_IQMJSON,
+                                  PRX_CZ_MEASURE_QB1, MEASURE_QB2);
 }
 
 TEST_F(DeviceIntegrationMockTest, QueryQueueLength) {
@@ -811,9 +812,7 @@ TEST_F(DeviceIntegrationMockTest, StatusFollowsTheQueueRatherThanSubmissions) {
   IQM_QDMI_Device_Job job = nullptr;
   ASSERT_EQ(IQM_QDMI_device_session_create_device_job(session, &job),
             QDMI_SUCCESS);
-  ASSERT_EQ(Set_program(job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
-                        TEST_CIRCUIT_IQM_JSON),
-            QDMI_SUCCESS);
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
   http_stub.queue_post(200, R"({"id": "job-123"})");
   ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
 
@@ -1088,20 +1087,22 @@ TEST_F(DeviceIntegrationMockTest, QdmiClientSessionAndOperations) {
 TEST_F(DeviceJobMockTest, QdmiClientSubmissionErrorsAndOwnership) {
   const QDMIClient client{session};
   EXPECT_THROW(IQM_QDMI_device_job_free(client.submit_job(
-                   TEST_CIRCUIT_IQM_JSON, QDMI_PROGRAM_FORMAT_MAX)),
+                   PRX_CZ_MEASURE_QB1.data(), QDMI_PROGRAM_FORMAT_MAX)),
                std::invalid_argument);
 
   http_stub.queue_post(403);
   EXPECT_THROW(IQM_QDMI_device_job_free(client.submit_job(
-                   TEST_CIRCUIT_IQM_JSON, QDMI_PROGRAM_FORMAT_IQMJSON)),
+                   PRX_CZ_MEASURE_QB1.data(), QDMI_PROGRAM_FORMAT_IQMJSON)),
                std::runtime_error);
 
   IQM_QDMI_device_job_free(job);
   job = nullptr;
   http_stub.queue_post(201, R"({"id":"helper-job"})");
-  job = client.submit_job(TEST_CIRCUIT_IQM_JSON, QDMI_PROGRAM_FORMAT_IQMJSON, 3,
-                          R"({"dd_mode":"enabled"})");
+  job =
+      client.submit_job(PRX_CZ_MEASURE_QB1.data(), QDMI_PROGRAM_FORMAT_IQMJSON,
+                        3, R"({"dd_mode":"enabled"})");
   EXPECT_EQ(QDMIClient::get_job_id(job), "helper-job");
+  ASSERT_FALSE(http_stub.post_bodies().empty());
   const auto request = nlohmann::json::parse(http_stub.post_bodies().back());
   EXPECT_EQ(request.at("circuits").size(), 1U);
   EXPECT_EQ(request.at("shots"), 3U);
@@ -1512,9 +1513,7 @@ TEST_F(DeviceJobMockTest, JobCancelPreservesStatusOnServerError) {
 
 TEST_F(DeviceJobMockTest, JobWaitRemainsRetryableAfterTransportFailure) {
   http_stub.queue_post(200, R"({"id": "job-flaky"})");
-  ASSERT_EQ(Set_program(job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
-                        TEST_CIRCUIT_IQM_JSON),
-            QDMI_SUCCESS);
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
   ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
 
   http_stub.queue_get_connection_error();
@@ -1570,10 +1569,9 @@ TEST_F(DeviceJobMockTest, HistogramKeysOfDifferingLength) {
 
 TEST_F(DeviceJobMockTest, SubmissionUsesServerDefaultsWhenOptionsUnset) {
   http_stub.queue_post(200, R"({"id":"defaults-job"})");
-  ASSERT_EQ(Set_program(job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
-                        TEST_CIRCUIT_IQM_JSON),
-            QDMI_SUCCESS);
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
   ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
+  ASSERT_EQ(http_stub.post_bodies().size(), 1U);
   const auto request = nlohmann::json::parse(http_stub.post_bodies().front());
   EXPECT_EQ(request.size(), 3U);
   EXPECT_TRUE(request.at("circuits").is_array());
@@ -1588,11 +1586,11 @@ TEST_F(DeviceJobMockTest, MultiProgramResultsPreserveInputOrderAndRetrieval) {
     {"name":"measure","locus":["QB1"],"args":{"key":"a"}}]})";
   const std::array<const void *, 2> programs{
       first,
-      SECOND_TEST_CIRCUIT_IQM_JSON,
+      MEASURE_QB2.data(),
   };
   const std::array sizes{
       strlen(first) + 1,
-      strlen(SECOND_TEST_CIRCUIT_IQM_JSON) + 1,
+      MEASURE_QB2.size(),
   };
   ASSERT_EQ(IQM_QDMI_device_job_set_programs(job, format, programs.size(),
                                              sizes.data(), programs.data()),
@@ -1608,7 +1606,7 @@ TEST_F(DeviceJobMockTest, MultiProgramResultsPreserveInputOrderAndRetrieval) {
   ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
   ASSERT_EQ(http_stub.post_bodies().size(), 1U);
   const auto request = nlohmann::json::parse(http_stub.post_bodies().front());
-  EXPECT_EQ(request.at("circuits").size(), 2U);
+  ASSERT_EQ(request.at("circuits").size(), 2U);
   EXPECT_EQ(request.at("circuits").at(0).at("name"), "first");
   EXPECT_EQ(request.at("circuits").at(1).at("name"), "second");
   EXPECT_EQ(request.at("shots"), shots);
@@ -1619,6 +1617,7 @@ TEST_F(DeviceJobMockTest, MultiProgramResultsPreserveInputOrderAndRetrieval) {
   ASSERT_EQ(IQM_QDMI_device_session_retrieve_device_job_by_id(
                 session, "multi-job", &retrieved_job),
             QDMI_SUCCESS);
+  ASSERT_FALSE(http_stub.get_urls().empty());
   EXPECT_TRUE(http_stub.get_urls().back().ends_with("/multi-job/payload"));
   size_t num_programs = 0;
   ASSERT_EQ(IQM_QDMI_device_job_query_property(
@@ -1726,8 +1725,8 @@ TEST_F(DeviceJobMockTest, RunRequestOptionsReplaceAtomically) {
             QDMI_ERROR_NOTSUPPORTED);
   EXPECT_TRUE(http_stub.post_bodies().empty());
   constexpr auto second = R"({"name":"second","instructions":[]})";
-  const std::array<const void *, 2> programs{TEST_CIRCUIT_IQM_JSON, second};
-  const std::array sizes{strlen(TEST_CIRCUIT_IQM_JSON) + 1, strlen(second) + 1};
+  const std::array<const void *, 2> programs{PRX_CZ_MEASURE_QB1.data(), second};
+  const std::array sizes{PRX_CZ_MEASURE_QB1.size(), strlen(second) + 1};
   ASSERT_EQ(IQM_QDMI_device_job_set_programs(job, QDMI_PROGRAM_FORMAT_IQMJSON,
                                              programs.size(), sizes.data(),
                                              programs.data()),
@@ -1736,11 +1735,12 @@ TEST_F(DeviceJobMockTest, RunRequestOptionsReplaceAtomically) {
   ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
   auto expected = nlohmann::json::parse(options);
   expected["circuits"] = {
-      nlohmann::json::parse(TEST_CIRCUIT_IQM_JSON),
+      nlohmann::json::parse(PRX_CZ_MEASURE_QB1.data()),
       nlohmann::json::parse(second),
   };
   expected["shots"] = 1;
   expected["calibration_set_id"] = "f0fb4be5-e913-4a04-8c94-18d1bd842def";
+  ASSERT_FALSE(http_stub.post_bodies().empty());
   EXPECT_EQ(nlohmann::json::parse(http_stub.post_bodies().front()), expected);
 }
 
@@ -1757,7 +1757,7 @@ TEST_F(DeviceJobMockTest, PreservesPrxArgumentTypes) {
   const auto submitted = nlohmann::json::parse(http_stub.post_bodies().front())
                              .at("circuits")
                              .at(0);
-  EXPECT_EQ(submitted, nlohmann::json::parse(program));
+  ASSERT_EQ(submitted, nlohmann::json::parse(program));
   for (const auto index : {0U, 1U}) {
     const auto &args = submitted.at("instructions").at(index).at("args");
     EXPECT_TRUE(args.at("angle").is_number_float());
@@ -1772,9 +1772,7 @@ TEST_F(DeviceJobMockTest, ReplacingProgramUsesLatestValueForSubmission) {
       R"({"name":"replacement","instructions":[],"metadata":{}})";
   http_stub.queue_post(200, R"({"id": "job-replaced-program"})");
 
-  ASSERT_EQ(Set_program(job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
-                        TEST_CIRCUIT_IQM_JSON),
-            QDMI_SUCCESS);
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
   ASSERT_EQ(
       Set_program(job, strlen(replacement_program) + 1, replacement_program),
       QDMI_SUCCESS);
@@ -1935,9 +1933,7 @@ TEST_F(DeviceJobMockTest, RetrieveShotsBeforeCompletion) {
   http_stub.queue_post(200, job_submission_response);
 
   // Job submission
-  ASSERT_EQ(Set_program(job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
-                        TEST_CIRCUIT_IQM_JSON),
-            QDMI_SUCCESS);
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
   constexpr size_t shots = 4;
   ASSERT_EQ(IQM_QDMI_device_job_set_parameter(
                 job, QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM, sizeof(shots), &shots),
@@ -1963,9 +1959,7 @@ TEST_F(DeviceJobMockTest, RejectInvalidMeasurementFormat) {
   http_stub.queue_get(200, job_counts_response);
   http_stub.queue_get(200, job_measurements_response);
 
-  ASSERT_EQ(Set_program(job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
-                        TEST_CIRCUIT_IQM_JSON),
-            QDMI_SUCCESS);
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
   constexpr size_t shots = 1;
   ASSERT_EQ(IQM_QDMI_device_job_set_parameter(
                 job, QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM, sizeof(shots), &shots),
@@ -1987,9 +1981,7 @@ TEST_F(DeviceJobMockTest, HandleInvalidQueuePositionTypes) {
 
   // Test with string queue_position - should succeed but ignore queue position
   http_stub.queue_post(200, job_submission_response_string_queue);
-  ASSERT_EQ(Set_program(job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
-                        TEST_CIRCUIT_IQM_JSON),
-            QDMI_SUCCESS);
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
   constexpr size_t shots = 100;
   ASSERT_EQ(IQM_QDMI_device_job_set_parameter(
                 job, QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM, sizeof(shots), &shots),
@@ -2003,9 +1995,7 @@ TEST_F(DeviceJobMockTest, SubmissionQueuePositionDoesNotSkipTheRefresh) {
   // time is the one that must come back.
   http_stub.queue_post(
       200, R"({"id": "job-queue", "status": "waiting", "queue_position": 3})");
-  ASSERT_EQ(Set_program(job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
-                        TEST_CIRCUIT_IQM_JSON),
-            QDMI_SUCCESS);
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
   ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
 
   const auto gets_after_submission = http_stub.get_urls().size();
@@ -2025,9 +2015,7 @@ TEST_F(DeviceJobMockTest, SubmissionQueuePositionDoesNotSkipTheRefresh) {
 
 TEST_F(DeviceJobMockTest, QueryQueuePositionRefreshesJobStatus) {
   http_stub.queue_post(200, R"({"id": "job-queue"})");
-  ASSERT_EQ(Set_program(job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
-                        TEST_CIRCUIT_IQM_JSON),
-            QDMI_SUCCESS);
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
   ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
 
   http_stub.queue_get(200, R"({"status": "waiting", "queue_position": 4})");
@@ -2060,9 +2048,7 @@ TEST_F(DeviceJobMockTest, QueuePositionRequiresQueuedJobAndKnownPosition) {
             QDMI_ERROR_BADSTATE);
 
   http_stub.queue_post(200, R"({"id": "job-queue"})");
-  ASSERT_EQ(Set_program(job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
-                        TEST_CIRCUIT_IQM_JSON),
-            QDMI_SUCCESS);
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
   ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
 
   http_stub.queue_get(200, R"({"status": "waiting"})");
@@ -2097,9 +2083,7 @@ TEST_F(DeviceJobMockTest, RejectNonIntegerMeasurementValues) {
   http_stub.queue_get(200, job_counts_response);
   http_stub.queue_get(200, job_measurements_response);
 
-  ASSERT_EQ(Set_program(job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
-                        TEST_CIRCUIT_IQM_JSON),
-            QDMI_SUCCESS);
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
   constexpr size_t shots = 1;
   ASSERT_EQ(IQM_QDMI_device_job_set_parameter(
                 job, QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM, sizeof(shots), &shots),
@@ -2126,9 +2110,7 @@ TEST_F(DeviceJobMockTest, RejectNonBitMeasurementValues) {
   http_stub.queue_get(200, job_counts_response);
   http_stub.queue_get(200, job_measurements_response);
 
-  ASSERT_EQ(Set_program(job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
-                        TEST_CIRCUIT_IQM_JSON),
-            QDMI_SUCCESS);
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
   constexpr size_t shots = 1;
   ASSERT_EQ(IQM_QDMI_device_job_set_parameter(
                 job, QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM, sizeof(shots), &shots),
@@ -2155,9 +2137,7 @@ TEST_F(DeviceJobMockTest, RejectInconsistentMeasurementWidths) {
   http_stub.queue_get(200, job_counts_response);
   http_stub.queue_get(200, job_measurements_response);
 
-  ASSERT_EQ(Set_program(job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
-                        TEST_CIRCUIT_IQM_JSON),
-            QDMI_SUCCESS);
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
   constexpr size_t shots = 2;
   ASSERT_EQ(IQM_QDMI_device_job_set_parameter(
                 job, QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM, sizeof(shots), &shots),
@@ -2276,6 +2256,7 @@ TEST_F(DeviceJobMockTest, CancelCalibration) {
   ASSERT_EQ(IQM_QDMI_device_job_submit_calibration(job), QDMI_SUCCESS);
   http_stub.queue_post(200);
   EXPECT_EQ(IQM_QDMI_device_job_cancel(job), QDMI_SUCCESS);
+  ASSERT_FALSE(http_stub.post_urls().empty());
   EXPECT_TRUE(http_stub.post_urls().back().ends_with(
       "/calibration/runs/cal-cancel/abort"));
 }
@@ -2295,6 +2276,7 @@ TEST_F(DeviceJobMockTest, FullLifecycleCalibration) {
   ret = IQM_QDMI_device_job_submit_calibration(job);
   ASSERT_EQ(ret, QDMI_SUCCESS);
   EXPECT_EQ(IQM_QDMI_device_job_submit_calibration(job), QDMI_ERROR_BADSTATE);
+  ASSERT_FALSE(http_stub.post_urls().empty());
   EXPECT_TRUE(http_stub.post_urls().back().ends_with("/calibration/runs"));
   for (const auto property : {
            QDMI_DEVICE_JOB_PROPERTY_PROGRAMFORMAT,
@@ -2308,6 +2290,7 @@ TEST_F(DeviceJobMockTest, FullLifecycleCalibration) {
   const std::string job_status_response = R"({"status": "ready"})";
   http_stub.queue_get(200, job_status_response);
   EXPECT_EQ(IQM_QDMI_device_job_wait(job, 0), QDMI_SUCCESS);
+  ASSERT_FALSE(http_stub.get_urls().empty());
   EXPECT_TRUE(http_stub.get_urls().back().ends_with(
       "/calibration/runs/job-123/status"));
 
@@ -2354,9 +2337,7 @@ TEST_F(DeviceJobMockTest, FullLifecycleCalibration) {
                 job_calibration.size(), job_calibration.data(), nullptr),
             QDMI_SUCCESS);
   EXPECT_STREQ(job_calibration.data(), session_calibration.data());
-  ASSERT_EQ(Set_program(circuit_job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
-                        TEST_CIRCUIT_IQM_JSON),
-            QDMI_SUCCESS);
+  ASSERT_EQ(Set_program(circuit_job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
   http_stub.queue_post(200, R"({"id":"post-calibration-circuit"})");
   ASSERT_EQ(IQM_QDMI_device_job_submit(circuit_job), QDMI_SUCCESS);
   EXPECT_EQ(nlohmann::json::parse(http_stub.post_bodies().back())
@@ -2387,7 +2368,7 @@ TEST_F(DeviceIntegrationMockTest,
   queue_successful_initialization();
 
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
-  ASSERT_EQ(http_stub.get_timeouts().size(), 5U);
+  EXPECT_EQ(http_stub.get_timeouts().size(), 5U);
   EXPECT_TRUE(
       std::ranges::all_of(http_stub.get_timeouts(), [](const auto timeout) {
         return timeout == std::chrono::milliseconds{1'234};
@@ -2496,9 +2477,7 @@ TEST_F(DeviceJobMockTest, JobSubmissionFailure) {
   // Mock job submission failure (HTTP 500 Internal Server Error)
   http_stub.queue_post(500);
 
-  ASSERT_EQ(Set_program(job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
-                        TEST_CIRCUIT_IQM_JSON),
-            QDMI_SUCCESS);
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
   constexpr size_t shots = 100;
   ASSERT_EQ(IQM_QDMI_device_job_set_parameter(
                 job, QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM, sizeof(shots), &shots),
@@ -3190,9 +3169,7 @@ TEST_F(DeviceIntegrationMockTest, QueueLengthQueryContainsCxxExceptions) {
 }
 
 TEST_F(DeviceJobMockTest, JobSubmissionRejectsResponsesWithoutJobId) {
-  ASSERT_EQ(Set_program(job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
-                        TEST_CIRCUIT_IQM_JSON),
-            QDMI_SUCCESS);
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
   constexpr size_t shots = 100;
   ASSERT_EQ(IQM_QDMI_device_job_set_parameter(
                 job, QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM, sizeof(shots), &shots),
@@ -3210,9 +3187,7 @@ TEST_F(DeviceJobMockTest, JobSubmissionRejectsResponsesWithoutJobId) {
     job = nullptr;
     ASSERT_EQ(IQM_QDMI_device_session_create_device_job(session, &job),
               QDMI_SUCCESS);
-    ASSERT_EQ(Set_program(job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
-                          TEST_CIRCUIT_IQM_JSON),
-              QDMI_SUCCESS);
+    ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
     ASSERT_EQ(
         IQM_QDMI_device_job_set_parameter(
             job, QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM, sizeof(shots), &shots),
@@ -3242,9 +3217,7 @@ TEST_F(DeviceJobMockTest, MalformedProgramSubmissionReturnsAnErrorCode) {
 
 TEST_F(DeviceJobMockTest, JobStatusRejectsResponsesWithoutStatus) {
   http_stub.queue_post(200, R"({"id": "job-123"})");
-  ASSERT_EQ(Set_program(job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
-                        TEST_CIRCUIT_IQM_JSON),
-            QDMI_SUCCESS);
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
   ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
 
   QDMI_Job_Status status = QDMI_JOB_STATUS_CREATED;
@@ -3266,9 +3239,7 @@ TEST_F(DeviceJobMockTest, JobStatusRejectsResponsesWithoutStatus) {
 TEST_F(DeviceJobMockTest, HistogramResultsRejectMalformedCountsResponses) {
   http_stub.queue_post(200, R"({"id": "job-123"})");
   http_stub.queue_get(200, R"({"status": "ready"})");
-  ASSERT_EQ(Set_program(job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
-                        TEST_CIRCUIT_IQM_JSON),
-            QDMI_SUCCESS);
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
   ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
   ASSERT_EQ(IQM_QDMI_device_job_wait(job, 0), QDMI_SUCCESS);
 
@@ -3299,9 +3270,7 @@ TEST_F(DeviceJobMockTest, HistogramResultsRejectMalformedCountsResponses) {
 TEST_F(DeviceJobMockTest, ShotResultsRejectMalformedMeasurementResponses) {
   http_stub.queue_post(200, R"({"id": "job-123"})");
   http_stub.queue_get(200, R"({"status": "ready"})");
-  ASSERT_EQ(Set_program(job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
-                        TEST_CIRCUIT_IQM_JSON),
-            QDMI_SUCCESS);
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
   constexpr size_t shots = 1;
   ASSERT_EQ(IQM_QDMI_device_job_set_parameter(
                 job, QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM, sizeof(shots), &shots),
@@ -3361,9 +3330,7 @@ TEST_F(DeviceJobMockTest, JobEntryPointsContainCxxExceptions) {
       },
   };
 
-  ASSERT_EQ(Set_program(job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
-                        TEST_CIRCUIT_IQM_JSON),
-            QDMI_SUCCESS);
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
   for (const auto &[exception, expected_status] : mappings) {
     throw_from_transport(exception);
     EXPECT_EQ(IQM_QDMI_device_job_submit(job), expected_status);
@@ -3373,9 +3340,7 @@ TEST_F(DeviceJobMockTest, JobEntryPointsContainCxxExceptions) {
     job = nullptr;
     ASSERT_EQ(IQM_QDMI_device_session_create_device_job(session, &job),
               QDMI_SUCCESS);
-    ASSERT_EQ(Set_program(job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
-                          TEST_CIRCUIT_IQM_JSON),
-              QDMI_SUCCESS);
+    ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
     EXPECT_EQ(IQM_QDMI_device_job_submit_calibration(job), expected_status);
     EXPECT_EQ(IQM_QDMI_device_job_submit_calibration(job), QDMI_ERROR_BADSTATE);
 
@@ -3383,9 +3348,7 @@ TEST_F(DeviceJobMockTest, JobEntryPointsContainCxxExceptions) {
     job = nullptr;
     ASSERT_EQ(IQM_QDMI_device_session_create_device_job(session, &job),
               QDMI_SUCCESS);
-    ASSERT_EQ(Set_program(job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
-                          TEST_CIRCUIT_IQM_JSON),
-              QDMI_SUCCESS);
+    ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
   }
 
   restore_transport();
