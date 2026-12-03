@@ -52,10 +52,23 @@ The above values can also be conveniently queried from the command line via the
 `iqm-qdmi` entry point.
 
 ```{code-cell} ipython3
-import subprocess
+!iqm-qdmi --help
+```
 
-for option in ("--help", "--version", "--include_dir", "--cmake_dir", "--lib_path"):
-    subprocess.run(["iqm-qdmi", option], check=True)
+```{code-cell} ipython3
+!iqm-qdmi --version
+```
+
+```{code-cell} ipython3
+!iqm-qdmi --include_dir
+```
+
+```{code-cell} ipython3
+!iqm-qdmi --cmake_dir
+```
+
+```{code-cell} ipython3
+!iqm-qdmi --lib_path
 ```
 
 ## Sampler and Estimator CLI Utilities
