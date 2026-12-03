@@ -74,7 +74,7 @@ autoapi_dirs = ["../python/iqm"]
 autoapi_root = "python-api"
 autoapi_python_use_implicit_namespaces = True
 autoapi_add_toctree_entry = False
-autoapi_ignore = ["*/__main__.py", "*/_version.py"]
+autoapi_ignore = ["*/__main__.py"]
 autoapi_options = ["members", "imported-members", "show-inheritance", "show-module-summary", "undoc-members"]
 
 add_module_names = False

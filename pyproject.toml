@@ -143,7 +143,6 @@ exclude = [
   "sitecustomize.py",
   ".*",
 ]
-include = [ "python/iqm/qdmi/_version.py" ]
 
 [tool.scikit-build.wheel]
 expand-macos-universal-tags = true
@@ -153,12 +152,6 @@ py-api = "py311"
 
 [tool.scikit-build.install]
 components = [ "iqm-qdmi-device_Runtime", "iqm-qdmi-device_Development" ]
-
-[[tool.scikit-build.generate]]
-path = "iqm/qdmi/_version.py"
-template = '''
-version = "${version}"
-'''
 
 
 [tool.uv]

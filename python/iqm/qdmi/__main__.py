@@ -18,10 +18,11 @@
 """Command line interface for the IQM QDMI device library."""
 
 import argparse
+import importlib.metadata
 import sys
 from functools import partial
 
-from . import IQM_QDMI_CATALOG_PATH, IQM_QDMI_CMAKE_DIR, IQM_QDMI_INCLUDE_DIR, IQM_QDMI_LIBRARY_PATH, __version__
+from . import IQM_QDMI_CATALOG_PATH, IQM_QDMI_CMAKE_DIR, IQM_QDMI_INCLUDE_DIR, IQM_QDMI_LIBRARY_PATH
 
 
 def main() -> None:
@@ -52,7 +53,7 @@ def main() -> None:
     group.add_argument(
         "--version",
         action="version",
-        version=f"{__version__}",
+        version=importlib.metadata.version("iqm-qdmi"),
     )
     group.add_argument(
         "--include_dir",

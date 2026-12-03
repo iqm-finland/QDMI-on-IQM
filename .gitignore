@@ -52,10 +52,6 @@ venv/
 .jupyter_cache/
 jupyter_execute/
 
-# Versioning
-python/**/_version.py
-src/**/_version.py
-
 # CMake
 .ccache/
 /build_*/

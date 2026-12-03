@@ -29,7 +29,6 @@ uv pip install iqm-qdmi
 
 The package itself makes the following variables available for import:
 
-- `__version__`: installed package version.
 - {py:data}`~iqm.qdmi.IQM_QDMI_INCLUDE_DIR`: include directory for C/C++
   headers.
 - {py:data}`~iqm.qdmi.IQM_QDMI_CMAKE_DIR`: CMake package directory for
@@ -37,9 +36,11 @@ The package itself makes the following variables available for import:
 - {py:data}`~iqm.qdmi.IQM_QDMI_LIBRARY_PATH`: full path to the shared library.
 
 ```{code-cell} ipython3
-from iqm.qdmi import __version__, IQM_QDMI_INCLUDE_DIR, IQM_QDMI_CMAKE_DIR, IQM_QDMI_LIBRARY_PATH
+import importlib.metadata
 
-print(f"QDMI on IQM version: {__version__}")
+from iqm.qdmi import IQM_QDMI_INCLUDE_DIR, IQM_QDMI_CMAKE_DIR, IQM_QDMI_LIBRARY_PATH
+
+print("QDMI on IQM version:", importlib.metadata.version("iqm-qdmi"))
 print(f"Include directory: {IQM_QDMI_INCLUDE_DIR}")
 print(f"CMake directory: {IQM_QDMI_CMAKE_DIR}")
 print(f"Library path: {IQM_QDMI_LIBRARY_PATH}")
