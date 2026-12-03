@@ -89,7 +89,8 @@ explicit invocation, valid credentials, and an appropriate target.
   noteworthy user-facing changes.
 - MUST format changelog entries with the pull request reference and every
   contributing author, for example `([#123]) ([**@username**])`, and define the
-  corresponding links at the bottom of `CHANGELOG.md`.
+  corresponding links at the bottom of `CHANGELOG.md`. Omit the trailing period
+  after the contributor links.
 - MUST keep each changelog entry focused on one user-visible change. Split
   independent changes even when they share a pull request.
 - Fold follow-ups into an existing `[Unreleased]` entry only when they describe
