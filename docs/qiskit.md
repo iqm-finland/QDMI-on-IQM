@@ -28,6 +28,10 @@ interfaces.
 ```{code-cell} ipython3
 from iqm.qdmi.qiskit import IQMBackend
 from qiskit.circuit import QuantumCircuit
+```
+
+```{code-cell} ipython3
+:tags: [skip-execution]
 
 backend = IQMBackend(device_id="iqm.emerald.mock")
 ```
@@ -37,6 +41,10 @@ qc = QuantumCircuit(2)
 qc.h(0)
 qc.cx(0, 1)
 qc.measure_all()
+```
+
+```{code-cell} ipython3
+:tags: [skip-execution]
 
 result = backend.run(backend.compile(qc), shots=128).result()
 print(result.get_counts())
@@ -79,7 +87,9 @@ including integral values such as `0.0`.
 MQT Core inserts MOVE operations to route two-qubit gates through computational
 resonators:
 
-```python
+```{code-cell} ipython3
+:tags: [skip-execution]
+
 from qiskit import QuantumCircuit
 from iqm.qdmi.qiskit import IQMBackend
 
@@ -129,6 +139,8 @@ and `estimator()`) for constructing
 backend instance.
 
 ```{code-cell} ipython3
+:tags: [skip-execution]
+
 from qiskit import transpile
 
 native_qc = transpile(qc, backend)
@@ -138,6 +150,8 @@ print(f"Counts: {counts}")
 ```
 
 ```{code-cell} ipython3
+:tags: [skip-execution]
+
 from qiskit.quantum_info import SparsePauliOp
 
 native_qc.remove_final_measurements(inplace=True)
@@ -154,7 +168,9 @@ print(f"Standard deviations: {data['stds']}")
 Configure execution with IQM `CircuitJobDefinition` fields in
 `run_request_options`:
 
-```python
+```{code-cell} ipython3
+:tags: [skip-execution]
+
 backend.set_options(run_request_options={"dd_mode": "enabled"})
 job = backend.run(
     backend.compile(qc),
@@ -192,7 +208,9 @@ utilities and their usage, see the [Python Package Guide](python_package.md).
 Select the calibration before constructing the backend so that the Qiskit target
 and submitted jobs use the same calibrated architecture and metrics:
 
-```python
+```{code-cell} ipython3
+:tags: [skip-execution]
+
 backend = IQMBackend(
     qc_alias="your-device",
     calibration_set_id="f0fb4be5-e913-4a04-8c94-18d1bd842def",

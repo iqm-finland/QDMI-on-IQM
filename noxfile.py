@@ -32,7 +32,6 @@ import os
 from pathlib import Path
 
 import mqt.nox
-import mqt.nox.utils
 import nox
 
 nox.needs_version = ">=2026.10.20"
@@ -121,38 +120,8 @@ def examples(session: nox.Session) -> None:
 
 @nox.session(python="3.14", reuse_venv=True)
 def docs(session: nox.Session) -> None:
-    """Build documentation.
-
-    Pass ``--live`` to execute provider-backed notebooks.
-    """
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--live", action="store_true", help="Execute provider-backed notebook examples")
-    args, posargs = parser.parse_known_args(session.posargs)
-    session.posargs[:] = posargs
-
-    mqt.nox.utils.prepare_build_env(session)
-    env = {"UV_PROJECT_ENVIRONMENT": session.virtualenv.location}
-    session.run(
-        "uv",
-        "sync",
-        "--inexact",
-        "--no-dev",
-        "--group",
-        "build",
-        "--group",
-        "docs",
-        "--no-build-isolation-package",
-        "iqm-qdmi",
-        "--reinstall-package",
-        "iqm-qdmi",
-        "--config-settings-package",
-        "iqm-qdmi:build-dir=build/docs",
-        "--config-settings-package",
-        "iqm-qdmi:cmake.define.BUILD_IQM_QDMI_DOCS=ON",
-        env=env,
-    )
-    session.env["IQM_QDMI_LIVE_DOCS"] = "1" if args.live else "0"
-    mqt.nox.utils.run_sphinx(session, sphinx_args=["-W"])
+    """Build the documentation."""
+    mqt.nox.docs(session, sphinx_args=["-E", "-W"])
 
 
 if __name__ == "__main__":

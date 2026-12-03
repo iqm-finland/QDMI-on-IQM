@@ -98,11 +98,13 @@ test = [
   { include-group = "qiskit" },
 ]
 docs = [
-  "mqt-core[pennylane]>=4.2.1",
   { include-group = "qiskit" },
+  "cmake>=3.28",
   "furo>=2025.12.19",
+  "mqt-bench>=2.2.2",
+  "mqt-core[pennylane]>=4.2.1",
   "myst-nb>=1.4",
-  "sphinx>=9",
+  "sphinx>=9.0.4",
   "sphinx-autoapi>=3.6.1",
   "sphinx-copybutton>=0.5.2",
   "sphinx-design>=0.7",
@@ -143,7 +145,6 @@ exclude = [
   "sitecustomize.py",
   ".*",
 ]
-include = [ "python/iqm/qdmi/_version.py" ]
 
 [tool.scikit-build.wheel]
 expand-macos-universal-tags = true
@@ -153,12 +154,6 @@ py-api = "py311"
 
 [tool.scikit-build.install]
 components = [ "iqm-qdmi-device_Runtime", "iqm-qdmi-device_Development" ]
-
-[[tool.scikit-build.generate]]
-path = "iqm/qdmi/_version.py"
-template = '''
-version = "${version}"
-'''
 
 
 [tool.uv]
@@ -277,6 +272,11 @@ delocate = "delocate"
 
 
 [tool.ty]
+
+[tool.ty.src]
+exclude = [
+  "docs/**",
+]
 
 [tool.ty.terminal]
 # Warnings are not surfaced by the exit code unless this is set, so `ty` findings
