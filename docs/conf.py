@@ -19,20 +19,25 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
-from importlib.metadata import version as package_version
+from importlib.metadata import distribution
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
+from urllib.request import urlopen
 
 if TYPE_CHECKING:
     from sphinx.application import Sphinx
-    from sphinx.config import Config
 
 project = "QDMI on IQM"
 author = "IQM Finland Oy"
 project_copyright = "2025 - 2026 IQM Finland Oy"
 repository = "https://github.com/iqm-finland/QDMI-on-IQM/"
-version = package_version("iqm-qdmi")
+package = distribution("iqm-qdmi")
+version = package.version
+device_include = Path(package.locate_file("iqm/qdmi/data/include"))
+device_export = "IQM_QDMI_EXPORT"
 release = version.split("+", maxsplit=1)[0]
 language = "en"
 nitpicky = True
@@ -93,7 +98,6 @@ nitpick_ignore = [("py:class", "Ellipsis")]
 
 html_theme = "furo"
 html_static_path = ["_static"] if Path(__file__).with_name("_static").is_dir() else []
-html_extra_path = ["../build/docs-api/doxygen"]
 html_css_files = [
     "custom.css",
     "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/fontawesome.min.css",
@@ -123,16 +127,46 @@ copybutton_prompt_is_regexp = True
 copybutton_line_continuation_character = "\\"
 
 
-def build_c_cpp_api(_app: Sphinx, _config: Config) -> None:
-    """Generate the Doxygen HTML copied into the Sphinx site."""
-    root = Path(__file__).resolve().parents[1]
-    build = root / "build" / "docs-api"
-    configure = ["-S", str(root), "-B", str(build), "-DBUILD_QDMI_DEVICE_DOCS=ON"]
-    generate = ["--build", str(build), "--target", "qdmi-device-docs"]
-    for args in (configure, generate):
-        subprocess.run(["cmake", *args], check=True)  # ruff: ignore[subprocess-without-shell-equals-true, start-process-with-partial-path]
+def build_c_cpp_api(app: Sphinx) -> None:
+    """Generate the C/C++ API reference from the installed headers.
+
+    Raises:
+        FileNotFoundError: If Doxygen is missing from PATH.
+    """
+    if app.builder.format != "html" or app.tags.has("sphinx_llm_markdown"):
+        return
+
+    doxygen = shutil.which("doxygen")
+    if doxygen is None:
+        msg = "Doxygen is required to build the C/C++ API reference"
+        raise FileNotFoundError(msg)
+
+    source = Path(app.srcdir)
+    output = Path(app.outdir)
+    qdmi_docs = "https://munich-quantum-software-stack.github.io/QDMI/v1.4.0/"
+    with TemporaryDirectory(dir=output) as temporary:
+        build = Path(temporary)
+        tagfile = build / "qdmi.tag"
+        with urlopen(f"{qdmi_docs}qdmi.tag", timeout=30) as response:  # ruff: ignore[suspicious-url-open-usage]
+            tagfile.write_bytes(response.read())
+
+        doxyfile = (source / "Doxyfile").read_text(encoding="utf-8")
+        doxyfile += (
+            f'\nPROJECT_NAME = "{project}"\n'
+            f'INPUT = "{device_include.as_posix()}"\n'
+            f'STRIP_FROM_PATH = "{device_include.as_posix()}"\n'
+            f'OUTPUT_DIRECTORY = "{build.as_posix()}"\n'
+            f"PREDEFINED = {device_export}=\n"
+            f'TAGFILES = "{tagfile.as_posix()}={qdmi_docs}"\n'
+        )
+        subprocess.run([doxygen, "-"], cwd=source, input=doxyfile, text=True, check=True)  # ruff: ignore[subprocess-without-shell-equals-true]
+
+        destination = output / "cpp"
+        if destination.exists():
+            shutil.rmtree(destination)
+        (build / "cpp").rename(destination)
 
 
 def setup(app: Sphinx) -> None:
-    """Build the C/C++ API before Sphinx copies the generated files."""
-    app.connect("config-inited", build_c_cpp_api)
+    """Build the C/C++ API alongside the Sphinx site."""
+    app.connect("builder-inited", build_c_cpp_api)

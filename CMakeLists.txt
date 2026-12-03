@@ -55,13 +55,6 @@ set(CMAKE_VERIFY_INTERFACE_HEADER_SETS
 
 set(QDMI_PREFIX "IQM")
 
-option(BUILD_QDMI_DEVICE_DOCS "Build only the C/C++ API documentation" OFF)
-if(BUILD_QDMI_DEVICE_DOCS)
-  set(QDMI_DOCS_PUBLIC_HEADERS "include/iqm_qdmi")
-  add_subdirectory(docs)
-  return()
-endif()
-
 # check if this is the master project or used via add_subdirectory
 if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
   set(IQM_QDMI_MASTER_PROJECT ON)

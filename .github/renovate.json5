@@ -87,7 +87,7 @@
     {
       description: "Review FetchContent updates individually",
       matchManagers: ["custom.regex"],
-      matchFileNames: ["cmake/ExternalDependencies.cmake", "cmake/QDMI.cmake"],
+      matchFileNames: ["cmake/ExternalDependencies.cmake"],
       groupName: null,
       automerge: false,
     },
