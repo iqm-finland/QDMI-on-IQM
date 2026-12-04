@@ -206,8 +206,7 @@ struct IQM_QDMI_Device_Job_impl_d {
   bool format_known_ = true;
   /// The number of shots to execute for a quantum circuit job.
   std::optional<size_t> num_shots_;
-  /// Reservation used by this circuit, independent of other jobs in the
-  /// session.
+  /// IQM iteration ID of the reservation this circuit runs in.
   std::optional<std::string> iteration_id_;
   /// Only the creating job may release the reservation on free.
   bool owns_iteration_ = false;
