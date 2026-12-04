@@ -681,10 +681,12 @@ TEST_F(RateLimitTest, AMalformedThresholdFallsBackToTheDefault) {
 }
 
 TEST(HttpDeadline, RetryUsesEarlierOfRequestTimeoutAndCallerDeadline) {
-  using namespace std::chrono_literals;
+  using std::chrono::milliseconds;
+  constexpr milliseconds shorter{1500};
+  constexpr milliseconds longer{3000};
   const cpr::ConnectionPool pool;
   for (const auto &[timeout, time_left] :
-       {std::pair{1500ms, 3000ms}, std::pair{3000ms, 1500ms}}) {
+       {std::pair{shorter, longer}, std::pair{longer, shorter}}) {
     iqm::test_support::HttpStub http;
     const auto deadline = iqm::http::internal::Get_hooks().now() + time_left;
     http.queue_post(429, "", {{"Retry-After", "1"}}).queue_post(200);
@@ -695,7 +697,7 @@ TEST(HttpDeadline, RetryUsesEarlierOfRequestTimeoutAndCallerDeadline) {
 
     EXPECT_EQ(response.status_code, 200);
     EXPECT_EQ(http.post_timeouts(),
-              (std::vector<std::chrono::milliseconds>{1500ms, 500ms}));
+              (std::vector<milliseconds>{shorter, milliseconds{500}}));
   }
 }
 
