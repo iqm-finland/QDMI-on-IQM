@@ -44,7 +44,6 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
-#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -163,7 +162,7 @@ int Retry_after_seconds(const cpr::Response &http_response) {
   char *end = nullptr;
   if (const auto seconds = std::strtol(retry_after->second.c_str(), &end, 10);
       end != retry_after->second.c_str() && *end == '\0' && errno != ERANGE &&
-      seconds >= 0 && seconds <= std::numeric_limits<int>::max()) {
+      seconds >= 0 && std::in_range<int>(seconds)) {
     return static_cast<int>(seconds);
   }
   return DEFAULT_RATE_LIMIT_RETRY_AFTER_SECONDS;
@@ -301,7 +300,7 @@ cpr::Response Perform_with_retries(
     }
   }
 
-  for (uint8_t attempt = 0; attempt <= RATE_LIMIT_RETRY_COUNT; ++attempt) {
+  for (uint8_t attempt = 0;; ++attempt) {
     const auto remaining = remaining_timeout();
     if (remaining <= std::chrono::milliseconds::zero()) {
       cpr::Response response;
@@ -343,12 +342,6 @@ cpr::Response Perform_with_retries(
               std::to_string(RATE_LIMIT_RETRY_COUNT) + ")");
     hooks.sleep(retry_delay);
   }
-
-  cpr::Response response;
-  response.url = url;
-  response.error.code = cpr::ErrorCode::UNKNOWN_ERROR;
-  response.error.message = "Rate-limit retry loop ended without a response";
-  return response;
 }
 
 } // namespace

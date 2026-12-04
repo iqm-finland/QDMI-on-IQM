@@ -535,17 +535,18 @@ TEST(HttpClientTest,
 }
 
 TEST(HttpClientTest,
-     RetriesHttp429WithConservativeFallbackForMalformedRetryAfter) {
-  iqm::test_support::HttpStub http_stub;
+     RetriesHttp429WithConservativeFallbackForInvalidRetryAfter) {
   const cpr::ConnectionPool connection_pool;
-  http_stub.queue_get(429, "", {{"Retry-After", "soon"}}).queue_get(200);
+  for (const auto *value : {"soon", "-1", "2147483648"}) {
+    SCOPED_TRACE(value);
+    iqm::test_support::HttpStub http_stub;
+    http_stub.queue_get(429, "", {{"Retry-After", value}}).queue_get(200);
 
-  const auto response = iqm::http::Get("https://example.test/jobs",
-                                       std::nullopt, connection_pool);
-  const auto status = iqm::http::Handle_response(response);
-
-  EXPECT_EQ(status, QDMI_SUCCESS);
-  EXPECT_EQ(http_stub.sleep_durations(), std::vector<int>{30});
+    const auto response = iqm::http::Get("https://example.test/jobs",
+                                         std::nullopt, connection_pool);
+    EXPECT_EQ(iqm::http::Handle_response(response), QDMI_SUCCESS);
+    EXPECT_EQ(http_stub.sleep_durations(), std::vector<int>{30});
+  }
 }
 
 TEST(HttpClientTest, RetriesExhaustedForHttp429ReturnsInvalidArgument) {
