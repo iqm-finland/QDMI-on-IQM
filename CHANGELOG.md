@@ -12,8 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
-- ✨ Reserve an IQM quantum computer and submit circuits to it through QDMI
-  jobs. ([#326]) ([**@marcelwa**])
+- ✨ Add support for IQM Iteration Mode. Reserve a quantum computer and submit
+  circuits to it through QDMI jobs. ([#326]) ([**@marcelwa**])
 
 ## [1.6.1] - 2026-11-15
 
