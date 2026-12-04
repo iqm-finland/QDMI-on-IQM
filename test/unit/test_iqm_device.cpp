@@ -3181,7 +3181,7 @@ TEST_F(ReservationJobTest, MalformedStatusPreservesConfirmedIdAndOwnership) {
           200,
           R"({"id":"12345678-1234-1234-ABCD-123456789ABC","status":"unexpected"})")
       .queue_post(200, reply("completed"));
-  EXPECT_NE(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
+  EXPECT_EQ(IQM_QDMI_device_job_submit(job), QDMI_ERROR_FATAL);
   EXPECT_EQ(QDMIClient::get_job_id(job), ID);
   EXPECT_NE(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
   IQM_QDMI_device_job_free(job);

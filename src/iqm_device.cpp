@@ -1198,20 +1198,20 @@ std::string Decode_iteration_response(IQM_QDMI_Device_Job job,
     return "Missing iteration state";
   }
   const auto &text = state->get_ref<const std::string &>();
-  constexpr std::array statuses{
-      std::pair{"waiting", QDMI_JOB_STATUS_QUEUED},
-      std::pair{"active", QDMI_JOB_STATUS_RUNNING},
-      std::pair{"completed", QDMI_JOB_STATUS_DONE},
-      std::pair{"cancelled", QDMI_JOB_STATUS_CANCELED},
-      std::pair{"failed", QDMI_JOB_STATUS_FAILED},
-  };
-  for (const auto &[name, status] : statuses) {
-    if (text == name) {
-      job->status_ = status;
-      return {};
-    }
+  if (text == "waiting") {
+    job->status_ = QDMI_JOB_STATUS_QUEUED;
+  } else if (text == "active") {
+    job->status_ = QDMI_JOB_STATUS_RUNNING;
+  } else if (text == "completed") {
+    job->status_ = QDMI_JOB_STATUS_DONE;
+  } else if (text == "cancelled") {
+    job->status_ = QDMI_JOB_STATUS_CANCELED;
+  } else if (text == "failed") {
+    job->status_ = QDMI_JOB_STATUS_FAILED;
+  } else {
+    return "Unknown iteration state: " + text;
   }
-  return "Unknown iteration state: " + text;
+  return {};
 }
 
 /// Map provider and transport failures after logging the sanitized reason.
