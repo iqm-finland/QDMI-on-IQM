@@ -1065,6 +1065,9 @@ TEST_F(DeviceTest, SessionParameterNullValueSupport) {
   EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
                 session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3, 0, nullptr),
             QDMI_SUCCESS);
+  EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
+                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4, 0, nullptr),
+            QDMI_SUCCESS);
 }
 
 TEST_F(DeviceTest, SessionRequestTimeoutRejectsInvalidValues) {

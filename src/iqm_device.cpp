@@ -1007,8 +1007,6 @@ int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session handle,
   case QDMI_DEVICE_SESSION_PARAMETER_CUSTOM2:
     value_str = &session->quantum_computer_alias_;
     break;
-  case QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4:
-    return Set_uuid(session->requested_calibration_set_id_, size, value);
   case QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3: {
     if (value == nullptr) {
       return QDMI_SUCCESS;
@@ -1021,6 +1019,8 @@ int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session handle,
     session->request_timeout_explicit_ = true;
     return QDMI_SUCCESS;
   }
+  case QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4:
+    return Set_uuid(session->requested_calibration_set_id_, size, value);
   default:
     return QDMI_ERROR_NOTSUPPORTED;
   }
