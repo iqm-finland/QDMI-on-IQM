@@ -42,7 +42,6 @@
 #include <exception>
 #include <iostream>
 #include <limits>
-#include <memory>
 #include <new>
 #include <optional>
 #include <sstream>
@@ -4383,21 +4382,16 @@ TEST_F(DeviceIntegrationMockTest, IterationReuseHonorsExplicitTimeouts) {
                                            : std::chrono::milliseconds{6402};
     EXPECT_EQ(http_stub.get_timeouts().back(), expected_timeout);
 
-    IQM_QDMI_Device_Job job = nullptr;
-    ASSERT_EQ(IQM_QDMI_device_session_create_device_job(session, &job),
-              QDMI_SUCCESS);
-    const std::unique_ptr<IQM_QDMI_Device_Job_impl_d,
-                          decltype(&IQM_QDMI_device_job_free)>
-        free_job{job, IQM_QDMI_device_job_free};
+    const auto job = QDMIClient{session}.create_job();
     ASSERT_EQ(IQM_QDMI_device_job_set_parameter(
-                  job, QDMI_DEVICE_JOB_PARAMETER_CUSTOM2,
+                  job.get(), QDMI_DEVICE_JOB_PARAMETER_CUSTOM2,
                   iteration_id.size() + 1, iteration_id.data()),
               QDMI_SUCCESS);
-    ASSERT_EQ(Set_program(job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
+    ASSERT_EQ(Set_program(job.get(), strlen(TEST_CIRCUIT_IQM_JSON) + 1,
                           TEST_CIRCUIT_IQM_JSON),
               QDMI_SUCCESS);
     http_stub.queue_post(200, R"({"id":"iteration-job"})");
-    EXPECT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
+    EXPECT_EQ(IQM_QDMI_device_job_submit(job.get()), QDMI_SUCCESS);
     EXPECT_EQ(http_stub.post_timeouts().back(), expected_timeout);
   }
   EXPECT_EQ(
