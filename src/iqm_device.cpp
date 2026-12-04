@@ -1033,9 +1033,9 @@ int IQM_QDMI_device_session_create_device_job(IQM_QDMI_Device_Session handle,
 
 namespace {
 using Job_wait_clock = std::chrono::steady_clock;
-/// Client-side default for iteration HTTP requests and upper bound for owner
-/// cleanup, independent of the reservation duration requested from IQM.
-constexpr std::chrono::milliseconds ITERATION_TIMEOUT =
+/// Client-side default for reservation control requests and upper bound for
+/// owner cleanup, independent of the reservation duration requested from IQM.
+constexpr std::chrono::milliseconds RESERVATION_REQUEST_TIMEOUT =
     std::chrono::seconds{30};
 
 bool Is_reservation(IQM_QDMI_Device_Job job) {
@@ -1053,14 +1053,6 @@ const std::string &Job_id(IQM_QDMI_Device_Job job) {
 
 bool Is_circuit_job(IQM_QDMI_Device_Job job) {
   return !job->calibration_ && !Is_reservation(job);
-}
-
-std::chrono::milliseconds Job_request_timeout(IQM_QDMI_Device_Job job) {
-  if (!job->session_->request_timeout_explicit_ &&
-      (Is_reservation(job) || job->iteration_id_.has_value())) {
-    return ITERATION_TIMEOUT;
-  }
-  return job->session_->request_timeout_;
 }
 
 std::string_view Program_contents(const std::string &stored_program) {
@@ -1248,10 +1240,12 @@ int Request_iteration(
     const std::string &body = "",
     std::optional<Job_wait_clock::time_point> deadline = std::nullopt) {
   auto &session = *job->session_;
-  const auto timeout =
-      Owns_iteration(job) && endpoint == iqm::API_ENDPOINT::END_ITERATION
-          ? std::min(Job_request_timeout(job), ITERATION_TIMEOUT)
-          : Job_request_timeout(job);
+  auto timeout = session.request_timeout_explicit_
+                     ? session.request_timeout_
+                     : RESERVATION_REQUEST_TIMEOUT;
+  if (endpoint == iqm::API_ENDPOINT::END_ITERATION && Owns_iteration(job)) {
+    timeout = std::min(timeout, RESERVATION_REQUEST_TIMEOUT);
+  }
   const auto limit = Iteration_deadline(timeout, deadline);
   const auto url = session.api_config_->url(endpoint, Job_id(job));
   const auto token = session.token_manager_->get_bearer_token();
@@ -1754,7 +1748,7 @@ int Submit_circuit(IQM_QDMI_Device_Job job) {
   job->status_ = QDMI_JOB_STATUS_FAILED;
   const auto job_submission_response = iqm::http::Post(
       job_submission_url, token, *job->session_->connection_pool_, payload,
-      Job_request_timeout(job), &job->session_->rate_limit_);
+      job->session_->request_timeout_, &job->session_->rate_limit_);
   if (iteration_id.has_value() &&
       (job_submission_response.error ||
        job_submission_response.status_code / 100 != 2)) {
@@ -1821,7 +1815,7 @@ int IQM_QDMI_device_job_submit_calibration(IQM_QDMI_Device_Job job) try {
   job->status_ = QDMI_JOB_STATUS_FAILED;
   const auto job_submission_response = iqm::http::Post(
       job_submission_url, token, *job->session_->connection_pool_, program,
-      Job_request_timeout(job), &job->session_->rate_limit_);
+      job->session_->request_timeout_, &job->session_->rate_limit_);
   const auto status = iqm::http::Handle_response(job_submission_response);
   if (status != QDMI_SUCCESS) {
     job->status_ = QDMI_JOB_STATUS_FAILED;
@@ -1950,7 +1944,7 @@ int IQM_QDMI_device_job_cancel(IQM_QDMI_Device_Job job) try {
                                             job->job_id_);
   const auto job_abortion_response = iqm::http::Post(
       job_abortion_url, job->session_->token_manager_->get_bearer_token(),
-      *job->session_->connection_pool_, "", Job_request_timeout(job),
+      *job->session_->connection_pool_, "", job->session_->request_timeout_,
       &job->session_->rate_limit_);
   const auto status = iqm::http::Handle_response(job_abortion_response);
   if (status != QDMI_SUCCESS) {
@@ -2014,7 +2008,7 @@ int Check_job(IQM_QDMI_Device_Job job, QDMI_Job_Status *status,
   const auto token = session.token_manager_->get_bearer_token();
   const auto job_status_response =
       iqm::http::Get(job_status_url, token, *session.connection_pool_,
-                     Job_request_timeout(job), &session.rate_limit_, deadline);
+                     session.request_timeout_, &session.rate_limit_, deadline);
   if (job->iteration_id_.has_value() &&
       (job_status_response.error ||
        job_status_response.status_code / 100 != 2)) {

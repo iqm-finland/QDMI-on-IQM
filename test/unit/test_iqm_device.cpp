@@ -1667,7 +1667,7 @@ TEST_F(IterationJobMockTest, LargeFiniteWaitKeepsRequestTimeout) {
   http_stub.queue_get(200, R"({"status":"ready"})");
   EXPECT_EQ(IQM_QDMI_device_job_wait(job, std::numeric_limits<size_t>::max()),
             QDMI_SUCCESS);
-  EXPECT_EQ(http_stub.get_timeouts().back(), std::chrono::seconds{30});
+  EXPECT_EQ(http_stub.get_timeouts().back(), std::chrono::hours{1});
 }
 
 TEST_F(DeviceJobMockTest, FullLifecycle) {
@@ -3113,6 +3113,7 @@ TEST_F(ReservationJobTest, FreeOwnerMakesOneBoundedEndRequest) {
   const auto reads = http_stub.get_urls().size();
   ASSERT_EQ(set_command(job, CREATE), QDMI_SUCCESS);
   ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
+  EXPECT_EQ(http_stub.post_timeouts().back(), std::chrono::seconds{30});
   IQM_QDMI_device_job_free(job);
   job = nullptr;
   EXPECT_EQ(http_stub.post_urls().size(), 2U);
@@ -3308,12 +3309,13 @@ TEST_F(IterationJobMockTest, ReservedCircuitSubmissionMapsConflictAndTimeout) {
   }
 }
 
-TEST_F(IterationJobMockTest, ReservedCircuitArtifactsUseSessionTimeout) {
+TEST_F(IterationJobMockTest, ReservedCircuitRequestsUseSessionTimeout) {
   http_stub.queue_post(200, R"({"id":"iteration-job"})");
   ASSERT_EQ(Set_program(job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
                         TEST_CIRCUIT_IQM_JSON),
             QDMI_SUCCESS);
   ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
+  EXPECT_EQ(http_stub.post_timeouts().back(), std::chrono::hours{1});
 
   http_stub.queue_get(200, R"({"status":"running"})");
   EXPECT_EQ(IQM_QDMI_device_job_wait(job, 1), QDMI_ERROR_TIMEOUT);
@@ -4356,6 +4358,10 @@ TEST_F(DeviceIntegrationMockTest,
             std::string{
                 "https://localhost/api/v1/jobs/default/circuit?iteration_id="} +
                 iteration_id);
+  http_stub.queue_post(200);
+  ASSERT_EQ(IQM_QDMI_device_job_cancel(job.get()), QDMI_SUCCESS);
+  EXPECT_EQ(http_stub.post_timeouts().back(),
+            std::chrono::milliseconds{timeout_ms});
 }
 
 TEST_F(DeviceIntegrationMockTest,

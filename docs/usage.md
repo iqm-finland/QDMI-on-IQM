@@ -85,7 +85,7 @@ parameters for the session:
 - **HTTP Request Timeout** (`QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3`): Optional
   positive `uint64_t` duration in milliseconds applied to every HTTP request
   made by the session. If not set, the timeout is one hour for ordinary requests
-  and 30 seconds for reservations and their attached circuit jobs.
+  and 30 seconds for requests to create, inspect, or end a reservation.
 - **Calibration Set ID** (`QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4`): Optional
   null-terminated canonical UUID string (lowercase hexadecimal). Set it before
   session initialization to select and pin the architecture, quality metrics,
