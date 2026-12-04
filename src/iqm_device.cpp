@@ -1242,6 +1242,8 @@ int Map_iteration_failure(const cpr::Response &response, const cpr::Url &url) {
   return iqm::http::Handle_response(sanitized);
 }
 
+/// Bound reservation operations and associated circuit polls by both the
+/// request timeout and any earlier job_wait deadline.
 Job_wait_clock::time_point
 Iteration_deadline(std::chrono::milliseconds timeout,
                    std::optional<Job_wait_clock::time_point> deadline) {
