@@ -4345,72 +4345,31 @@ TEST_F(DeviceJobMockTest, IterationIdValidation) {
       QDMI_ERROR_INVALIDARGUMENT);
 }
 
-TEST_F(DeviceTest, TextTimeoutRejectsInvalidValues) {
-  for (const auto *invalid : {
-           "timeout_ms:0",
-           "timeout_ms:010",
-           "timeout_ms:+10",
-           "timeout_ms:10 ",
-           "timeout_ms:9223372036854775808",
-           "timeout_ms:18446744073709551616",
-       }) {
-    EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
-                  session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3,
-                  strlen(invalid) + 1, invalid),
-              QDMI_ERROR_INVALIDARGUMENT);
-  }
-}
+TEST_F(DeviceIntegrationMockTest,
+       IterationCircuitHonorsExplicitRequestTimeout) {
+  constexpr uint64_t timeout_ms = 6402;
+  ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
+                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3,
+                sizeof(timeout_ms), &timeout_ms),
+            QDMI_SUCCESS);
+  queue_successful_initialization();
+  ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
 
-TEST_F(DeviceIntegrationMockTest, IterationReuseHonorsExplicitTimeouts) {
-  constexpr std::string_view iteration_id =
-      "4286b859-30a7-4036-8c25-1e42ddd85c0e";
-  constexpr std::string_view text_timeout = "timeout_ms:7501";
-  constexpr uint64_t binary_timeout = 6402;
-  for (const bool use_text : {false, true}) {
-    if (use_text) {
-      IQM_QDMI_device_session_free(session);
-      session = nullptr;
-      ASSERT_EQ(IQM_QDMI_device_session_alloc(&session), QDMI_SUCCESS);
-      constexpr std::string_view base_url = "https://localhost";
-      ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
-                    session, QDMI_DEVICE_SESSION_PARAMETER_BASEURL,
-                    base_url.size() + 1, base_url.data()),
-                QDMI_SUCCESS);
-    } else {
-      ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
-                    session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3,
-                    sizeof(binary_timeout), &binary_timeout),
-                QDMI_SUCCESS);
-    }
-    if (use_text) {
-      ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
-                    session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3,
-                    text_timeout.size() + 1, text_timeout.data()),
-                QDMI_SUCCESS);
-    }
-    queue_successful_initialization();
-    ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
-    const auto expected_timeout = use_text ? std::chrono::milliseconds{7501}
-                                           : std::chrono::milliseconds{6402};
-    EXPECT_EQ(http_stub.get_timeouts().back(), expected_timeout);
-
-    const auto job = QDMIClient{session}.create_job();
-    ASSERT_EQ(IQM_QDMI_device_job_set_parameter(
-                  job.get(), QDMI_DEVICE_JOB_PARAMETER_CUSTOM2,
-                  iteration_id.size() + 1, iteration_id.data()),
-              QDMI_SUCCESS);
-    ASSERT_EQ(Set_program(job.get(), strlen(TEST_CIRCUIT_IQM_JSON) + 1,
-                          TEST_CIRCUIT_IQM_JSON),
-              QDMI_SUCCESS);
-    http_stub.queue_post(200, R"({"id":"iteration-job"})");
-    EXPECT_EQ(IQM_QDMI_device_job_submit(job.get()), QDMI_SUCCESS);
-    EXPECT_EQ(http_stub.post_timeouts().back(), expected_timeout);
-  }
-  EXPECT_EQ(
-      http_stub.post_urls(),
-      (std::vector<std::string>(2, "https://localhost/api/v1/jobs/default/"
-                                   "circuit?iteration_id="
-                                   "4286b859-30a7-4036-8c25-1e42ddd85c0e")));
+  constexpr char iteration_id[] = "4286b859-30a7-4036-8c25-1e42ddd85c0e";
+  const auto job = QDMIClient{session}.prepare_job(TEST_CIRCUIT_IQM_JSON,
+                                                   QDMI_PROGRAM_FORMAT_IQMJSON);
+  ASSERT_EQ(IQM_QDMI_device_job_set_parameter(
+                job.get(), QDMI_DEVICE_JOB_PARAMETER_CUSTOM2,
+                sizeof(iteration_id), iteration_id),
+            QDMI_SUCCESS);
+  http_stub.queue_post(200, R"({"id":"iteration-job"})");
+  ASSERT_EQ(IQM_QDMI_device_job_submit(job.get()), QDMI_SUCCESS);
+  EXPECT_EQ(http_stub.post_timeouts().back(),
+            std::chrono::milliseconds{timeout_ms});
+  EXPECT_EQ(http_stub.post_urls().back(),
+            std::string{
+                "https://localhost/api/v1/jobs/default/circuit?iteration_id="} +
+                iteration_id);
 }
 
 TEST_F(DeviceIntegrationMockTest,

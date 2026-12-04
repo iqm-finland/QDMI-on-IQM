@@ -41,7 +41,6 @@
 #include <algorithm>
 #include <array>
 #include <cassert>
-#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -60,7 +59,6 @@
 #include <ranges>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -948,35 +946,6 @@ int Set_uuid(std::optional<std::string> &destination, const size_t size,
   }
   return QDMI_SUCCESS;
 }
-
-std::optional<std::chrono::milliseconds>
-Parse_request_timeout(const size_t size, const void *value) {
-  uint64_t milliseconds = 0;
-  if (size == sizeof(milliseconds)) {
-    std::memcpy(&milliseconds, value, sizeof(milliseconds));
-  } else {
-    constexpr std::string_view prefix{"timeout_ms:"};
-    const auto text = std::string_view{static_cast<const char *>(value), size};
-    if (text.size() <= prefix.size() + 1 || !text.starts_with(prefix) ||
-        text.back() != '\0' || text[prefix.size()] < '1' ||
-        text[prefix.size()] > '9') {
-      return std::nullopt;
-    }
-    const auto *end = text.data() + text.size() - 1;
-    if (const auto parsed =
-            std::from_chars(text.data() + prefix.size(), end, milliseconds);
-        parsed.ec != std::errc{} || parsed.ptr != end) {
-      return std::nullopt;
-    }
-  }
-  if (milliseconds == 0 ||
-      std::cmp_greater(milliseconds,
-                       std::chrono::milliseconds::max().count())) {
-    return std::nullopt;
-  }
-  return std::chrono::milliseconds{
-      static_cast<std::chrono::milliseconds::rep>(milliseconds)};
-}
 } // namespace
 
 int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session handle,
@@ -1016,11 +985,18 @@ int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session handle,
     if (value == nullptr) {
       return QDMI_SUCCESS;
     }
-    const auto timeout = Parse_request_timeout(size, value);
-    if (!timeout.has_value()) {
+    if (size != sizeof(uint64_t)) {
       return QDMI_ERROR_INVALIDARGUMENT;
     }
-    session.request_timeout_ = *timeout;
+    uint64_t timeout_milliseconds = 0;
+    std::memcpy(&timeout_milliseconds, value, sizeof(timeout_milliseconds));
+    if (timeout_milliseconds == 0 ||
+        timeout_milliseconds >
+            static_cast<uint64_t>(std::chrono::milliseconds::max().count())) {
+      return QDMI_ERROR_INVALIDARGUMENT;
+    }
+    session.request_timeout_ = std::chrono::milliseconds{
+        static_cast<std::chrono::milliseconds::rep>(timeout_milliseconds)};
     session.request_timeout_explicit_ = true;
     return QDMI_SUCCESS;
   }
