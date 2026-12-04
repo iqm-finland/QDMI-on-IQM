@@ -3072,6 +3072,14 @@ TEST_F(ReservationJobTest, RecoveryFallsBackOnlyOnCircuitNotFound) {
     EXPECT_EQ(http_stub.get_urls().size(), reads + 1);
     EXPECT_EQ(recovered, nullptr);
   }
+  const auto missing_reads = http_stub.get_urls().size();
+  http_stub.queue_get(404);
+  EXPECT_EQ(IQM_QDMI_device_session_retrieve_device_job_by_id(
+                session, "unknown-circuit", &recovered),
+            QDMI_ERROR_NOTFOUND);
+  EXPECT_EQ(http_stub.get_urls().size(), missing_reads + 1);
+  EXPECT_EQ(recovered, nullptr);
+
   const auto circuit_reads = http_stub.get_urls().size();
   http_stub.queue_get(200, R"({"type":"circuit","status":"completed"})")
       .queue_get(200, R"({"circuits":[{"instructions":[]}],"shots":1})");

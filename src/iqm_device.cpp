@@ -1406,8 +1406,9 @@ int IQM_QDMI_device_session_retrieve_device_job_by_id(
     retrieved_job->session_ = handle->state_;
     retrieved_job->job_id_ = job_id;
     retrieved_job->retrieved_ = true;
-    if (!job_status_response.error && job_status_response.status_code == 404 &&
-        Canonical_uuid(job_id)) {
+    const bool circuit_not_found =
+        !job_status_response.error && job_status_response.status_code == 404;
+    if (circuit_not_found && Canonical_uuid(job_id)) {
       retrieved_job->program_format_ = QDMI_PROGRAM_FORMAT_CUSTOM2;
       if (const auto status = Request_iteration(
               retrieved_job.get(), iqm::API_ENDPOINT::GET_ITERATION);
