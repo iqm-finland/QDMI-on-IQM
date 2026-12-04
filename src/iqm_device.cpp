@@ -1053,6 +1053,8 @@ int IQM_QDMI_device_session_create_device_job(IQM_QDMI_Device_Session handle,
 
 namespace {
 using Job_wait_clock = std::chrono::steady_clock;
+/// Client-side default for iteration HTTP requests and upper bound for owner
+/// cleanup, independent of the reservation duration requested from IQM.
 constexpr std::chrono::milliseconds ITERATION_TIMEOUT =
     std::chrono::seconds{30};
 
