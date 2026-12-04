@@ -2999,6 +2999,9 @@ TEST_F(ReservationJobTest, ValidatesOneReservationCommandBeforeNetwork) {
     EXPECT_EQ(set_command(job, invalid), QDMI_ERROR_INVALIDARGUMENT) << invalid;
   }
   EXPECT_EQ(set_command(job, CREATE), QDMI_SUCCESS);
+  EXPECT_EQ(IQM_QDMI_device_job_query_property(
+                job, QDMI_DEVICE_JOB_PROPERTY_SHOTSNUM, 0, nullptr, nullptr),
+            QDMI_ERROR_NOTSUPPORTED);
   EXPECT_EQ(IQM_QDMI_device_job_set_parameter(
                 job, QDMI_DEVICE_JOB_PARAMETER_CUSTOM2, strlen(ID) + 1, ID),
             QDMI_ERROR_NOTSUPPORTED);

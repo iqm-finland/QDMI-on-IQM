@@ -1061,6 +1061,10 @@ bool Is_reservation(IQM_QDMI_Device_Job job) {
   return job->program_format_ == QDMI_PROGRAM_FORMAT_CUSTOM2;
 }
 
+bool Is_circuit_job(IQM_QDMI_Device_Job job) {
+  return !job->calibration_ && !Is_reservation(job);
+}
+
 std::chrono::milliseconds Job_request_timeout(IQM_QDMI_Device_Job job) {
   if (!job->session_->request_timeout_explicit_ &&
       (Is_reservation(job) || job->iteration_id_.has_value())) {
@@ -1705,8 +1709,7 @@ int IQM_QDMI_device_job_query_property(IQM_QDMI_Device_Job job,
       prop == QDMI_DEVICE_JOB_PROPERTY_PROGRAMFORMAT) {
     return QDMI_ERROR_NOTSUPPORTED;
   }
-  if ((job->calibration_ || Is_reservation(job)) &&
-      prop == QDMI_DEVICE_JOB_PROPERTY_SHOTSNUM) {
+  if (prop == QDMI_DEVICE_JOB_PROPERTY_SHOTSNUM && !Is_circuit_job(job)) {
     return QDMI_ERROR_NOTSUPPORTED;
   }
   if ((job->retrieved_ || Is_reservation(job)) &&
