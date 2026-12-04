@@ -2993,10 +2993,11 @@ TEST_F(ReservationJobTest, OnlyTheOwnerEndsTheReservationAfterSessionClose) {
 }
 
 TEST_F(ReservationJobTest, FailedCreateCannotBeReplayed) {
-  for (const auto &[code, expected] :
-       std::array{std::pair{403, QDMI_ERROR_PERMISSIONDENIED},
-                  std::pair{504, QDMI_ERROR_TIMEOUT},
-                  std::pair{0, QDMI_ERROR_FATAL}}) {
+  for (const auto &[code, expected] : std::array{
+           std::pair{403, QDMI_ERROR_PERMISSIONDENIED},
+           std::pair{504, QDMI_ERROR_TIMEOUT},
+           std::pair{0, QDMI_ERROR_FATAL},
+       }) {
     SCOPED_TRACE(code);
     const auto creation = QDMIClient{session}.create_job();
     ASSERT_EQ(set_command(creation.get(), CREATE), QDMI_SUCCESS);
