@@ -1748,8 +1748,7 @@ int Submit_circuit(IQM_QDMI_Device_Job job) {
   job->status_ = QDMI_JOB_STATUS_FAILED;
   const auto job_submission_response = iqm::http::Post(
       job_submission_url, token, *job->session_->connection_pool_, payload,
-      Job_request_timeout(job), &job->session_->rate_limit_,
-      !iteration_id.has_value());
+      Job_request_timeout(job), &job->session_->rate_limit_);
   if (iteration_id.has_value() &&
       (job_submission_response.error ||
        job_submission_response.status_code / 100 != 2)) {

@@ -1330,7 +1330,7 @@ TEST_F(DeviceJobMockTest, RetrieveExistingJobContainsBoundaryExceptions) {
   auto &get_hook = iqm::http::internal::Get_hooks().get;
 
   get_hook = [](const auto &, const auto &, const auto &, const auto &,
-                const auto, const auto) -> cpr::Response {
+                const auto) -> cpr::Response {
     throw iqm::ClientAuthenticationError{"expired token"};
   };
   EXPECT_EQ(IQM_QDMI_device_session_retrieve_device_job_by_id(
@@ -1340,7 +1340,6 @@ TEST_F(DeviceJobMockTest, RetrieveExistingJobContainsBoundaryExceptions) {
 
   retrieved_job = job;
   get_hook = [](const auto &, const auto &, const auto &, const auto &,
-                const auto,
                 const auto) -> cpr::Response { throw std::bad_alloc{}; };
   EXPECT_EQ(IQM_QDMI_device_session_retrieve_device_job_by_id(
                 session, "job-123", &retrieved_job),
@@ -1349,7 +1348,7 @@ TEST_F(DeviceJobMockTest, RetrieveExistingJobContainsBoundaryExceptions) {
 
   retrieved_job = job;
   get_hook = [](const auto &, const auto &, const auto &, const auto &,
-                const auto, const auto) -> cpr::Response {
+                const auto) -> cpr::Response {
     throw std::runtime_error{"transport hook failed"};
   };
   EXPECT_EQ(IQM_QDMI_device_session_retrieve_device_job_by_id(
@@ -1359,7 +1358,7 @@ TEST_F(DeviceJobMockTest, RetrieveExistingJobContainsBoundaryExceptions) {
 
   retrieved_job = job;
   get_hook = [](const auto &, const auto &, const auto &, const auto &,
-                const auto, const auto) -> cpr::Response {
+                const auto) -> cpr::Response {
     // Exercise the C ABI's catch-all handler for non-standard exceptions.
     // NOLINTNEXTLINE(bugprone-std-exception-baseclass)
     throw 42;
@@ -2704,8 +2703,7 @@ TEST_F(DeviceIntegrationMockTest, SessionInitializationContainsCxxExceptions) {
   const auto expect_mapped_exception = [&](const std::exception_ptr &exception,
                                            const int expected_status) {
     get_hook = [exception](const auto &, const auto &, const auto &,
-                           const auto &, const auto,
-                           const auto) -> cpr::Response {
+                           const auto &, const auto) -> cpr::Response {
       std::rethrow_exception(exception);
     };
     EXPECT_EQ(IQM_QDMI_device_session_init(session), expected_status);
@@ -3309,24 +3307,13 @@ TEST_F(IterationJobMockTest, ReservedCircuitSubmissionMapsConflictAndTimeout) {
   }
 }
 
-TEST_F(IterationJobMockTest,
-       ReservedStatusDoesNotRedirectAndArtifactsUseSessionTimeout) {
+TEST_F(IterationJobMockTest, ReservedCircuitArtifactsUseSessionTimeout) {
   http_stub.queue_post(200, R"({"id":"iteration-job"})");
   ASSERT_EQ(Set_program(job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
                         TEST_CIRCUIT_IQM_JSON),
             QDMI_SUCCESS);
   ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
 
-  auto &hooks = iqm::http::internal::Get_hooks();
-  hooks.get = [get = hooks.get](const auto &url, const auto &token,
-                                const auto &pool, const auto &headers,
-                                const auto timeout,
-                                const bool follow_redirects) {
-    if (url.str().ends_with("/iteration-job")) {
-      EXPECT_FALSE(follow_redirects);
-    }
-    return get(url, token, pool, headers, timeout, follow_redirects);
-  };
   http_stub.queue_get(200, R"({"status":"running"})");
   EXPECT_EQ(IQM_QDMI_device_job_wait(job, 1), QDMI_ERROR_TIMEOUT);
   http_stub.queue_get(200, R"({"status":"ready"})");
@@ -3838,8 +3825,7 @@ TEST_F(DeviceIntegrationMockTest, QueueLengthQueryContainsCxxExceptions) {
   const auto expect_mapped_exception = [&](const std::exception_ptr &exception,
                                            const int expected_status) {
     get_hook = [exception](const auto &, const auto &, const auto &,
-                           const auto &, const auto,
-                           const auto) -> cpr::Response {
+                           const auto &, const auto) -> cpr::Response {
       std::rethrow_exception(exception);
     };
     size_t queue_length = 0;
@@ -4004,12 +3990,11 @@ TEST_F(DeviceJobMockTest, JobEntryPointsContainCxxExceptions) {
   auto stub_post = hooks.post;
   const auto throw_from_transport = [&](const std::exception_ptr &exception) {
     hooks.get = [exception](const auto &, const auto &, const auto &,
-                            const auto &, const auto,
-                            const auto) -> cpr::Response {
+                            const auto &, const auto) -> cpr::Response {
       std::rethrow_exception(exception);
     };
     hooks.post = [exception](const auto &, const auto &, const auto &,
-                             const auto &, const auto &, const auto,
+                             const auto &, const auto &,
                              const auto) -> cpr::Response {
       std::rethrow_exception(exception);
     };

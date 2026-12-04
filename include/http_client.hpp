@@ -100,13 +100,13 @@ cpr::Response Get(const cpr::Url &url,
 /// rate-limit retries.
 /// @param rate_limit Quota the calling session last saw, updated in place.
 /// A request belonging to no session passes nullptr and relies on Retry-After.
-/// @param follow_redirects Whether to follow server redirects.
 /// @return CPR response object.
-cpr::Response
-Post(const cpr::Url &url, const std::optional<cpr::Bearer> &bearer_token,
-     const cpr::ConnectionPool &connection_pool, std::string_view data,
-     std::chrono::milliseconds timeout = std::chrono::hours{1},
-     Rate_limit_budget *rate_limit = nullptr, bool follow_redirects = true);
+cpr::Response Post(const cpr::Url &url,
+                   const std::optional<cpr::Bearer> &bearer_token,
+                   const cpr::ConnectionPool &connection_pool,
+                   std::string_view data,
+                   std::chrono::milliseconds timeout = std::chrono::hours{1},
+                   Rate_limit_budget *rate_limit = nullptr);
 
 /**
  * @brief Classify an HTTP response and log diagnostics.
@@ -117,16 +117,14 @@ QDMI_STATUS Handle_response(
     const cpr::Response &response,
     ERROR_LOG_POLICY error_log_policy = ERROR_LOG_POLICY::LOG_AS_ERROR);
 
-/// @brief GET with an attempt cap and absolute operation deadline; no
-/// redirects.
+/// @brief GET with an attempt cap and absolute operation deadline.
 cpr::Response Get(const cpr::Url &url,
                   const std::optional<cpr::Bearer> &bearer_token,
                   const cpr::ConnectionPool &connection_pool,
                   std::chrono::milliseconds request_timeout,
                   std::chrono::steady_clock::time_point deadline,
                   Rate_limit_budget *rate_limit);
-/// @brief POST with an attempt cap and absolute operation deadline; no
-/// redirects.
+/// @brief POST with an attempt cap and absolute operation deadline.
 cpr::Response Post(const cpr::Url &url,
                    const std::optional<cpr::Bearer> &bearer_token,
                    const cpr::ConnectionPool &connection_pool,
@@ -180,14 +178,13 @@ struct Hooks {
   std::function<cpr::Response(
       const cpr::Url &url, const std::optional<cpr::Bearer> &bearer_token,
       const cpr::ConnectionPool &connection_pool, const cpr::Header &headers,
-      std::chrono::milliseconds timeout, bool follow_redirects)>
+      std::chrono::milliseconds timeout)>
       get;
   /// Hook for POST requests.
   std::function<cpr::Response(
       const cpr::Url &url, const std::optional<cpr::Bearer> &bearer_token,
       const cpr::ConnectionPool &connection_pool, const cpr::Header &headers,
-      std::string_view body, std::chrono::milliseconds timeout,
-      bool follow_redirects)>
+      std::string_view body, std::chrono::milliseconds timeout)>
       post;
   /// Hook for retry and job-polling delays.
   std::function<void(std::chrono::milliseconds)> sleep;

@@ -32,7 +32,6 @@
 #include "cpr/connection_pool.h"
 #include "cpr/cprtypes.h"
 #include "cpr/error.h"
-#include "cpr/redirect.h"
 #include "cpr/response.h"
 #include "cpr/session.h"
 #include "cpr/ssl_options.h"
@@ -110,10 +109,8 @@ cpr::Response Default_get(const cpr::Url &url,
                           const std::optional<cpr::Bearer> &bearer_token,
                           const cpr::ConnectionPool &connection_pool,
                           const cpr::Header &headers,
-                          const std::chrono::milliseconds timeout,
-                          const bool follow_redirects) {
+                          const std::chrono::milliseconds timeout) {
   cpr::Session session;
-  session.SetRedirect(cpr::Redirect{follow_redirects});
   Apply_common_options(session, url, bearer_token, connection_pool, headers,
                        timeout);
   return session.Get();
@@ -124,10 +121,8 @@ cpr::Response Default_post(const cpr::Url &url,
                            const cpr::ConnectionPool &connection_pool,
                            const cpr::Header &headers,
                            const std::string_view body,
-                           const std::chrono::milliseconds timeout,
-                           const bool follow_redirects) {
+                           const std::chrono::milliseconds timeout) {
   cpr::Session session;
-  session.SetRedirect(cpr::Redirect{follow_redirects});
   Apply_common_options(session, url, bearer_token, connection_pool, headers,
                        timeout);
   // The caller owns the body until this synchronous request returns.
@@ -561,17 +556,14 @@ cpr::Response Get(const cpr::Url &url,
   const auto &hooks = internal::Get_hooks();
   return internal::Perform_with_retries(
       url, timeout, rate_limit, [&](const auto remaining) {
-        return hooks.get(url, bearer_token, connection_pool, {}, remaining,
-                         true);
+        return hooks.get(url, bearer_token, connection_pool, {}, remaining);
       });
 }
 
-cpr::Response Post(const cpr::Url &url,
-                   const std::optional<cpr::Bearer> &bearer_token,
-                   const cpr::ConnectionPool &connection_pool,
-                   const std::string_view data,
-                   const std::chrono::milliseconds timeout,
-                   Rate_limit_budget *rate_limit, const bool follow_redirects) {
+cpr::Response
+Post(const cpr::Url &url, const std::optional<cpr::Bearer> &bearer_token,
+     const cpr::ConnectionPool &connection_pool, const std::string_view data,
+     const std::chrono::milliseconds timeout, Rate_limit_budget *rate_limit) {
   LOG_INFO("Performing POST request to " + url.str());
   if (!data.empty()) {
     LOG_DEBUG(std::string{"POST data: "}.append(data));
@@ -581,7 +573,7 @@ cpr::Response Post(const cpr::Url &url,
   return internal::Perform_with_retries(
       url, timeout, rate_limit, [&](const auto remaining) {
         return hooks.post(url, bearer_token, connection_pool, headers, data,
-                          remaining, follow_redirects);
+                          remaining);
       });
 }
 
@@ -594,7 +586,7 @@ cpr::Response Get(const cpr::Url &url,
   return internal::Perform_with_retries(
       url, request_timeout, deadline, rate_limit, [&](const auto remaining) {
         return internal::Get_hooks().get(url, bearer_token, connection_pool, {},
-                                         remaining, false);
+                                         remaining);
       });
 }
 
@@ -609,7 +601,7 @@ cpr::Response Post(const cpr::Url &url,
   return internal::Perform_with_retries(
       url, request_timeout, deadline, rate_limit, [&](const auto remaining) {
         return internal::Get_hooks().post(url, bearer_token, connection_pool,
-                                          headers, data, remaining, false);
+                                          headers, data, remaining);
       });
 }
 
