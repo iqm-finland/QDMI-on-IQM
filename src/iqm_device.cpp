@@ -196,7 +196,7 @@ private:
 struct IQM_QDMI_Device_Job_impl_d {
   /// The session this job belongs to.
   std::shared_ptr<Session_state> session_;
-  /// The job ID as returned by the API.
+  /// Circuit or calibration job ID, or reservation ID supplied by the caller.
   std::string job_id_;
   /// Whether this handle was opened for an existing remote job.
   bool retrieved_ = false;
@@ -210,10 +210,8 @@ struct IQM_QDMI_Device_Job_impl_d {
   bool format_known_ = true;
   /// The number of shots to execute for a quantum circuit job.
   std::optional<size_t> num_shots_;
-  /// IQM iteration ID of the reservation this circuit runs in.
+  /// ID of the reservation this handle created or its circuit runs in.
   std::optional<std::string> iteration_id_;
-  /// Only the creating job may release the reservation on free.
-  bool owns_iteration_ = false;
   /// Optional IQM run-request fields supplied through CUSTOM1.
   nlohmann::json run_request_options_ = nlohmann::json::object();
   /// Cached results for one circuit, independent of its siblings.
@@ -1044,6 +1042,15 @@ bool Is_reservation(IQM_QDMI_Device_Job job) {
   return job->program_format_ == QDMI_PROGRAM_FORMAT_CUSTOM2;
 }
 
+/// Only a reservation creator receives an iteration ID from a create response.
+bool Owns_iteration(IQM_QDMI_Device_Job job) {
+  return Is_reservation(job) && job->iteration_id_.has_value();
+}
+
+const std::string &Job_id(IQM_QDMI_Device_Job job) {
+  return Owns_iteration(job) ? *job->iteration_id_ : job->job_id_;
+}
+
 bool Is_circuit_job(IQM_QDMI_Device_Job job) {
   return !job->calibration_ && !Is_reservation(job);
 }
@@ -1172,12 +1179,11 @@ std::string Decode_iteration_response(IQM_QDMI_Device_Job job,
     }
   }
   const bool create = endpoint == iqm::API_ENDPOINT::CREATE_ITERATION;
-  if (!Canonical_uuid(uuid) || (!create && uuid != job->job_id_)) {
+  if (!Canonical_uuid(uuid) || (!create && uuid != Job_id(job))) {
     return "Invalid or mismatching iteration ID";
   }
   if (create) {
-    job->job_id_.swap(uuid);
-    job->owns_iteration_ = true;
+    job->iteration_id_ = std::move(uuid);
     job->status_ = QDMI_JOB_STATUS_SUBMITTED;
   }
   if (response.status_code != 200 && !end_accepted) {
@@ -1243,11 +1249,11 @@ int Request_iteration(
     std::optional<Job_wait_clock::time_point> deadline = std::nullopt) {
   auto &session = *job->session_;
   const auto timeout =
-      job->owns_iteration_ && endpoint == iqm::API_ENDPOINT::END_ITERATION
+      Owns_iteration(job) && endpoint == iqm::API_ENDPOINT::END_ITERATION
           ? std::min(Job_request_timeout(job), ITERATION_TIMEOUT)
           : Job_request_timeout(job);
   const auto limit = Iteration_deadline(timeout, deadline);
-  const auto url = session.api_config_->url(endpoint, job->job_id_);
+  const auto url = session.api_config_->url(endpoint, Job_id(job));
   const auto token = session.token_manager_->get_bearer_token();
   const bool create = endpoint == iqm::API_ENDPOINT::CREATE_ITERATION;
   const bool inspect = endpoint == iqm::API_ENDPOINT::GET_ITERATION;
@@ -1267,11 +1273,12 @@ int Request_iteration(
   if (success && !response.error && error.empty()) {
     return QDMI_SUCCESS;
   }
+  const auto &id = Job_id(job);
   Log_iteration_failure(
-      job->job_id_.empty() ? "Reservation creation failed"
-                           : "Reservation request failed for " + job->job_id_,
+      id.empty() ? "Reservation creation failed"
+                 : "Reservation request failed for " + id,
       response, token, error,
-      create && job->job_id_.empty() &&
+      create && id.empty() &&
           (response.error || response.status_code / 100 != 4));
   return Map_iteration_failure(response, url);
 }
@@ -1467,14 +1474,14 @@ int IQM_QDMI_device_session_retrieve_device_job_by_id(
 
 void IQM_QDMI_device_job_free(IQM_QDMI_Device_Job job) {
   const std::unique_ptr<IQM_QDMI_Device_Job_impl_d> handle{job};
-  if (job != nullptr && job->owns_iteration_ && !Is_job_done(job)) {
+  if (job != nullptr && Owns_iteration(job) && !Is_job_done(job)) {
     try {
       Request_iteration(job, iqm::API_ENDPOINT::END_ITERATION);
     } catch (...) {
       // Report the recoverable ID even when allocating the diagnostic failed.
       // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg)
       std::fprintf(stderr, "Failed to end reservation %s\n",
-                   job->job_id_.c_str());
+                   Job_id(job).c_str());
     }
   }
 }
@@ -1665,7 +1672,7 @@ int IQM_QDMI_device_job_query_property(IQM_QDMI_Device_Job job,
       QDMI_IS_INVALID_ENUM_VALUE(prop, QDMI_DEVICE_JOB_PROPERTY)) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
-  ADD_STRING_PROPERTY(QDMI_DEVICE_JOB_PROPERTY_ID, job->job_id_.c_str(), prop,
+  ADD_STRING_PROPERTY(QDMI_DEVICE_JOB_PROPERTY_ID, Job_id(job).c_str(), prop,
                       size, value, size_ret)
   if (prop == QDMI_DEVICE_JOB_PROPERTY_QUEUEPOSITION) {
     QDMI_Job_Status status = QDMI_JOB_STATUS_CREATED;
@@ -1984,9 +1991,7 @@ int Check_job(IQM_QDMI_Device_Job job, QDMI_Job_Status *status,
   if (job == nullptr || status == nullptr) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
-  if (job->job_id_.empty() || job->status_ == QDMI_JOB_STATUS_DONE ||
-      job->status_ == QDMI_JOB_STATUS_CANCELED ||
-      job->status_ == QDMI_JOB_STATUS_FAILED) {
+  if (Job_id(job).empty() || Is_job_done(job)) {
     *status = job->status_;
     return QDMI_SUCCESS;
   }
@@ -2073,13 +2078,14 @@ int IQM_QDMI_device_job_wait(IQM_QDMI_Device_Job job,
   if (job == nullptr) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
-  if (job->job_id_.empty()) {
+  const auto &id = Job_id(job);
+  if (id.empty()) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
   if (Is_job_done(job)) {
     return QDMI_SUCCESS;
   }
-  LOG_INFO("Waiting for job " + job->job_id_ + " to complete");
+  LOG_INFO("Waiting for job " + id + " to complete");
   QDMI_Job_Status status = job->status_;
   using std::chrono::milliseconds;
   using std::chrono::seconds;
@@ -2104,7 +2110,7 @@ int IQM_QDMI_device_job_wait(IQM_QDMI_Device_Job job,
       return ret;
     }
     if (Is_job_done(job)) {
-      LOG_INFO("Job " + job->job_id_ + " completed with status " +
+      LOG_INFO("Job " + id + " completed with status " +
                std::to_string(status));
       return QDMI_SUCCESS;
     }
@@ -2119,7 +2125,7 @@ int IQM_QDMI_device_job_wait(IQM_QDMI_Device_Job job,
     clock.sleep(sleep);
     delay = std::min(delay * 2, max_delay);
   }
-  LOG_ERROR("Job " + job->job_id_ + " timed out");
+  LOG_ERROR("Job " + id + " timed out");
   return QDMI_ERROR_TIMEOUT;
 } catch (const std::bad_alloc &) {
   return QDMI_ERROR_OUTOFMEM;

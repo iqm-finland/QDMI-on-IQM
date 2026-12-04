@@ -3038,6 +3038,7 @@ TEST_F(ReservationJobTest,
               QDMI_SUCCESS);
     http_stub.queue_post(200, R"({"id":"circuit-job"})");
     EXPECT_EQ(IQM_QDMI_device_job_submit(circuit.get()), QDMI_SUCCESS);
+    EXPECT_EQ(QDMIClient::get_job_id(circuit.get()), "circuit-job");
     EXPECT_EQ(
         http_stub.post_urls().back(),
         "https://localhost/api/v1/jobs/default/circuit" +
