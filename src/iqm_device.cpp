@@ -1069,6 +1069,14 @@ std::chrono::milliseconds Job_request_timeout(IQM_QDMI_Device_Job job) {
   return job->session_->request_timeout_;
 }
 
+std::string_view Program_contents(const std::string &stored_program) {
+  auto program = std::string_view{stored_program};
+  if (program.ends_with('\0')) {
+    program.remove_suffix(1);
+  }
+  return program;
+}
+
 /// A create command requires max_duration_seconds (1 to 2700) and accepts an
 /// optional idle_timeout_seconds (0 to the maximum duration). An end command
 /// contains only "end" with the canonical reservation UUID.
@@ -1599,9 +1607,8 @@ int IQM_QDMI_device_job_set_programs(IQM_QDMI_Device_Job job,
     copied_programs.emplace_back(text, sizes[i]);
   }
   if (format == QDMI_PROGRAM_FORMAT_CUSTOM2) {
-    const auto &program = copied_programs.front();
-    const auto json = nlohmann::json::parse(
-        program.begin(), std::prev(program.end()), nullptr, false);
+    const auto program = Program_contents(copied_programs.front());
+    const auto json = nlohmann::json::parse(program, nullptr, false);
     if (!Valid_reservation_program(json)) {
       return QDMI_ERROR_INVALIDARGUMENT;
     }
@@ -1720,14 +1727,6 @@ int IQM_QDMI_device_job_query_property(IQM_QDMI_Device_Job job,
 }
 
 namespace {
-std::string_view Program_contents(const std::string &stored_program) {
-  auto program = std::string_view{stored_program};
-  if (program.ends_with('\0')) {
-    program.remove_suffix(1);
-  }
-  return program;
-}
-
 int Submit_circuit(IQM_QDMI_Device_Job job) {
   LOG_INFO("Submitting circuit job");
   auto json_program = job->run_request_options_;
