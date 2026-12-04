@@ -31,9 +31,7 @@
 #include "iqm_auth.hpp"
 #include "logging.hpp"
 
-#include "cpr/bearer.h"
 #include "cpr/connection_pool.h"
-#include "cpr/error.h"
 #include "cpr/response.h"
 #include "nlohmann/json.hpp"
 #include "nlohmann/json_fwd.hpp"
@@ -1094,60 +1092,6 @@ bool Is_job_done(IQM_QDMI_Device_Job job) {
          job->status_ == QDMI_JOB_STATUS_FAILED;
 }
 
-void Log_iteration_failure(const std::string &context,
-                           const cpr::Response &response,
-                           const std::optional<cpr::Bearer> &bearer,
-                           const std::string &message = "",
-                           const bool creation_uncertain = false) {
-  const auto body = nlohmann::json::parse(response.text, nullptr, false);
-  const auto secret = bearer.has_value() ? std::string_view{bearer->GetToken()}
-                                         : std::string_view{};
-  auto diagnostics = nlohmann::json{{"http_status", response.status_code}};
-  const auto redact = [secret](const std::string &value) {
-    return !secret.empty() && value.find(secret) != std::string::npos
-               ? std::string{"[redacted]"}
-               : value;
-  };
-  const auto copy_fields = [&redact](const nlohmann::json &source,
-                                     nlohmann::json &destination) {
-    for (const auto *key : {"error_code", "message", "request_id"}) {
-      if (const auto field = source.find(key);
-          field != source.end() && field->is_string()) {
-        destination[key] = redact(field->get_ref<const std::string &>());
-      }
-    }
-  };
-  copy_fields(body, diagnostics);
-  if (response.error) {
-    diagnostics["message"] = redact(response.error.message);
-  } else if (!body.is_object() && !response.text.empty()) {
-    diagnostics["response_bytes"] = response.text.size();
-    if (const auto type = response.header.find("content-type");
-        type != response.header.end()) {
-      diagnostics["content_type"] = redact(type->second);
-    }
-  }
-  if (const auto errors = body.find("errors");
-      errors != body.end() && errors->is_array()) {
-    for (const auto &error : *errors) {
-      auto fields = nlohmann::json::object();
-      copy_fields(error, fields);
-      if (!fields.empty()) {
-        diagnostics["errors"].push_back(std::move(fields));
-      }
-    }
-  }
-  if (!message.empty()) {
-    diagnostics["message"] = redact(message);
-  }
-  if (creation_uncertain) {
-    diagnostics["creation_uncertain"] = true;
-  }
-  LOG_ERROR(context + ": " +
-            diagnostics.dump(-1, ' ', true,
-                             nlohmann::json::error_handler_t::replace));
-}
-
 /// Decode only verified reservation responses. Capture ownership before reading
 /// state.
 std::string Decode_iteration_response(IQM_QDMI_Device_Job job,
@@ -1207,21 +1151,6 @@ std::string Decode_iteration_response(IQM_QDMI_Device_Job job,
   return {};
 }
 
-/// Map provider and transport failures after logging the sanitized reason.
-int Map_iteration_failure(const cpr::Response &response, const cpr::Url &url) {
-  if (response.error.code == cpr::ErrorCode::OPERATION_TIMEDOUT) {
-    return QDMI_ERROR_TIMEOUT;
-  }
-  if (response.status_code / 100 == 2 || response.error) {
-    return QDMI_ERROR_FATAL;
-  }
-  // Map the HTTP status without logging untrusted response content.
-  cpr::Response sanitized;
-  sanitized.status_code = response.status_code;
-  sanitized.url = url;
-  return iqm::http::Handle_response(sanitized);
-}
-
 /// Start the reservation budget before resolving the URL and bearer token.
 Job_wait_clock::time_point
 Iteration_deadline(std::chrono::milliseconds timeout,
@@ -1260,21 +1189,23 @@ int Request_iteration(
                                &session.rate_limit_, limit)
               : iqm::http::Post(url, token, *session.connection_pool_, body,
                                 timeout, &session.rate_limit_, limit);
-  const bool success = response.status_code / 100 == 2;
-  const auto error = success
+  // Even a partial create response can identify the reservation that needs
+  // cleanup.
+  const auto error = response.status_code / 100 == 2
                          ? Decode_iteration_response(job, endpoint, response)
                          : std::string{};
-  if (success && !response.error && error.empty()) {
-    return QDMI_SUCCESS;
+  const auto status = iqm::http::Handle_response(
+      response, iqm::http::ERROR_LOG_POLICY::LOG_SANITIZED, token, error);
+  if (status != QDMI_SUCCESS) {
+    const auto &id = Job_id(job);
+    if (create && id.empty() &&
+        (response.error || response.status_code / 100 != 4)) {
+      LOG_ERROR("No confirmed reservation ID (creation_uncertain=true)");
+    } else if (!id.empty()) {
+      LOG_ERROR("Reservation request failed for " + id);
+    }
   }
-  const auto &id = Job_id(job);
-  Log_iteration_failure(
-      id.empty() ? "Reservation creation failed"
-                 : "Reservation request failed for " + id,
-      response, token, error,
-      create && id.empty() &&
-          (response.error || response.status_code / 100 != 4));
-  return Map_iteration_failure(response, url);
+  return status;
 }
 
 int Set_job_status(IQM_QDMI_Device_Job job, const nlohmann::json &response) {
@@ -1749,17 +1680,12 @@ int Submit_circuit(IQM_QDMI_Device_Job job) {
   const auto job_submission_response = iqm::http::Post(
       job_submission_url, token, *job->session_->connection_pool_, payload,
       job->session_->request_timeout_, &job->session_->rate_limit_);
-  if (iteration_id.has_value() &&
-      (job_submission_response.error ||
-       job_submission_response.status_code / 100 != 2)) {
-    Log_iteration_failure("Iteration circuit submission failed",
-                          job_submission_response, token);
-    return Map_iteration_failure(job_submission_response, job_submission_url);
-  }
-  const auto status = iqm::http::Handle_response(job_submission_response);
+  using enum iqm::http::ERROR_LOG_POLICY;
+  const auto status = iqm::http::Handle_response(
+      job_submission_response, iteration_id ? LOG_SANITIZED : LOG_AS_ERROR,
+      token);
   if (status != QDMI_SUCCESS) {
-    job->status_ = QDMI_JOB_STATUS_FAILED;
-    return QDMI_ERROR_FATAL;
+    return iteration_id ? status : QDMI_ERROR_FATAL;
   }
   LOG_DEBUG("Job submission response:\n" + job_submission_response.text);
   const auto job_submission_json_response =
@@ -2009,14 +1935,10 @@ int Check_job(IQM_QDMI_Device_Job job, QDMI_Job_Status *status,
   const auto job_status_response =
       iqm::http::Get(job_status_url, token, *session.connection_pool_,
                      session.request_timeout_, &session.rate_limit_, deadline);
-  if (job->iteration_id_.has_value() &&
-      (job_status_response.error ||
-       job_status_response.status_code / 100 != 2)) {
-    Log_iteration_failure("Iteration circuit status failed",
-                          job_status_response, token);
-    return Map_iteration_failure(job_status_response, job_status_url);
-  }
-  const auto status_code = iqm::http::Handle_response(job_status_response);
+  using enum iqm::http::ERROR_LOG_POLICY;
+  const auto status_code = iqm::http::Handle_response(
+      job_status_response, job->iteration_id_ ? LOG_SANITIZED : LOG_AS_ERROR,
+      token);
   if (status_code != QDMI_SUCCESS) {
     // A failed status query says nothing about the job itself, which keeps
     // running remotely. Leave the status untouched so that a transient server

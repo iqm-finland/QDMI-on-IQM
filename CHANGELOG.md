@@ -17,6 +17,11 @@ releases may include breaking changes.
   seconds. Attached circuits use the session's HTTP timeout. ([#326])
   ([**@marcelwa**])
 
+### Fixed
+
+- 🐛 Classify HTTP transport timeouts as `QDMI_ERROR_TIMEOUT`, consistent with
+  HTTP 408 and 504 responses. ([#326]) ([**@marcelwa**])
+
 ## [1.6.1] - 2026-11-15
 
 ### Changed

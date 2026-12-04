@@ -3205,6 +3205,25 @@ TEST_F(ReservationJobTest, MalformedStatusPreservesConfirmedIdAndOwnership) {
   EXPECT_TRUE(http_stub.post_urls().back().ends_with("/end"));
 }
 
+TEST_F(ReservationJobTest, TimedOutCreateKeepsConfirmedIdForCleanup) {
+  ASSERT_EQ(set_command(job, CREATE), QDMI_SUCCESS);
+  http_stub.queue_post(200, reply("completed")).queue_post(202);
+  auto &post = iqm::http::internal::Get_hooks().post;
+  post = [perform = post](const auto &...args) {
+    auto response = perform(args...);
+    if (response.status_code == 200) {
+      response.error.code = cpr::ErrorCode::OPERATION_TIMEDOUT;
+    }
+    return response;
+  };
+  EXPECT_EQ(IQM_QDMI_device_job_submit(job), QDMI_ERROR_TIMEOUT);
+  EXPECT_EQ(QDMIClient::get_job_id(job), ID);
+  IQM_QDMI_device_job_free(job);
+  job = nullptr;
+  ASSERT_EQ(http_stub.post_urls().size(), 2U);
+  EXPECT_TRUE(http_stub.post_urls().back().ends_with("/end"));
+}
+
 TEST_F(ReservationJobTest, ExplicitEndDoesNotIssueAnotherEndWhenFreed) {
   ASSERT_EQ(set_command(job, nlohmann::json{{"end", ID}}.dump()), QDMI_SUCCESS);
   http_stub.queue_post(202);
@@ -3348,13 +3367,15 @@ TEST_F(IterationJobMockTest, AuthorizationRejectionRedactsBearer) {
             QDMI_SUCCESS);
   http_stub.queue_post(
       401,
-      R"({"errors":[{"message":"Rejected example-iteration-test-token"}],"request_id":"request-2"})");
+      R"({"errors":[{"message":"Rejected example-iteration-test-token"}],"request_id":"request-2","messages":[{"message":"private server detail"}]})");
   const ScopedLogCapture log_capture;
+  iqm::Logger::get_instance().set_level(iqm::LOG_LEVEL::DEBUG);
   EXPECT_EQ(IQM_QDMI_device_job_submit(job), QDMI_ERROR_PERMISSIONDENIED);
   EXPECT_EQ(http_stub.post_urls().size(), 1U);
   EXPECT_EQ(log_capture.str().find(TEST_TOKEN), std::string::npos);
   EXPECT_NE(log_capture.str().find("[redacted]"), std::string::npos);
   EXPECT_NE(log_capture.str().find("request-2"), std::string::npos);
+  EXPECT_EQ(log_capture.str().find("private server detail"), std::string::npos);
 }
 
 TEST_F(IterationJobMockTest, NonJsonFailureLogsMetadataOnly) {
@@ -3364,10 +3385,10 @@ TEST_F(IterationJobMockTest, NonJsonFailureLogsMetadataOnly) {
   http_stub.queue_post(502, "<html>upstream error</html>",
                        {{"Content-Type", "text/html"}});
   const ScopedLogCapture log_capture;
+  iqm::Logger::get_instance().set_level(iqm::LOG_LEVEL::DEBUG);
   EXPECT_EQ(IQM_QDMI_device_job_submit(job), QDMI_ERROR_FATAL);
   const auto log = log_capture.str();
-  EXPECT_NE(log.find(R"("response_bytes":27)"), std::string::npos);
-  EXPECT_NE(log.find(R"("content_type":"text/html")"), std::string::npos);
+  EXPECT_NE(log.find(R"(27 byte(s) of "text/html")"), std::string::npos);
   EXPECT_EQ(log.find("upstream error"), std::string::npos);
 }
 

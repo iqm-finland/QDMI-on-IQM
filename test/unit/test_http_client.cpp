@@ -710,6 +710,7 @@ TEST(HttpDeadline, SubMillisecondRemainderDoesNotStartRequest) {
       iqm::http::Get("https://example.test", std::nullopt, pool,
                      std::chrono::seconds{10}, nullptr, deadline);
   EXPECT_EQ(response.error.code, cpr::ErrorCode::OPERATION_TIMEDOUT);
+  EXPECT_EQ(iqm::http::Handle_response(response), QDMI_ERROR_TIMEOUT);
   EXPECT_TRUE(http.get_urls().empty());
 }
 
