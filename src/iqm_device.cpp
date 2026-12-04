@@ -1069,6 +1069,9 @@ std::chrono::milliseconds Job_request_timeout(IQM_QDMI_Device_Job job) {
   return job->session_->request_timeout_;
 }
 
+/// A create command requires max_duration_seconds (1 to 2700) and accepts an
+/// optional idle_timeout_seconds (0 to the maximum duration). An end command
+/// contains only "end" with the canonical reservation UUID.
 bool Valid_reservation_program(const nlohmann::json &program) {
   if (!program.is_object()) {
     return false;
@@ -1083,10 +1086,11 @@ bool Valid_reservation_program(const nlohmann::json &program) {
     return false;
   }
   const auto idle = program.find("idle_timeout_seconds");
-  return idle == program.end()
-             ? program.size() == 1
-             : program.size() == 2 && idle->is_number_unsigned() &&
-                   *idle <= *duration;
+  if (idle == program.end()) {
+    return program.size() == 1;
+  }
+  return program.size() == 2 && idle->is_number_unsigned() &&
+         *idle <= *duration;
 }
 
 bool IQM_QDMI_device_job_done(IQM_QDMI_Device_Job job) {

@@ -2989,6 +2989,7 @@ TEST_F(ReservationJobTest, ValidatesOneReservationCommandBeforeNetwork) {
           R"({"max_duration_seconds":0})",
           R"({"max_duration_seconds":2701})",
           R"({"max_duration_seconds":false})",
+          R"({"max_duration_seconds":60,"idle_timeout_seconds":false})",
           R"({"max_duration_seconds":60,"idle_timeout_seconds":61})",
           R"({"max_duration_seconds":60,"unexpected":1})",
           R"({"end":"../../other"})",
