@@ -1224,8 +1224,7 @@ int Map_iteration_failure(const cpr::Response &response, const cpr::Url &url) {
   return iqm::http::Handle_response(sanitized);
 }
 
-/// Bound reservation operations and associated circuit polls by both the
-/// request timeout and any earlier job_wait deadline.
+/// Start the reservation budget before resolving the URL and bearer token.
 Job_wait_clock::time_point
 Iteration_deadline(std::chrono::milliseconds timeout,
                    std::optional<Job_wait_clock::time_point> deadline) {
@@ -1258,9 +1257,9 @@ int Request_iteration(
   }
   const auto response =
       inspect ? iqm::http::Get(url, token, *session.connection_pool_, timeout,
-                               limit, &session.rate_limit_)
+                               &session.rate_limit_, limit)
               : iqm::http::Post(url, token, *session.connection_pool_, body,
-                                timeout, limit, &session.rate_limit_);
+                                timeout, &session.rate_limit_, limit);
   const bool success = response.status_code / 100 == 2;
   const auto error = success
                          ? Decode_iteration_response(job, endpoint, response)
@@ -2008,14 +2007,9 @@ int Check_job(IQM_QDMI_Device_Job job, QDMI_Job_Status *status,
                                             job->job_id_);
   auto &session = *job->session_;
   const auto token = session.token_manager_->get_bearer_token();
-  const auto timeout = Job_request_timeout(job);
   const auto job_status_response =
-      job->iteration_id_.has_value()
-          ? iqm::http::Get(job_status_url, token, *session.connection_pool_,
-                           timeout, Iteration_deadline(timeout, deadline),
-                           &session.rate_limit_)
-          : iqm::http::Get(job_status_url, token, *session.connection_pool_,
-                           session.request_timeout_, &session.rate_limit_);
+      iqm::http::Get(job_status_url, token, *session.connection_pool_,
+                     Job_request_timeout(job), &session.rate_limit_, deadline);
   if (job->iteration_id_.has_value() &&
       (job_status_response.error ||
        job_status_response.status_code / 100 != 2)) {

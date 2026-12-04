@@ -679,6 +679,25 @@ TEST_F(RateLimitTest, AMalformedThresholdFallsBackToTheDefault) {
             std::string::npos);
 }
 
+TEST(HttpDeadline, RetryUsesEarlierOfRequestTimeoutAndCallerDeadline) {
+  using namespace std::chrono_literals;
+  const cpr::ConnectionPool pool;
+  for (const auto &[timeout, time_left] :
+       {std::pair{1500ms, 3000ms}, std::pair{3000ms, 1500ms}}) {
+    iqm::test_support::HttpStub http;
+    const auto deadline = iqm::http::internal::Get_hooks().now() + time_left;
+    http.queue_post(429, "", {{"Retry-After", "1"}}).queue_post(200);
+
+    const auto response =
+        iqm::http::Post("https://example.test/jobs", std::nullopt, pool, "{}",
+                        timeout, nullptr, deadline);
+
+    EXPECT_EQ(response.status_code, 200);
+    EXPECT_EQ(http.post_timeouts(),
+              (std::vector<std::chrono::milliseconds>{1500ms, 500ms}));
+  }
+}
+
 TEST(HttpDeadline, SubMillisecondRemainderDoesNotStartRequest) {
   // Hooks must record unexpected requests through their captured mutable this.
   // NOLINTNEXTLINE(misc-const-correctness)
@@ -688,7 +707,7 @@ TEST(HttpDeadline, SubMillisecondRemainderDoesNotStartRequest) {
       iqm::http::internal::Get_hooks().now() + std::chrono::microseconds{500};
   const auto response =
       iqm::http::Get("https://example.test", std::nullopt, pool,
-                     std::chrono::seconds{10}, deadline, nullptr);
+                     std::chrono::seconds{10}, nullptr, deadline);
   EXPECT_EQ(response.error.code, cpr::ErrorCode::OPERATION_TIMEDOUT);
   EXPECT_TRUE(http.get_urls().empty());
 }

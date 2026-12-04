@@ -79,13 +79,16 @@ struct Rate_limit_budget {
  * rate-limit retries.
  * @param rate_limit Quota the calling session last saw, updated in place.
  * A request belonging to no session passes nullptr and relies on Retry-After.
+ * @param deadline Optional earlier cutoff for all attempts and quota waits.
  * @return CPR response object.
  */
-cpr::Response Get(const cpr::Url &url,
-                  const std::optional<cpr::Bearer> &bearer_token,
-                  const cpr::ConnectionPool &connection_pool,
-                  std::chrono::milliseconds timeout = std::chrono::hours{1},
-                  Rate_limit_budget *rate_limit = nullptr);
+cpr::Response
+Get(const cpr::Url &url, const std::optional<cpr::Bearer> &bearer_token,
+    const cpr::ConnectionPool &connection_pool,
+    std::chrono::milliseconds timeout = std::chrono::hours{1},
+    Rate_limit_budget *rate_limit = nullptr,
+    std::optional<std::chrono::steady_clock::time_point> deadline =
+        std::nullopt);
 
 /// @brief Perform an HTTP POST request with a JSON content type and body.
 ///
@@ -100,13 +103,15 @@ cpr::Response Get(const cpr::Url &url,
 /// rate-limit retries.
 /// @param rate_limit Quota the calling session last saw, updated in place.
 /// A request belonging to no session passes nullptr and relies on Retry-After.
+/// @param deadline Optional earlier cutoff for all attempts and quota waits.
 /// @return CPR response object.
-cpr::Response Post(const cpr::Url &url,
-                   const std::optional<cpr::Bearer> &bearer_token,
-                   const cpr::ConnectionPool &connection_pool,
-                   std::string_view data,
-                   std::chrono::milliseconds timeout = std::chrono::hours{1},
-                   Rate_limit_budget *rate_limit = nullptr);
+cpr::Response
+Post(const cpr::Url &url, const std::optional<cpr::Bearer> &bearer_token,
+     const cpr::ConnectionPool &connection_pool, std::string_view data,
+     std::chrono::milliseconds timeout = std::chrono::hours{1},
+     Rate_limit_budget *rate_limit = nullptr,
+     std::optional<std::chrono::steady_clock::time_point> deadline =
+         std::nullopt);
 
 /**
  * @brief Classify an HTTP response and log diagnostics.
@@ -116,22 +121,6 @@ cpr::Response Post(const cpr::Url &url,
 QDMI_STATUS Handle_response(
     const cpr::Response &response,
     ERROR_LOG_POLICY error_log_policy = ERROR_LOG_POLICY::LOG_AS_ERROR);
-
-/// @brief GET with an attempt cap and absolute operation deadline.
-cpr::Response Get(const cpr::Url &url,
-                  const std::optional<cpr::Bearer> &bearer_token,
-                  const cpr::ConnectionPool &connection_pool,
-                  std::chrono::milliseconds request_timeout,
-                  std::chrono::steady_clock::time_point deadline,
-                  Rate_limit_budget *rate_limit);
-/// @brief POST with an attempt cap and absolute operation deadline.
-cpr::Response Post(const cpr::Url &url,
-                   const std::optional<cpr::Bearer> &bearer_token,
-                   const cpr::ConnectionPool &connection_pool,
-                   std::string_view data,
-                   std::chrono::milliseconds request_timeout,
-                   std::chrono::steady_clock::time_point deadline,
-                   Rate_limit_budget *rate_limit);
 
 namespace internal {
 /// Resolve CURL_CA_BUNDLE, then SSL_CERT_FILE, then a readable Linux system
