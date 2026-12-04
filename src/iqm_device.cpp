@@ -183,6 +183,12 @@ struct Session_state {
 
 /// The caller and each outstanding job independently own the session state.
 struct IQM_QDMI_Device_Session_impl_d {
+  [[nodiscard]] const std::shared_ptr<Session_state> &shared_state() const {
+    assert(state_ != nullptr);
+    return state_;
+  }
+
+private:
   std::shared_ptr<Session_state> state_ = std::make_shared<Session_state>();
 };
 
@@ -867,34 +873,34 @@ int Initialize_device_session(Session_state &session) {
 } // namespace
 
 int IQM_QDMI_device_session_init(IQM_QDMI_Device_Session handle) try {
-  auto *session = handle == nullptr ? nullptr : handle->state_.get();
-  if (session == nullptr) {
+  if (handle == nullptr) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
-  if (session->session_status_ == IQM_QDMI_DEVICE_SESSION_STATUS::INITIALIZED) {
+  auto &session = *handle->shared_state();
+  if (session.session_status_ == IQM_QDMI_DEVICE_SESSION_STATUS::INITIALIZED) {
     LOG_ERROR("Session is already initialized");
     return QDMI_ERROR_BADSTATE;
   }
 
   auto initialized = Session_state{};
-  initialized.base_url_ = session->base_url_;
-  initialized.token_ = session->token_;
-  initialized.tokens_file_ = session->tokens_file_;
-  initialized.request_timeout_explicit_ = session->request_timeout_explicit_;
-  initialized.request_timeout_ = session->request_timeout_;
+  initialized.base_url_ = session.base_url_;
+  initialized.token_ = session.token_;
+  initialized.tokens_file_ = session.tokens_file_;
+  initialized.request_timeout_explicit_ = session.request_timeout_explicit_;
+  initialized.request_timeout_ = session.request_timeout_;
   initialized.connection_pool_ =
-      std::make_unique<cpr::ConnectionPool>(*session->connection_pool_);
-  initialized.quantum_computer_id_ = session->quantum_computer_id_;
-  initialized.quantum_computer_alias_ = session->quantum_computer_alias_;
+      std::make_unique<cpr::ConnectionPool>(*session.connection_pool_);
+  initialized.quantum_computer_id_ = session.quantum_computer_id_;
+  initialized.quantum_computer_alias_ = session.quantum_computer_alias_;
   initialized.requested_calibration_set_id_ =
-      session->requested_calibration_set_id_;
+      session.requested_calibration_set_id_;
   if (const auto status = Initialize_device_session(initialized);
       status != QDMI_SUCCESS) {
     return status;
   }
 
-  static_assert(noexcept(*session = std::move(initialized)));
-  *session = std::move(initialized);
+  static_assert(noexcept(session = std::move(initialized)));
+  session = std::move(initialized);
   return QDMI_SUCCESS;
 } catch (const iqm::ClientAuthenticationError &) {
   return QDMI_ERROR_PERMISSIONDENIED;
@@ -977,12 +983,12 @@ int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session handle,
                                           QDMI_Device_Session_Parameter param,
                                           const size_t size,
                                           const void *value) try {
-  auto *session = handle == nullptr ? nullptr : handle->state_.get();
-  if (session == nullptr || (value != nullptr && size == 0) ||
+  if (handle == nullptr || (value != nullptr && size == 0) ||
       QDMI_IS_INVALID_ENUM_VALUE(param, QDMI_DEVICE_SESSION_PARAMETER)) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
-  if (session->session_status_ != IQM_QDMI_DEVICE_SESSION_STATUS::ALLOCATED) {
+  auto &session = *handle->shared_state();
+  if (session.session_status_ != IQM_QDMI_DEVICE_SESSION_STATUS::ALLOCATED) {
     LOG_ERROR("Setting session parameter in wrong state");
     return QDMI_ERROR_BADSTATE;
   }
@@ -990,21 +996,21 @@ int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session handle,
   switch (param) {
   case QDMI_DEVICE_SESSION_PARAMETER_BASEURL:
     if (value != nullptr) {
-      session->base_url_ =
+      session.base_url_ =
           std::string(static_cast<const char *>(value), size - 1);
     }
     return QDMI_SUCCESS;
   case QDMI_DEVICE_SESSION_PARAMETER_TOKEN:
-    value_str = &session->token_;
+    value_str = &session.token_;
     break;
   case QDMI_DEVICE_SESSION_PARAMETER_AUTHFILE:
-    value_str = &session->tokens_file_;
+    value_str = &session.tokens_file_;
     break;
   case QDMI_DEVICE_SESSION_PARAMETER_CUSTOM1:
-    value_str = &session->quantum_computer_id_;
+    value_str = &session.quantum_computer_id_;
     break;
   case QDMI_DEVICE_SESSION_PARAMETER_CUSTOM2:
-    value_str = &session->quantum_computer_alias_;
+    value_str = &session.quantum_computer_alias_;
     break;
   case QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3: {
     if (value == nullptr) {
@@ -1014,12 +1020,12 @@ int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session handle,
     if (!timeout.has_value()) {
       return QDMI_ERROR_INVALIDARGUMENT;
     }
-    session->request_timeout_ = *timeout;
-    session->request_timeout_explicit_ = true;
+    session.request_timeout_ = *timeout;
+    session.request_timeout_explicit_ = true;
     return QDMI_SUCCESS;
   }
   case QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4:
-    return Set_uuid(session->requested_calibration_set_id_, size, value);
+    return Set_uuid(session.requested_calibration_set_id_, size, value);
   default:
     return QDMI_ERROR_NOTSUPPORTED;
   }
@@ -1035,17 +1041,17 @@ int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session handle,
 
 int IQM_QDMI_device_session_create_device_job(IQM_QDMI_Device_Session handle,
                                               IQM_QDMI_Device_Job *job) {
-  const auto *session = handle == nullptr ? nullptr : handle->state_.get();
-  if (session == nullptr || job == nullptr) {
+  if (handle == nullptr || job == nullptr) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
-  if (session->session_status_ != IQM_QDMI_DEVICE_SESSION_STATUS::INITIALIZED) {
+  const auto &session = *handle->shared_state();
+  if (session.session_status_ != IQM_QDMI_DEVICE_SESSION_STATUS::INITIALIZED) {
     LOG_ERROR("Creating job in wrong state");
     return QDMI_ERROR_BADSTATE;
   }
 
   *job = new IQM_QDMI_Device_Job_impl_d;
-  (*job)->session_ = handle->state_;
+  (*job)->session_ = handle->shared_state();
   (*job)->status_ = QDMI_JOB_STATUS_CREATED;
   LOG_INFO("Created new device job");
   return QDMI_SUCCESS;
@@ -1389,25 +1395,25 @@ bool Set_output_layout(IQM_QDMI_Device_Job_impl_d::Program_results &result,
 int IQM_QDMI_device_session_retrieve_device_job_by_id(
     IQM_QDMI_Device_Session handle, const char *job_id,
     IQM_QDMI_Device_Job *job) {
-  auto *session = handle == nullptr ? nullptr : handle->state_.get();
-  if (session == nullptr || job_id == nullptr || job_id[0] == '\0' ||
+  if (handle == nullptr || job_id == nullptr || job_id[0] == '\0' ||
       job == nullptr) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
+  auto &session = *handle->shared_state();
   *job = nullptr;
-  if (session->session_status_ != IQM_QDMI_DEVICE_SESSION_STATUS::INITIALIZED) {
+  if (session.session_status_ != IQM_QDMI_DEVICE_SESSION_STATUS::INITIALIZED) {
     return QDMI_ERROR_BADSTATE;
   }
 
   try {
     const auto job_status_url =
-        session->api_config_->url(iqm::API_ENDPOINT::GET_JOB_STATUS, job_id);
+        session.api_config_->url(iqm::API_ENDPOINT::GET_JOB_STATUS, job_id);
     const auto job_status_response = iqm::http::Get(
-        job_status_url, session->token_manager_->get_bearer_token(),
-        *session->connection_pool_, session->request_timeout_,
-        &session->rate_limit_);
+        job_status_url, session.token_manager_->get_bearer_token(),
+        *session.connection_pool_, session.request_timeout_,
+        &session.rate_limit_);
     auto retrieved_job = std::make_unique<IQM_QDMI_Device_Job_impl_d>();
-    retrieved_job->session_ = handle->state_;
+    retrieved_job->session_ = handle->shared_state();
     retrieved_job->job_id_ = job_id;
     retrieved_job->retrieved_ = true;
     const bool circuit_not_found =
@@ -1440,9 +1446,9 @@ int IQM_QDMI_device_session_retrieve_device_job_by_id(
       return status;
     }
     const auto payload_response = iqm::http::Get(
-        session->api_config_->url(iqm::API_ENDPOINT::GET_JOB_PAYLOAD, job_id),
-        session->token_manager_->get_bearer_token(), *session->connection_pool_,
-        session->request_timeout_, &session->rate_limit_);
+        session.api_config_->url(iqm::API_ENDPOINT::GET_JOB_PAYLOAD, job_id),
+        session.token_manager_->get_bearer_token(), *session.connection_pool_,
+        session.request_timeout_, &session.rate_limit_);
     if (const auto status = iqm::http::Handle_response(payload_response);
         status != QDMI_SUCCESS) {
       return status;
@@ -2678,20 +2684,20 @@ QDMI_Device_Status Get_device_status(Session_state &session) {
 int IQM_QDMI_device_session_query_device_property(
     IQM_QDMI_Device_Session handle, const QDMI_Device_Property prop,
     const size_t size, void *value, size_t *size_ret) try {
-  auto *session = handle == nullptr ? nullptr : handle->state_.get();
-  if (session == nullptr || (value != nullptr && size == 0) ||
+  if (handle == nullptr || (value != nullptr && size == 0) ||
       QDMI_IS_INVALID_ENUM_VALUE(prop, QDMI_DEVICE_PROPERTY)) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
-  if (session->session_status_ != IQM_QDMI_DEVICE_SESSION_STATUS::INITIALIZED) {
+  auto &session = *handle->shared_state();
+  if (session.session_status_ != IQM_QDMI_DEVICE_SESSION_STATUS::INITIALIZED) {
     return QDMI_ERROR_BADSTATE;
   }
   if (prop == QDMI_DEVICE_PROPERTY_NAME) {
-    if (!session->quantum_computer_alias_.has_value()) {
+    if (!session.quantum_computer_alias_.has_value()) {
       return QDMI_ERROR_BADSTATE;
     }
     ADD_STRING_PROPERTY(QDMI_DEVICE_PROPERTY_NAME,
-                        session->quantum_computer_alias_->c_str(), prop, size,
+                        session.quantum_computer_alias_->c_str(), prop, size,
                         value, size_ret)
   }
   // NOLINTNEXTLINE(misc-include-cleaner)
@@ -2701,12 +2707,12 @@ int IQM_QDMI_device_session_query_device_property(
   ADD_STRING_PROPERTY(QDMI_DEVICE_PROPERTY_LIBRARYVERSION, QDMI_VERSION, prop,
                       size, value, size_ret)
   if (prop == QDMI_DEVICE_PROPERTY_STATUS) {
-    const auto device_status = Get_device_status(*session);
+    const auto device_status = Get_device_status(session);
     ADD_SINGLE_VALUE_PROPERTY(QDMI_DEVICE_PROPERTY_STATUS, QDMI_Device_Status,
                               device_status, prop, size, value, size_ret)
   }
   if (prop == QDMI_DEVICE_PROPERTY_QUEUELENGTH) {
-    const auto queue_length = Get_queue_length(*session);
+    const auto queue_length = Get_queue_length(session);
     if (!queue_length.has_value()) {
       return QDMI_ERROR_NOTSUPPORTED;
     }
@@ -2715,14 +2721,14 @@ int IQM_QDMI_device_session_query_device_property(
   }
   // The site list includes computational resonators, which are not qubits.
   ADD_SINGLE_VALUE_PROPERTY(QDMI_DEVICE_PROPERTY_QUBITSNUM, size_t,
-                            session->num_qubits_, prop, size, value, size_ret)
+                            session.num_qubits_, prop, size, value, size_ret)
   ADD_LIST_PROPERTY(QDMI_DEVICE_PROPERTY_SITES, IQM_QDMI_Site,
-                    session->sites_ptr_, prop, size, value, size_ret)
+                    session.sites_ptr_, prop, size, value, size_ret)
   ADD_LIST_PROPERTY(QDMI_DEVICE_PROPERTY_OPERATIONS, IQM_QDMI_Operation,
-                    session->operations_ptr_, prop, size, value, size_ret)
+                    session.operations_ptr_, prop, size, value, size_ret)
   ADD_LIST_PROPERTY(QDMI_DEVICE_PROPERTY_COUPLINGMAP,
                     (std::pair<IQM_QDMI_Site, IQM_QDMI_Site>{}),
-                    session->connectivity_, prop, size, value, size_ret)
+                    session.connectivity_, prop, size, value, size_ret)
   ADD_STRING_PROPERTY(QDMI_DEVICE_PROPERTY_DURATIONUNIT, "us", prop, size,
                       value, size_ret)
   ADD_SINGLE_VALUE_PROPERTY(QDMI_DEVICE_PROPERTY_DURATIONSCALEFACTOR, double,
@@ -2732,7 +2738,7 @@ int IQM_QDMI_device_session_query_device_property(
                     value, size_ret)
   // Custom device property 1 exposes the current calibration set ID.
   ADD_STRING_PROPERTY(QDMI_DEVICE_PROPERTY_CUSTOM1,
-                      session->calibration_set_id_.c_str(), prop, size, value,
+                      session.calibration_set_id_.c_str(), prop, size, value,
                       size_ret)
   return QDMI_ERROR_NOTSUPPORTED;
 } catch (const iqm::ClientAuthenticationError &) {
@@ -2773,14 +2779,16 @@ int IQM_QDMI_device_session_query_operation_property(
     const size_t num_sites, const IQM_QDMI_Site *sites, const size_t num_params,
     const double *params, const QDMI_Operation_Property prop, const size_t size,
     void *value, size_t *size_ret) {
-  auto *session = handle == nullptr ? nullptr : handle->state_.get();
-  if (session == nullptr || operation == nullptr ||
+  if (handle == nullptr || operation == nullptr ||
       (sites != nullptr && num_sites == 0) ||
       (params != nullptr && num_params == 0) ||
       (value != nullptr && size == 0) ||
-      QDMI_IS_INVALID_ENUM_VALUE(prop, QDMI_OPERATION_PROPERTY) ||
-      !session->operations_sites_map_.contains(operation) ||
-      session->operations_sites_map_.at(operation).empty()) {
+      QDMI_IS_INVALID_ENUM_VALUE(prop, QDMI_OPERATION_PROPERTY)) {
+    return QDMI_ERROR_INVALIDARGUMENT;
+  }
+  const auto &session = *handle->shared_state();
+  if (!session.operations_sites_map_.contains(operation) ||
+      session.operations_sites_map_.at(operation).empty()) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
   // General properties
@@ -2788,7 +2796,7 @@ int IQM_QDMI_device_session_query_operation_property(
                       prop, size, value, size_ret)
 
   const auto &available_sites_for_op =
-      session->operations_sites_map_.at(operation);
+      session.operations_sites_map_.at(operation);
   const auto num_op_sites = available_sites_for_op.front().size();
   ADD_SINGLE_VALUE_PROPERTY(QDMI_OPERATION_PROPERTY_QUBITSNUM, size_t,
                             num_op_sites, prop, size, value, size_ret)
@@ -2837,11 +2845,11 @@ int IQM_QDMI_device_session_query_operation_property(
 
   if (num_op_sites == 1) {
     const auto it =
-        session->operations_single_qubit_fidelity_map_.find(operation);
-    if (it == session->operations_single_qubit_fidelity_map_.end()) {
+        session.operations_single_qubit_fidelity_map_.find(operation);
+    if (it == session.operations_single_qubit_fidelity_map_.end()) {
       return QDMI_ERROR_NOTSUPPORTED;
     }
-    auto &single_qubit_fidelity_map = it->second;
+    const auto &single_qubit_fidelity_map = it->second;
     if (sites != nullptr) {
       const auto fid_it = single_qubit_fidelity_map.find(sites[0]);
       if (fid_it == single_qubit_fidelity_map.end()) {
@@ -2852,11 +2860,11 @@ int IQM_QDMI_device_session_query_operation_property(
     }
   }
   if (num_op_sites == 2) {
-    const auto it = session->operations_two_qubit_fidelity_map_.find(operation);
-    if (it == session->operations_two_qubit_fidelity_map_.end()) {
+    const auto it = session.operations_two_qubit_fidelity_map_.find(operation);
+    if (it == session.operations_two_qubit_fidelity_map_.end()) {
       return QDMI_ERROR_NOTSUPPORTED;
     }
-    auto &two_qubit_fidelity_map = it->second;
+    const auto &two_qubit_fidelity_map = it->second;
     if (sites != nullptr) {
       auto fid_it = two_qubit_fidelity_map.find({sites[0], sites[1]});
       if (fid_it == two_qubit_fidelity_map.end()) {

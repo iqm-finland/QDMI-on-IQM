@@ -1082,6 +1082,10 @@ TEST_F(DeviceTest, SessionRequestTimeoutRejectsInvalidValues) {
             QDMI_ERROR_INVALIDARGUMENT);
 }
 
+TEST_F(DeviceTest, SessionInitializationRequiresHandle) {
+  EXPECT_EQ(IQM_QDMI_device_session_init(nullptr), QDMI_ERROR_INVALIDARGUMENT);
+}
+
 TEST_F(DeviceTest, SessionInitializationWithoutParameters) {
   // Test initialization without setting required parameters
   EXPECT_EQ(IQM_QDMI_device_session_init(session), QDMI_ERROR_FATAL);
