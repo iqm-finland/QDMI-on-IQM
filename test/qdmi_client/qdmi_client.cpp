@@ -23,6 +23,7 @@
 #include "qdmi_client.hpp"
 
 #include "iqm_qdmi/constants.h"
+#include "iqm_qdmi/custom.h"
 #include "iqm_qdmi/device.h"
 
 #include <cstddef>
@@ -105,15 +106,15 @@ auto QDMIClient::get_iqm_session(const std::string &base_url,
 
   if (qc_id.has_value()) {
     ret = IQM_QDMI_device_session_set_parameter(
-        session.get(), QDMI_DEVICE_SESSION_PARAMETER_CUSTOM1, qc_id->size() + 1,
-        qc_id->c_str());
+        session.get(), IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ID,
+        qc_id->size() + 1, qc_id->c_str());
     throw_if_error(
         ret, "Failed to set the quantum computer ID for the device session.");
   }
 
   if (qc_alias.has_value()) {
     ret = IQM_QDMI_device_session_set_parameter(
-        session.get(), QDMI_DEVICE_SESSION_PARAMETER_CUSTOM2,
+        session.get(), IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS,
         qc_alias->size() + 1, qc_alias->c_str());
     throw_if_error(
         ret,
@@ -250,12 +251,12 @@ auto QDMIClient::get_duration_scale_factor() const -> double {
 auto QDMIClient::get_calibration_set_id() const -> std::string {
   size_t size = 0;
   const int ret = IQM_QDMI_device_session_query_device_property(
-      session_, QDMI_DEVICE_PROPERTY_CUSTOM1, 0, nullptr, &size);
+      session_, IQM_QDMI_DEVICE_PROPERTY_CALIBRATION_SET_ID, 0, nullptr, &size);
   throw_if_error(ret, "Failed to query the calibration set ID size");
   std::string calibration_set_id(size - 1, '\0');
   const int ret2 = IQM_QDMI_device_session_query_device_property(
-      session_, QDMI_DEVICE_PROPERTY_CUSTOM1, size, calibration_set_id.data(),
-      nullptr);
+      session_, IQM_QDMI_DEVICE_PROPERTY_CALIBRATION_SET_ID, size,
+      calibration_set_id.data(), nullptr);
   throw_if_error(ret2, "Failed to query the calibration set ID");
   return calibration_set_id;
 }
@@ -393,34 +394,47 @@ auto QDMIClient::get_supported_program_formats() const
   return formats;
 }
 
+auto QDMIClient::create_job() const -> Job {
+  IQM_QDMI_Device_Job job = nullptr;
+  const auto ret = IQM_QDMI_device_session_create_device_job(session_, &job);
+  throw_if_error(ret, "Failed to create a job");
+  return Job{job, IQM_QDMI_device_job_free};
+}
+
+auto QDMIClient::prepare_job(const std::string &program,
+                             const QDMI_Program_Format format,
+                             const std::optional<size_t> num_shots) const
+    -> Job {
+  auto job = create_job();
+  const size_t program_size = program.size() + 1;
+  const void *program_data = program.c_str();
+  auto ret = IQM_QDMI_device_job_set_programs(job.get(), format, 1,
+                                              &program_size, &program_data);
+  throw_if_error(ret, "Failed to set the program");
+  if (num_shots.has_value()) {
+    ret = IQM_QDMI_device_job_set_parameter(job.get(),
+                                            QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM,
+                                            sizeof(size_t), &*num_shots);
+    throw_if_error(ret, "Failed to set the number of shots");
+  }
+  return job;
+}
+
 auto QDMIClient::submit_job(
     const std::string &program, const QDMI_Program_Format format,
     const size_t num_shots,
     const std::optional<std::string> &run_request_options) const
     -> IQM_QDMI_Device_Job {
-  IQM_QDMI_Device_Job job = nullptr;
-  int ret = IQM_QDMI_device_session_create_device_job(session_, &job);
-  throw_if_error(ret, "Failed to create a job");
-  std::unique_ptr<std::remove_pointer_t<IQM_QDMI_Device_Job>,
-                  decltype(&IQM_QDMI_device_job_free)>
-      guard{job, IQM_QDMI_device_job_free};
-  const size_t program_size = program.size() + 1;
-  const void *program_data = program.c_str();
-  ret = IQM_QDMI_device_job_set_programs(job, format, 1, &program_size,
-                                         &program_data);
-  throw_if_error(ret, "Failed to set the program");
-  ret = IQM_QDMI_device_job_set_parameter(
-      job, QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM, sizeof(size_t), &num_shots);
-  throw_if_error(ret, "Failed to set the number of shots");
+  auto job = prepare_job(program, format, num_shots);
   if (run_request_options.has_value()) {
-    ret = IQM_QDMI_device_job_set_parameter(
-        job, QDMI_DEVICE_JOB_PARAMETER_CUSTOM1, run_request_options->size() + 1,
-        run_request_options->c_str());
+    const auto ret = IQM_QDMI_device_job_set_parameter(
+        job.get(), IQM_QDMI_DEVICE_JOB_PARAMETER_RUN_REQUEST_OPTIONS,
+        run_request_options->size() + 1, run_request_options->c_str());
     throw_if_error(ret, "Failed to set the run-request options");
   }
-  ret = IQM_QDMI_device_job_submit(job);
+  const auto ret = IQM_QDMI_device_job_submit(job.get());
   throw_if_error(ret, "Failed to submit the job");
-  return guard.release();
+  return job.release();
 }
 
 auto QDMIClient::get_job_id(IQM_QDMI_Device_Job job) -> std::string {
@@ -471,12 +485,12 @@ auto QDMIClient::get_calibration_set_id(IQM_QDMI_Device_Job job)
     -> std::string {
   size_t size = 0;
   const int ret = IQM_QDMI_device_job_get_results(
-      job, 0, QDMI_JOB_RESULT_CUSTOM1, 0, nullptr, &size);
+      job, 0, IQM_QDMI_JOB_RESULT_CALIBRATION_SET_ID, 0, nullptr, &size);
   throw_if_error(ret, "Failed to query the calibration set ID size");
   std::string calibration_set_id(size - 1, '\0');
-  const int ret2 =
-      IQM_QDMI_device_job_get_results(job, 0, QDMI_JOB_RESULT_CUSTOM1, size,
-                                      calibration_set_id.data(), nullptr);
+  const int ret2 = IQM_QDMI_device_job_get_results(
+      job, 0, IQM_QDMI_JOB_RESULT_CALIBRATION_SET_ID, size,
+      calibration_set_id.data(), nullptr);
   throw_if_error(ret2, "Failed to query the calibration set ID");
   return calibration_set_id;
 }

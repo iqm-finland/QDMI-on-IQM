@@ -10,6 +10,19 @@ releases may include breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- ✨ Expose named C aliases for IQM's custom QDMI fields in `iqm_qdmi/custom.h`.
+  ([#326]) ([**@marcelwa**])
+
+- ✨ Add support for IQM Iteration Mode. Reserve a quantum computer and submit
+  circuits to it through QDMI jobs. ([#326]) ([**@marcelwa**])
+
+### Fixed
+
+- 🐛 Classify HTTP transport timeouts as `QDMI_ERROR_TIMEOUT`, consistent with
+  HTTP 408 and 504 responses. ([#326]) ([**@marcelwa**])
+
 ## [1.6.1] - 2026-11-15
 
 ### Changed
@@ -384,6 +397,7 @@ Compatible with QDMI `v1.3.0`.
 [#334]: https://github.com/iqm-finland/QDMI-on-IQM/pull/334
 [#333]: https://github.com/iqm-finland/QDMI-on-IQM/pull/333
 [#327]: https://github.com/iqm-finland/QDMI-on-IQM/pull/327
+[#326]: https://github.com/iqm-finland/QDMI-on-IQM/pull/326
 [#321]: https://github.com/iqm-finland/QDMI-on-IQM/pull/321
 [#311]: https://github.com/iqm-finland/QDMI-on-IQM/pull/311
 [#308]: https://github.com/iqm-finland/QDMI-on-IQM/pull/308

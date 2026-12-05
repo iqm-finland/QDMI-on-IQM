@@ -55,7 +55,13 @@ file(RENAME "${prefix}" "${relocated}")
 file(
   WRITE "${consumer}/main.c"
   [=[
+#include "iqm_qdmi/custom.h"
 #include "iqm_qdmi/device.h"
+
+_Static_assert(IQM_QDMI_PROGRAM_FORMAT_RESERVATION == QDMI_PROGRAM_FORMAT_CUSTOM1,
+               "reservation program format");
+_Static_assert(IQM_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ID == QDMI_DEVICE_JOB_PARAMETER_CUSTOM2,
+               "circuit reservation ID");
 
 int main(void) {
   return IQM_QDMI_device_initialize() != QDMI_SUCCESS ||

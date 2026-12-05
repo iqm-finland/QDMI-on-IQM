@@ -18,6 +18,7 @@
  */
 
 #include "iqm_qdmi/calibration.h"
+#include "iqm_qdmi/custom.h"
 #include "iqm_qdmi/device.h"
 
 #include "qdmi_client.hpp"
@@ -340,9 +341,10 @@ attributes #1 = { "irreversible" }
 )";
   }
 
-  static auto wait_for_done(IQM_QDMI_Device_Job job) -> QDMI_Job_Status {
-    const auto wait_status =
-        IQM_QDMI_device_job_wait(job, DEFAULT_JOB_WAIT_TIMEOUT);
+  static auto wait_for_done(IQM_QDMI_Device_Job job,
+                            const size_t timeout = DEFAULT_JOB_WAIT_TIMEOUT)
+      -> QDMI_Job_Status {
+    const auto wait_status = IQM_QDMI_device_job_wait(job, timeout);
     EXPECT_EQ(wait_status, QDMI_SUCCESS);
 
     QDMI_Job_Status status = QDMI_JOB_STATUS_CREATED;
@@ -429,9 +431,9 @@ TEST_F(QDMIIntegrationTest, QueryDeviceProperties) {
                 session, QDMI_DEVICE_PROPERTY_MAX, 0, nullptr, nullptr),
             QDMI_ERROR_INVALIDARGUMENT);
 
-  // Custom property 1 exposes the calibration set ID.
   EXPECT_EQ(IQM_QDMI_device_session_query_device_property(
-                session, QDMI_DEVICE_PROPERTY_CUSTOM1, 0, nullptr, nullptr),
+                session, IQM_QDMI_DEVICE_PROPERTY_CALIBRATION_SET_ID, 0,
+                nullptr, nullptr),
             QDMI_SUCCESS);
   // The IQM device does not support the remaining custom device properties.
   EXPECT_EQ(IQM_QDMI_device_session_query_device_property(
@@ -928,6 +930,64 @@ TEST_F(QDMIIntegrationTest, JobCycle) {
             shots_num);
 }
 
+TEST_F(QDMIIntegrationTest, ReservationLifecycle) {
+  const auto owner = client.prepare_job(
+      R"({"max_duration_seconds":60,"idle_timeout_seconds":15})",
+      IQM_QDMI_PROGRAM_FORMAT_RESERVATION);
+  ASSERT_EQ(IQM_QDMI_device_job_submit(owner.get()), QDMI_SUCCESS);
+  const auto id = QDMIClient::get_job_id(owner.get());
+  constexpr size_t shots = 16;
+  const auto prepare_circuit = [&](const bool flip) {
+    std::string program = R"({"name":"feedback","instructions":[)";
+    if (flip) {
+      program +=
+          R"({"name":"prx","locus":["QB1"],"args":{"angle":3.141592653589793,"phase":0.0}},)";
+    }
+    program += R"({"name":"measure","locus":["QB1"],"args":{"key":"m"}}]})";
+    auto &job = jobs.emplace_back();
+    job = client.prepare_job(program, QDMI_PROGRAM_FORMAT_IQMJSON, shots)
+              .release();
+    return IQM_QDMI_device_job_set_parameter(
+        job, IQM_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ID, id.size() + 1,
+        id.c_str());
+  };
+
+  bool flip = false;
+  for (size_t step = 0; step < 2; ++step) {
+    ASSERT_EQ(prepare_circuit(flip), QDMI_SUCCESS);
+    auto *const circuit = jobs.back();
+    if (step == 0) {
+      QDMI_Job_Status state{};
+      ASSERT_EQ(IQM_QDMI_device_job_check(owner.get(), &state), QDMI_SUCCESS);
+      ASSERT_TRUE(state == QDMI_JOB_STATUS_QUEUED ||
+                  state == QDMI_JOB_STATUS_RUNNING)
+          << state;
+      const auto *observed =
+          state == QDMI_JOB_STATUS_QUEUED ? "waiting" : "active";
+      RecordProperty("reservation_before_first_submit", observed);
+      GTEST_LOG_(INFO) << "Reservation before first circuit submission: "
+                       << observed;
+    }
+    ASSERT_EQ(IQM_QDMI_device_job_submit(circuit), QDMI_SUCCESS);
+    ASSERT_EQ(wait_for_done(circuit, 90), QDMI_JOB_STATUS_DONE);
+    auto counts = QDMIClient::get_histogram(circuit);
+    const auto zeros = counts["0"];
+    const auto ones = counts["1"];
+    ASSERT_EQ(zeros + ones, shots);
+    flip = zeros >= ones;
+  }
+
+  ASSERT_EQ(IQM_QDMI_device_job_cancel(owner.get()), QDMI_SUCCESS);
+  const auto terminal = wait_for_done(owner.get(), 30);
+  ASSERT_TRUE(terminal == QDMI_JOB_STATUS_DONE ||
+              terminal == QDMI_JOB_STATUS_CANCELED)
+      << terminal;
+
+  ASSERT_EQ(prepare_circuit(false), QDMI_SUCCESS);
+  EXPECT_EQ(IQM_QDMI_device_job_submit(jobs.back()),
+            QDMI_ERROR_INVALIDARGUMENT);
+}
+
 TEST_F(QDMIIntegrationTest, JobCancellation) {
   constexpr size_t shots_num = 64;
   const auto circuit = build_iqm_json_test_circuit();
@@ -983,7 +1043,6 @@ TEST_F(QDMIIntegrationTest, JobCycleCornerCases) {
       QDMI_PROGRAM_FORMAT_QIRADAPTIVESTRING,
       QDMI_PROGRAM_FORMAT_QIRADAPTIVEMODULE,
       QDMI_PROGRAM_FORMAT_QPY,
-      QDMI_PROGRAM_FORMAT_CUSTOM1,
       QDMI_PROGRAM_FORMAT_CUSTOM2,
       QDMI_PROGRAM_FORMAT_CUSTOM3,
       QDMI_PROGRAM_FORMAT_CUSTOM4,
@@ -1157,8 +1216,8 @@ TEST_F(QDMIIntegrationTest, FailedJobErrorLog) {
   ASSERT_EQ(ret, QDMI_SUCCESS);
   constexpr auto invalid_options = R"({"dd_mode":"invalid"})";
   ret = IQM_QDMI_device_job_set_parameter(
-      job, QDMI_DEVICE_JOB_PARAMETER_CUSTOM1, strlen(invalid_options) + 1,
-      invalid_options);
+      job, IQM_QDMI_DEVICE_JOB_PARAMETER_RUN_REQUEST_OPTIONS,
+      strlen(invalid_options) + 1, invalid_options);
   ASSERT_EQ(ret, QDMI_SUCCESS);
   ret = IQM_QDMI_device_job_submit(job);
   ASSERT_EQ(ret, QDMI_ERROR_FATAL);
