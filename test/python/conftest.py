@@ -24,7 +24,7 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 
 
 @pytest.fixture
-def offline_submissions() -> list[dict]:
+def offline_submissions() -> list[dict[str, Any]]:
     """Capture payloads received by the local IQM server.
 
     Returns:
@@ -46,13 +46,15 @@ def offline_submissions() -> list[dict]:
 
 @pytest.fixture
 def offline_backend(
-    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest, offline_submissions: list[dict]
+    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest, offline_submissions: list[dict[str, Any]]
 ) -> Iterator[IQMBackend]:
     """Open the installed native library without contacting an IQM service.
 
     Yields:
         A backend backed by the local HTTP server.
     """
+    from typing_extensions import override  # ruff: ignore[import-outside-top-level]
+
     from iqm.qdmi.qiskit import IQMBackend  # ruff: ignore[import-outside-top-level]
 
     metadata = json.loads((Path(__file__).parent / "fixtures/initialization.json").read_text())
@@ -89,7 +91,8 @@ def offline_backend(
             self.end_headers()
             self.wfile.write(body)
 
-        def log_message(self, format: str, *args: object) -> None:  # ruff:ignore[builtin-argument-shadowing] HTTP handler signature.
+        @override
+        def log_message(self, format: str, *args: object) -> None:
             pass
 
     monkeypatch.setenv("no_proxy", "127.0.0.1,localhost")

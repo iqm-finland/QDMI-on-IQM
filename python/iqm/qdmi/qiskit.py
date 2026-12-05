@@ -28,6 +28,7 @@ try:
     from mqt.core.plugins.qiskit.exceptions import CircuitValidationError
     from mqt.core.qdmi import CustomProperty
     from mqt.core.qdmi.builtin_driver import open_device
+    from typing_extensions import override
 except ImportError as e:
     msg = (
         "Failed to import Qiskit plugin. "
@@ -80,6 +81,7 @@ class IQMBackend(QDMIBackend):
     """
 
     @classmethod
+    @override
     def _default_options(cls) -> Options:
         """Return shot options and optional IQM run-request fields.
 
@@ -90,7 +92,8 @@ class IQMBackend(QDMIBackend):
         options.update_options(memory=True, run_request_options=None)
         return options
 
-    def _job_parameters(self, options: Mapping[str, object]) -> QDMIJobParameters:  # ruff:ignore[no-self-use]
+    @override
+    def _job_parameters(self, options: Mapping[str, object]) -> QDMIJobParameters:
         """Serialize the run-request mapping into QDMI ``custom1``.
 
         Returns:
@@ -106,8 +109,8 @@ class IQMBackend(QDMIBackend):
         if not isinstance(request_options, Mapping):
             msg = "'run_request_options' must be a JSON object"
             raise CircuitValidationError(msg)
-        if reserved := request_options.keys() & {"circuits", "shots", "calibration_set_id"}:
-            msg = f"'run_request_options' cannot override {', '.join(sorted(reserved))}"
+        if reserved := [key for key in ("calibration_set_id", "circuits", "shots") if key in request_options]:
+            msg = f"'run_request_options' cannot override {', '.join(reserved)}"
             raise CircuitValidationError(msg)
         try:
             payload = json.dumps(dict(request_options), allow_nan=False)

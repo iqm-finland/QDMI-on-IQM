@@ -23,7 +23,7 @@ import argparse
 import base64
 import pickle  # ruff:ignore[suspicious-pickle-import]
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -73,7 +73,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         ansatz = qpy.load(file_obj)[0]
 
     with Path(args.observable).open("rb") as file_obj:
-        observable: SparsePauliOp = pickle.load(file_obj)  # ruff:ignore[suspicious-pickle-usage]
+        observable = cast("SparsePauliOp", pickle.load(file_obj))  # ruff:ignore[suspicious-pickle-usage]
 
     estimator = build_estimator(
         simulator=args.simulator,
