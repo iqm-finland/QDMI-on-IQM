@@ -42,7 +42,8 @@ git clone https://github.com/iqm-finland/QDMI-on-IQM.git
 :::
 
 For a native C++ workload that submits two dependent circuits in one reservation
-and recovers it after an interruption, see
+and retrieves the saved reservation by UUID for cleanup after an interruption,
+see
 [Run an IQM iteration on Slurm](slurm.md#run-an-iqm-iteration-on-slurm).
 
 ## Configure Your Environment
@@ -99,8 +100,10 @@ on Resonance. The target must support iteration mode.
 Each run requests one reservation for up to 15 minutes with a two-minute idle
 timeout. The optimizer can submit circuits without waiting for activation.
 Transpilation and classical work count toward the idle timeout once the
-reservation is active. On exit, the backend requests graceful end and waits for
-confirmation. Retain the UUID reported on cleanup failure for recovery.
+reservation is active. When the loop finishes or raises an exception, the
+context cancels the reservation job and waits up to 300 seconds for it to end.
+If cleanup fails, use the reported UUID to
+[recover the reservation](iteration-mode.md#handle-failures).
 
 Use `--backend sim` for a local run without a reservation.
 

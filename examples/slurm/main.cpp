@@ -17,10 +17,12 @@
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
 
+#include "iqm_qdmi/custom.h"
 #include "iqm_qdmi/device.h"
 
 #include "reservation.hpp"
 
+#include <cstdint>
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
@@ -56,10 +58,11 @@ int main(const int argc, char **argv) {
       const std::unique_ptr<IQM_QDMI_Device_Session_impl_d,
                             decltype(&IQM_QDMI_device_session_free)>
           session{raw, IQM_QDMI_device_session_free};
-      constexpr std::string_view timeout = "timeout_ms:5000";
+      constexpr std::uint64_t timeout_ms = 5000;
       Require_success(IQM_QDMI_device_session_set_parameter(
-                          raw, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3,
-                          timeout.size() + 1, timeout.data()),
+                          raw,
+                          IQM_QDMI_DEVICE_SESSION_PARAMETER_REQUEST_TIMEOUT,
+                          sizeof(timeout_ms), &timeout_ms),
                       "Set session timeout");
       Require_success(IQM_QDMI_device_session_init(raw), "Initialize session");
       if (cleanup) {

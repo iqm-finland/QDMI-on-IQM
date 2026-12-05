@@ -160,7 +160,7 @@ def test_reserved_runs_and_primitives(iteration_server: tuple[str, list[str]]) -
         attached,
     ]
     assert requests.count(f"POST {ITERATION}/end") == 1
-    assert requests.index(f"POST {ITERATION}/end") < requests.index(f"GET {ITERATION}")
+    assert requests[-3:] == [f"GET {ITERATION}", f"POST {ITERATION}/end", f"GET {ITERATION}"]
     assert backend.options.reservation_id is None
 
 
@@ -173,32 +173,43 @@ def test_invalid_reservation_id(offline_backend: IQMBackend, offline_submissions
 
 
 def test_bare_device_reservation(caplog: pytest.LogCaptureFixture) -> None:
-    """The MQT context submits just the create and end jobs, then waits for end."""
+    """The MQT context creates, cancels and waits on the same job."""
     device = Mock(spec=Device)
-    create_job = Mock(spec=Job, id=ITERATION_ID)
-    end_job = Mock(spec=Job)
-    device.submit_job.side_effect = [create_job, end_job]
+    job = device.submit_job.return_value
+    job.id = ITERATION_ID
+    job.check.side_effect = [Job.Status.RUNNING, Job.Status.CANCELED]
     caplog.set_level(logging.INFO, logger="iqm.qdmi.iteration")
     with reservation(device, max_duration_seconds=60) as reservation_id:
         assert ITERATION_ID in caplog.text
         assert reservation_id == ITERATION_ID
-        assert not create_job.method_calls
-    assert device.submit_job.call_args_list == [
-        call(json.dumps({"max_duration_seconds": 60}), ProgramFormat.CUSTOM2),
-        call(json.dumps({"end": ITERATION_ID}), ProgramFormat.CUSTOM2),
-    ]
-    create_job.wait.assert_called_once_with(300)
+        assert not job.method_calls
+    device.submit_job.assert_called_once_with(json.dumps({"max_duration_seconds": 60}), ProgramFormat.CUSTOM1)
+    assert job.method_calls == [call.check(), call.cancel(), call.wait(300), call.check()]
 
 
-@pytest.mark.parametrize(
-    ("completed", "error"),
-    [(False, TimeoutError), (True, RuntimeError)],
-)
+def test_recovered_reservation(iteration_server: tuple[str, list[str]]) -> None:
+    """A second session can end a reservation without the owner ending it again."""
+    base_url, requests = iteration_server
+    owner = IQMBackend(base_url=base_url, qc_alias="default")
+    recovery = IQMBackend(base_url=base_url, qc_alias="default")
+    with reservation(owner.device, max_duration_seconds=60, idle_timeout_seconds=30) as reservation_id:
+        job = recovery.device.retrieve_job_by_id(reservation_id)
+        assert job.program_format == ProgramFormat.CUSTOM1
+        assert job.check() == Job.Status.QUEUED
+        job.cancel()
+        assert job.wait(300)
+        assert job.check() == Job.Status.DONE
+    assert requests.count(f"POST {ITERATION}/end") == 1
+
+
+@pytest.mark.parametrize(("completed", "error"), [(False, TimeoutError), (True, RuntimeError)])
 def test_cleanup_failure_keeps_id(*, completed: bool, error: type[Exception]) -> None:
     """Expose the reservation UUID on a timeout or failed terminal state."""
     device = Mock(spec=Device)
-    create_job = Mock(id=ITERATION_ID, wait=Mock(return_value=completed), check=Mock(return_value=Job.Status.FAILED))
-    device.submit_job.side_effect = [create_job, Mock()]
+    job = device.submit_job.return_value
+    job.id = ITERATION_ID
+    job.wait.return_value = completed
+    job.check.side_effect = [Job.Status.RUNNING, Job.Status.FAILED]
     with pytest.raises(error, match=ITERATION_ID), reservation(device, max_duration_seconds=60):
         pass
 
@@ -210,8 +221,10 @@ def test_cleanup_failure_keeps_id(*, completed: bool, error: type[Exception]) ->
 def test_failed_cleanup_preserves_workload_error(cleanup_error: BaseException, detail: str) -> None:
     """Keep the original error if waiting for graceful end fails or is interrupted."""
     device = Mock(spec=Device)
-    creator = Mock(id=ITERATION_ID, wait=Mock(side_effect=cleanup_error))
-    device.submit_job.side_effect = [creator, Mock()]
+    job = device.submit_job.return_value
+    job.id = ITERATION_ID
+    job.check.return_value = Job.Status.RUNNING
+    job.wait.side_effect = cleanup_error
     workload_error = ValueError("workload failed")
     with pytest.raises(ValueError, match="workload failed") as error, reservation(device, max_duration_seconds=60):
         Mock(side_effect=workload_error)()

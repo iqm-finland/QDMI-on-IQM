@@ -36,14 +36,16 @@ __all__ = ["reservation"]
 _LOGGER = logging.getLogger(__name__)
 
 
-def _end(device: Device, job: Job, reservation_id: str) -> None:
-    device.submit_job(json.dumps({"end": reservation_id}), ProgramFormat.CUSTOM2)
-    # Confirm termination on the owning handle before its best-effort release.
-    if not job.wait(300):
-        msg = f"Timed out waiting for reservation {reservation_id} to end"
-        raise TimeoutError(msg)
-    if job.check() == Job.Status.FAILED:
-        msg = f"Reservation {reservation_id} ended in the failed state"
+def _end(job: Job, reservation_id: str) -> None:
+    status = job.check()
+    if status not in {Job.Status.DONE, Job.Status.CANCELED, Job.Status.FAILED}:
+        job.cancel()
+        if not job.wait(300):
+            msg = f"Timed out waiting for reservation {reservation_id} to end"
+            raise TimeoutError(msg)
+        status = job.check()
+    if status not in {Job.Status.DONE, Job.Status.CANCELED}:
+        msg = f"Reservation {reservation_id} ended in the {status.name.lower()} state"
         raise RuntimeError(msg)
 
 
@@ -65,7 +67,7 @@ def reservation(
     request = {"max_duration_seconds": max_duration_seconds}
     if idle_timeout_seconds is not None:
         request["idle_timeout_seconds"] = idle_timeout_seconds
-    job = device.submit_job(json.dumps(request), ProgramFormat.CUSTOM2)
+    job = device.submit_job(json.dumps(request), ProgramFormat.CUSTOM1)
     reservation_id = job.id
     workload_error = None
     try:
@@ -76,7 +78,7 @@ def reservation(
         raise
     finally:
         try:
-            _end(device, job, reservation_id)
+            _end(job, reservation_id)
         except BaseException as cleanup_error:
             if workload_error is None:
                 cleanup_error.add_note(f"IQM reservation {reservation_id}")

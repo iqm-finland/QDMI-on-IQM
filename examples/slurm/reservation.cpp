@@ -19,6 +19,7 @@
 
 #include "reservation.hpp"
 
+#include "iqm_qdmi/custom.h"
 #include "iqm_qdmi/device.h"
 
 #include <array>
@@ -134,24 +135,13 @@ QDMI_Job_Status Check(IQM_QDMI_Device_Job job) {
   return status;
 }
 
-void Set_reservation(IQM_QDMI_Device_Job job, const std::string &command) {
-  const size_t size = command.size() + 1;
-  const void *program = command.c_str();
-  Require_success(IQM_QDMI_device_job_set_programs(
-                      job, QDMI_PROGRAM_FORMAT_CUSTOM2, 1, &size, &program),
-                  "Set reservation program");
-}
-
-void End(IQM_QDMI_Device_Session session, const std::string &id) {
-  const auto end = Create_job(session);
-  Set_reservation(end.get(), R"({"end":")" + id + R"("})");
-  Require_success(IQM_QDMI_device_job_submit(end.get()),
-                  "End reservation " + id);
-  Require_success(IQM_QDMI_device_job_wait(end.get(), 30),
-                  "Wait for termination of " + id);
-  if (!Terminal(Check(end.get()))) {
-    throw std::runtime_error("Termination unconfirmed for " + id);
+void End(IQM_QDMI_Device_Job job, const std::string &id) {
+  if (Terminal(Check(job))) {
+    return;
   }
+  Require_success(IQM_QDMI_device_job_cancel(job), "End reservation " + id);
+  Require_success(IQM_QDMI_device_job_wait(job, 30),
+                  "Wait for termination of " + id);
 }
 
 void Reconcile(IQM_QDMI_Device_Session session, const std::string &id) {
@@ -168,19 +158,17 @@ void Reconcile(IQM_QDMI_Device_Session session, const std::string &id) {
                       raw, QDMI_DEVICE_JOB_PROPERTY_PROGRAMFORMAT,
                       sizeof(format), &format, nullptr),
                   "Read retrieved job format");
-  if (format != QDMI_PROGRAM_FORMAT_CUSTOM2) {
+  if (format != IQM_QDMI_PROGRAM_FORMAT_RESERVATION) {
     throw std::runtime_error("Scratch ID belongs to a different kind of job");
   }
-  if (!Terminal(Check(raw))) {
-    End(session, id);
-  }
+  End(observer.get(), id);
 }
 
 bool Run_circuit(IQM_QDMI_Device_Session session, const std::string &id,
                  const bool flip) {
   const auto job = Create_job(session);
   Require_success(IQM_QDMI_device_job_set_parameter(
-                      job.get(), QDMI_DEVICE_JOB_PARAMETER_CUSTOM2,
+                      job.get(), IQM_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ID,
                       id.size() + 1, id.c_str()),
                   "Set iteration ID");
   std::string circuit = R"({"name":"slurm-reservation","instructions":[)";
@@ -246,8 +234,14 @@ void Run_circuits(IQM_QDMI_Device_Session session, const std::string &scratch) {
     throw std::runtime_error("Cannot open scratch file before creation");
   }
   const auto owner = Create_job(session);
-  Set_reservation(owner.get(),
-                  R"({"max_duration_seconds":60,"idle_timeout_seconds":15})");
+  constexpr std::string_view request =
+      R"({"max_duration_seconds":60,"idle_timeout_seconds":15})";
+  const size_t size = request.size() + 1;
+  const void *program = request.data();
+  Require_success(
+      IQM_QDMI_device_job_set_programs(
+          owner.get(), IQM_QDMI_PROGRAM_FORMAT_RESERVATION, 1, &size, &program),
+      "Set reservation program");
   const auto created = IQM_QDMI_device_job_submit(owner.get());
   // A malformed status can follow a confirmed creation. Save its ID even then.
   std::array<char, 37> buffer{};
@@ -278,10 +272,7 @@ void Run_circuits(IQM_QDMI_Device_Session session, const std::string &scratch) {
   const bool measured_one = Run_circuit(session, id, false);
   Run_circuit(session, id, !measured_one);
   std::cout << "Retrieved both circuit results from iteration " << id << '\n';
-  End(session, id);
-  if (!Terminal(Check(owner.get()))) {
-    throw std::runtime_error("Owner did not observe the terminal reservation");
-  }
+  End(owner.get(), id);
   Remove_id(scratch, id);
 }
 } // namespace iqm::slurm

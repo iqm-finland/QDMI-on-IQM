@@ -14,12 +14,23 @@ releases may include breaking changes.
 
 - ✨ Run the QSCI and Max-Cut QAOA examples inside an IQM iteration with
   `--iteration-mode`. ([#358]) ([**@marcelwa**])
+
 - ✨ Reserve an IQM device with a Python context manager and attach Qiskit runs
   or primitives to the reservation. ([#357]) ([**@marcelwa**])
+
 - ✨ Run dependent circuits in an IQM reservation on Slurm and recover an
   interrupted reservation from a new allocation. ([#347]) ([**@marcelwa**])
-- ✨ Reserve an IQM quantum computer and submit circuits to it through QDMI
-  jobs. ([#326]) ([**@marcelwa**])
+
+- ✨ Expose named C aliases for IQM's custom QDMI fields in `iqm_qdmi/custom.h`.
+  ([#326]) ([**@marcelwa**])
+
+- ✨ Add support for IQM Iteration Mode. Reserve a quantum computer and submit
+  circuits to it through QDMI jobs. ([#326]) ([**@marcelwa**])
+
+### Fixed
+
+- 🐛 Classify HTTP transport timeouts as `QDMI_ERROR_TIMEOUT`, consistent with
+  HTTP 408 and 504 responses. ([#326]) ([**@marcelwa**])
 
 ## [1.6.1] - 2026-11-15
 
