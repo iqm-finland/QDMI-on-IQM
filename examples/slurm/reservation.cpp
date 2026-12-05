@@ -234,10 +234,10 @@ void Run_circuits(IQM_QDMI_Device_Session session, const std::string &scratch) {
     throw std::runtime_error("Cannot open scratch file before creation");
   }
   const auto owner = Create_job(session);
-  constexpr char request[] =
+  constexpr std::string_view request =
       R"({"max_duration_seconds":60,"idle_timeout_seconds":15})";
-  const size_t size = sizeof(request);
-  const void *program = request;
+  const size_t size = request.size() + 1;
+  const void *program = request.data();
   Require_success(
       IQM_QDMI_device_job_set_programs(
           owner.get(), IQM_QDMI_PROGRAM_FORMAT_RESERVATION, 1, &size, &program),
