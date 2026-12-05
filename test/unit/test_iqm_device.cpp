@@ -2902,16 +2902,16 @@ protected:
                          const std::string &command) {
     const size_t size = command.size() + 1;
     const void *program = command.c_str();
-    return IQM_QDMI_device_job_set_programs(target, QDMI_PROGRAM_FORMAT_CUSTOM2,
+    return IQM_QDMI_device_job_set_programs(target, QDMI_PROGRAM_FORMAT_CUSTOM1,
                                             1, &size, &program);
   }
 };
 
 TEST_F(ReservationJobTest, ValidatesOneReservationCommandBeforeNetwork) {
   const auto formats = QDMIClient{session}.get_supported_program_formats();
-  EXPECT_NE(std::ranges::find(formats, QDMI_PROGRAM_FORMAT_CUSTOM2),
+  EXPECT_NE(std::ranges::find(formats, QDMI_PROGRAM_FORMAT_CUSTOM1),
             formats.end());
-  EXPECT_EQ(IQM_QDMI_device_job_set_programs(job, QDMI_PROGRAM_FORMAT_CUSTOM2,
+  EXPECT_EQ(IQM_QDMI_device_job_set_programs(job, QDMI_PROGRAM_FORMAT_CUSTOM1,
                                              2, nullptr, nullptr),
             QDMI_ERROR_INVALIDARGUMENT);
   for (

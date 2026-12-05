@@ -1037,7 +1037,7 @@ constexpr std::chrono::milliseconds RESERVATION_REQUEST_TIMEOUT =
     std::chrono::seconds{30};
 
 bool Is_reservation(IQM_QDMI_Device_Job job) {
-  return job->program_format_ == QDMI_PROGRAM_FORMAT_CUSTOM2;
+  return job->program_format_ == QDMI_PROGRAM_FORMAT_CUSTOM1;
 }
 
 /// Only a reservation creator receives an iteration ID from a create response.
@@ -1326,7 +1326,7 @@ int IQM_QDMI_device_session_retrieve_device_job_by_id(
     const bool circuit_not_found =
         !job_status_response.error && job_status_response.status_code == 404;
     if (circuit_not_found && Canonical_uuid(job_id)) {
-      retrieved_job->program_format_ = QDMI_PROGRAM_FORMAT_CUSTOM2;
+      retrieved_job->program_format_ = QDMI_PROGRAM_FORMAT_CUSTOM1;
       if (const auto status = Request_iteration(
               retrieved_job.get(), iqm::API_ENDPOINT::GET_ITERATION);
           status != QDMI_SUCCESS) {
@@ -1499,10 +1499,10 @@ int IQM_QDMI_device_job_set_programs(IQM_QDMI_Device_Job job,
   }
   if (format != QDMI_PROGRAM_FORMAT_IQMJSON &&
       format != QDMI_PROGRAM_FORMAT_QIRBASESTRING &&
-      format != QDMI_PROGRAM_FORMAT_CUSTOM2) {
+      format != QDMI_PROGRAM_FORMAT_CUSTOM1) {
     return QDMI_ERROR_NOTSUPPORTED;
   }
-  if (format == QDMI_PROGRAM_FORMAT_CUSTOM2) {
+  if (format == QDMI_PROGRAM_FORMAT_CUSTOM1) {
     if (count != 1) {
       return QDMI_ERROR_INVALIDARGUMENT;
     }
@@ -1527,7 +1527,7 @@ int IQM_QDMI_device_job_set_programs(IQM_QDMI_Device_Job job,
     }
     copied_programs.emplace_back(text, sizes[i]);
   }
-  if (format == QDMI_PROGRAM_FORMAT_CUSTOM2) {
+  if (format == QDMI_PROGRAM_FORMAT_CUSTOM1) {
     const auto program = Program_contents(copied_programs.front());
     const auto json = nlohmann::json::parse(program, nullptr, false);
     if (!Valid_reservation_program(json)) {
@@ -2414,7 +2414,7 @@ namespace {
 constexpr std::array SUPPORTED_PROGRAM_FORMATS = {
     QDMI_PROGRAM_FORMAT_QIRBASESTRING,
     QDMI_PROGRAM_FORMAT_IQMJSON,
-    QDMI_PROGRAM_FORMAT_CUSTOM2,
+    QDMI_PROGRAM_FORMAT_CUSTOM1,
 };
 
 /// A device with at least this many queued jobs is reported as busy. The IQM

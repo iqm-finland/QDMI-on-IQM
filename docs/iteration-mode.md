@@ -39,7 +39,7 @@ const size_t sizes[] = {sizeof(request)};
 int status = IQM_QDMI_device_session_create_device_job(session, &owner);
 if (status == QDMI_SUCCESS)
     status = IQM_QDMI_device_job_set_programs(
-        owner, QDMI_PROGRAM_FORMAT_CUSTOM2, 1, sizes, programs);
+        owner, QDMI_PROGRAM_FORMAT_CUSTOM1, 1, sizes, programs);
 if (status == QDMI_SUCCESS)
     status = IQM_QDMI_device_job_submit(owner);
 
@@ -78,7 +78,7 @@ reservation to end.
 
 ### End the reservation
 
-When the loop finishes, submit another `QDMI_PROGRAM_FORMAT_CUSTOM2` job with
+When the loop finishes, submit another `QDMI_PROGRAM_FORMAT_CUSTOM1` job with
 `{"end":"<uuid>"}`. Running work can finish. Use `job_wait` with a finite
 timeout on `owner` to confirm termination, then free both handles with
 `IQM_QDMI_device_job_free`. From a fresh session, wait on the end job instead.

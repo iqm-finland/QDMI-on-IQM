@@ -932,7 +932,7 @@ TEST_F(QDMIIntegrationTest, JobCycle) {
 TEST_F(QDMIIntegrationTest, ReservationLifecycle) {
   const auto owner = client.prepare_job(
       R"({"max_duration_seconds":60,"idle_timeout_seconds":15})",
-      QDMI_PROGRAM_FORMAT_CUSTOM2);
+      QDMI_PROGRAM_FORMAT_CUSTOM1);
   ASSERT_EQ(IQM_QDMI_device_job_submit(owner.get()), QDMI_SUCCESS);
   const auto id = QDMIClient::get_job_id(owner.get());
   constexpr size_t shots = 16;
@@ -976,7 +976,7 @@ TEST_F(QDMIIntegrationTest, ReservationLifecycle) {
   }
 
   const auto end = client.prepare_job(nlohmann::json{{"end", id}}.dump(),
-                                      QDMI_PROGRAM_FORMAT_CUSTOM2);
+                                      QDMI_PROGRAM_FORMAT_CUSTOM1);
   ASSERT_EQ(IQM_QDMI_device_job_submit(end.get()), QDMI_SUCCESS);
   const auto terminal = wait_for_done(end.get(), 30);
   ASSERT_TRUE(terminal == QDMI_JOB_STATUS_DONE ||
@@ -1046,7 +1046,7 @@ TEST_F(QDMIIntegrationTest, JobCycleCornerCases) {
       QDMI_PROGRAM_FORMAT_QIRADAPTIVESTRING,
       QDMI_PROGRAM_FORMAT_QIRADAPTIVEMODULE,
       QDMI_PROGRAM_FORMAT_QPY,
-      QDMI_PROGRAM_FORMAT_CUSTOM1,
+      QDMI_PROGRAM_FORMAT_CUSTOM2,
       QDMI_PROGRAM_FORMAT_CUSTOM3,
       QDMI_PROGRAM_FORMAT_CUSTOM4,
       QDMI_PROGRAM_FORMAT_CUSTOM5,
