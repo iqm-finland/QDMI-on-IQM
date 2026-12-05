@@ -16,9 +16,7 @@ releases may include breaking changes.
   ([#326]) ([**@marcelwa**])
 
 - ✨ Add support for IQM Iteration Mode. Reserve a quantum computer and submit
-  circuits to it through QDMI jobs. Cancel the reservation job to request a
-  graceful end. Reservation control requests default to 30 seconds. Attached
-  circuits use the session's HTTP timeout. ([#326]) ([**@marcelwa**])
+  circuits to it through QDMI jobs. ([#326]) ([**@marcelwa**])
 
 ### Fixed
 
