@@ -18,6 +18,7 @@
  */
 
 #include "iqm_qdmi/calibration.h"
+#include "iqm_qdmi/custom.h"
 #include "iqm_qdmi/device.h"
 
 #include "qdmi_client.hpp"
@@ -430,9 +431,9 @@ TEST_F(QDMIIntegrationTest, QueryDeviceProperties) {
                 session, QDMI_DEVICE_PROPERTY_MAX, 0, nullptr, nullptr),
             QDMI_ERROR_INVALIDARGUMENT);
 
-  // Custom property 1 exposes the calibration set ID.
   EXPECT_EQ(IQM_QDMI_device_session_query_device_property(
-                session, QDMI_DEVICE_PROPERTY_CUSTOM1, 0, nullptr, nullptr),
+                session, IQM_QDMI_DEVICE_PROPERTY_CALIBRATION_SET_ID, 0,
+                nullptr, nullptr),
             QDMI_SUCCESS);
   // The IQM device does not support the remaining custom device properties.
   EXPECT_EQ(IQM_QDMI_device_session_query_device_property(
@@ -932,7 +933,7 @@ TEST_F(QDMIIntegrationTest, JobCycle) {
 TEST_F(QDMIIntegrationTest, ReservationLifecycle) {
   const auto owner = client.prepare_job(
       R"({"max_duration_seconds":60,"idle_timeout_seconds":15})",
-      QDMI_PROGRAM_FORMAT_CUSTOM1);
+      IQM_QDMI_PROGRAM_FORMAT_RESERVATION);
   ASSERT_EQ(IQM_QDMI_device_job_submit(owner.get()), QDMI_SUCCESS);
   const auto id = QDMIClient::get_job_id(owner.get());
   constexpr size_t shots = 16;
@@ -947,7 +948,8 @@ TEST_F(QDMIIntegrationTest, ReservationLifecycle) {
     job = client.prepare_job(program, QDMI_PROGRAM_FORMAT_IQMJSON, shots)
               .release();
     return IQM_QDMI_device_job_set_parameter(
-        job, QDMI_DEVICE_JOB_PARAMETER_CUSTOM2, id.size() + 1, id.c_str());
+        job, IQM_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ID, id.size() + 1,
+        id.c_str());
   };
 
   bool flip = false;
@@ -1214,8 +1216,8 @@ TEST_F(QDMIIntegrationTest, FailedJobErrorLog) {
   ASSERT_EQ(ret, QDMI_SUCCESS);
   constexpr auto invalid_options = R"({"dd_mode":"invalid"})";
   ret = IQM_QDMI_device_job_set_parameter(
-      job, QDMI_DEVICE_JOB_PARAMETER_CUSTOM1, strlen(invalid_options) + 1,
-      invalid_options);
+      job, IQM_QDMI_DEVICE_JOB_PARAMETER_RUN_REQUEST_OPTIONS,
+      strlen(invalid_options) + 1, invalid_options);
   ASSERT_EQ(ret, QDMI_SUCCESS);
   ret = IQM_QDMI_device_job_submit(job);
   ASSERT_EQ(ret, QDMI_ERROR_FATAL);

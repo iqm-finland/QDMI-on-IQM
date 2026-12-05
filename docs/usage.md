@@ -68,7 +68,8 @@ and transfers ownership to the caller on success.
 ```
 
 Set optional session parameters, such as the HTTP request timeout, before
-calling `IQM_QDMI_device_session_init`.
+calling `IQM_QDMI_device_session_init`. Include `<iqm_qdmi/custom.h>` for the
+IQM-specific names used below.
 
 The `IQM_QDMI_device_session_alloc` function allocates a new session object, and
 the `IQM_QDMI_device_session_set_parameter` function is used to set various
@@ -76,17 +77,20 @@ parameters for the session:
 
 - **Base URL** (`QDMI_DEVICE_SESSION_PARAMETER_BASEURL`): The URL of the IQM
   server.
-- **Quantum Computer ID** (`QDMI_DEVICE_SESSION_PARAMETER_CUSTOM1`): Optional ID
+- **Quantum Computer ID**
+  (`IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ID`): Optional ID of the
+  specific quantum computer to use. If not set, falls back to `IQM_QC_ID`.
+- **Quantum Computer Alias**
+  (`IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS`): Optional alias
   of the specific quantum computer to use. If not set, falls back to
-  `IQM_QC_ID`.
-- **Quantum Computer Alias** (`QDMI_DEVICE_SESSION_PARAMETER_CUSTOM2`): Optional
-  alias of the specific quantum computer to use. If not set, falls back to
   `IQM_QUANTUM_COMPUTER`, then the legacy `IQM_QC_ALIAS` alias.
-- **HTTP Request Timeout** (`QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3`): Optional
-  positive `uint64_t` duration in milliseconds applied to every HTTP request
-  made by the session. If not set, the timeout is one hour for ordinary requests
-  and 30 seconds for requests to create, inspect, or end a reservation.
-- **Calibration Set ID** (`QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4`): Optional
+- **HTTP Request Timeout**
+  (`IQM_QDMI_DEVICE_SESSION_PARAMETER_REQUEST_TIMEOUT`): Optional positive
+  `uint64_t` duration in milliseconds applied to every HTTP request made by the
+  session. If not set, the timeout is one hour for ordinary requests and 30
+  seconds for requests to create, inspect, or end a reservation.
+- **Calibration Set ID**
+  (`IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID`): Optional
   null-terminated canonical UUID string (lowercase hexadecimal). Set it before
   session initialization to select and pin the architecture, quality metrics,
   and execution calibration. Initialization fails if the server cannot supply
@@ -281,9 +285,9 @@ its lifetime. A calibration job returns a new set ID; open a new session with
 that ID before compiling and running circuits against the new set.
 
 Each local circuit job uses the session calibration for submission. Query
-`QDMI_DEVICE_JOB_PROPERTY_CUSTOM1` for this null-terminated UUID string. This
-property is unavailable for retrieved remote jobs, whose original calibration is
-not inferred from the retrieval session.
+`IQM_QDMI_DEVICE_JOB_PROPERTY_CALIBRATION_SET_ID` for this null-terminated UUID
+string. This property is unavailable for retrieved remote jobs, whose original
+calibration is not inferred from the retrieval session.
 
 ## Querying Device Information
 
@@ -316,8 +320,8 @@ The following properties about the device can be queried via the
   on the device.
 - `QDMI_DEVICE_PROPERTY_COUPLINGMAP`: The coupling map between qubits on the
   device.
-- `QDMI_DEVICE_PROPERTY_CUSTOM1`: The current calibration set ID used by the
-  session.
+- `IQM_QDMI_DEVICE_PROPERTY_CALIBRATION_SET_ID`: The current calibration set ID
+  used by the session.
 
 **Note:** Sites and qubits are not the same quantity. On devices with
 computational resonators, the site list also contains these resonators, so it is
@@ -360,12 +364,12 @@ Set one or more programs in a common format with
 The device adds the session calibration set ID.
 
 Optional IQM `CircuitJobDefinition` fields go in a JSON object with exactly one
-trailing NUL byte in `QDMI_DEVICE_JOB_PARAMETER_CUSTOM1`:
+trailing NUL byte in `IQM_QDMI_DEVICE_JOB_PARAMETER_RUN_REQUEST_OPTIONS`:
 
 ```cpp
 const std::string options = R"({"dd_mode":"enabled","active_reset_cycles":2})";
 const auto status = IQM_QDMI_device_job_set_parameter(
-    job, QDMI_DEVICE_JOB_PARAMETER_CUSTOM1, options.size() + 1,
+    job, IQM_QDMI_DEVICE_JOB_PARAMETER_RUN_REQUEST_OPTIONS, options.size() + 1,
     options.c_str());
 ```
 
@@ -560,18 +564,20 @@ program format, shot count, and circuit-specific parameters. After submission,
 program-format and shot-count queries return `QDMI_ERROR_NOTSUPPORTED`. The
 usual job check, wait, cancel, and free functions remain available.
 
-The results can be retrieved via the `QDMI_JOB_RESULT_CUSTOM1` job result
-parameter on a calibration job, which returns the new calibration set ID.
+The results can be retrieved via the `IQM_QDMI_JOB_RESULT_CALIBRATION_SET_ID`
+job result parameter on a calibration job, which returns the new calibration set
+ID.
 
 Querying the result of a calibration job returns its new calibration set ID. The
 session continues to use its original calibration and cached device properties.
 To use the new set, initialize a new session with its ID through
-`QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4`.
+`IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID`.
 
 Here's an example of submitting a calibration job:
 
 ```cpp
 #include "iqm_qdmi/calibration.h"
+#include "iqm_qdmi/custom.h"
 
 int calibrate(IQM_QDMI_Device_Session session, const char *config,
               size_t config_size) {
@@ -594,7 +600,7 @@ int calibrate(IQM_QDMI_Device_Session session, const char *config,
     /// Refresh the session's calibration data.
     size_t size = 0;
     status = IQM_QDMI_device_job_get_results(
-        job, 0, QDMI_JOB_RESULT_CUSTOM1, 0, nullptr, &size);
+        job, 0, IQM_QDMI_JOB_RESULT_CALIBRATION_SET_ID, 0, nullptr, &size);
   }
   IQM_QDMI_device_job_free(job);
   return status;

@@ -28,6 +28,7 @@ the idle timeout or set it to zero for the server default. A positive idle
 timeout must fit within the maximum duration.
 
 ```c
+#include <iqm_qdmi/custom.h>
 #include <iqm_qdmi/device.h>
 #include <string.h>
 
@@ -39,7 +40,7 @@ const size_t sizes[] = {sizeof(request)};
 int status = IQM_QDMI_device_session_create_device_job(session, &owner);
 if (status == QDMI_SUCCESS)
     status = IQM_QDMI_device_job_set_programs(
-        owner, QDMI_PROGRAM_FORMAT_CUSTOM1, 1, sizes, programs);
+        owner, IQM_QDMI_PROGRAM_FORMAT_RESERVATION, 1, sizes, programs);
 if (status == QDMI_SUCCESS)
     status = IQM_QDMI_device_job_submit(owner);
 
@@ -62,7 +63,7 @@ request to IQM immediately.
 ```c
 if (status == QDMI_SUCCESS)
     status = IQM_QDMI_device_job_set_parameter(
-        circuit, QDMI_DEVICE_JOB_PARAMETER_CUSTOM2, strlen(id) + 1, id);
+        circuit, IQM_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ID, strlen(id) + 1, id);
 if (status == QDMI_SUCCESS)
     status = IQM_QDMI_device_job_submit(circuit);
 ```

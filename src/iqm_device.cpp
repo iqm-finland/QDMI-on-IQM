@@ -24,6 +24,7 @@
  */
 
 #include "iqm_qdmi/calibration.h"
+#include "iqm_qdmi/custom.h"
 #include "iqm_qdmi/device.h"
 
 #include "http_client.hpp"
@@ -219,7 +220,7 @@ struct IQM_QDMI_Device_Job_impl_d {
   std::optional<size_t> num_shots_;
   /// Reservation UUID attached to a circuit job.
   std::optional<std::string> iteration_id_;
-  /// Optional IQM run-request fields supplied through CUSTOM1.
+  /// Optional IQM run-request fields.
   nlohmann::json run_request_options_ = nlohmann::json::object();
   /// Cached results for one circuit, independent of its siblings.
   struct Program_results {
@@ -980,13 +981,13 @@ int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session handle,
   case QDMI_DEVICE_SESSION_PARAMETER_AUTHFILE:
     value_str = &session.tokens_file_;
     break;
-  case QDMI_DEVICE_SESSION_PARAMETER_CUSTOM1:
+  case IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ID:
     value_str = &session.quantum_computer_id_;
     break;
-  case QDMI_DEVICE_SESSION_PARAMETER_CUSTOM2:
+  case IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS:
     value_str = &session.quantum_computer_alias_;
     break;
-  case QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3: {
+  case IQM_QDMI_DEVICE_SESSION_PARAMETER_REQUEST_TIMEOUT: {
     if (value == nullptr) {
       return QDMI_SUCCESS;
     }
@@ -1005,7 +1006,7 @@ int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session handle,
     session.request_timeout_explicit_ = true;
     return QDMI_SUCCESS;
   }
-  case QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4:
+  case IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID:
     return Set_uuid(session.requested_calibration_set_id_, size, value);
   default:
     return QDMI_ERROR_NOTSUPPORTED;
@@ -1046,7 +1047,7 @@ constexpr std::chrono::milliseconds RESERVATION_REQUEST_TIMEOUT =
     std::chrono::seconds{30};
 
 bool Is_reservation(IQM_QDMI_Device_Job job) {
-  return job->program_format_ == QDMI_PROGRAM_FORMAT_CUSTOM1;
+  return job->program_format_ == IQM_QDMI_PROGRAM_FORMAT_RESERVATION;
 }
 
 bool Is_circuit_job(IQM_QDMI_Device_Job job) {
@@ -1350,7 +1351,7 @@ int IQM_QDMI_device_session_retrieve_device_job_by_id(
     const bool circuit_not_found =
         !job_status_response.error && job_status_response.status_code == 404;
     if (circuit_not_found && Canonical_uuid(job_id)) {
-      retrieved_job->program_format_ = QDMI_PROGRAM_FORMAT_CUSTOM1;
+      retrieved_job->program_format_ = IQM_QDMI_PROGRAM_FORMAT_RESERVATION;
       if (const auto status = Check_iteration(retrieved_job.get());
           status != QDMI_SUCCESS) {
         return status;
@@ -1491,12 +1492,12 @@ int IQM_QDMI_device_job_set_parameter(IQM_QDMI_Device_Job job,
       job->num_shots_ = shots;
     }
     return QDMI_SUCCESS;
-  case QDMI_DEVICE_JOB_PARAMETER_CUSTOM1:
+  case IQM_QDMI_DEVICE_JOB_PARAMETER_RUN_REQUEST_OPTIONS:
     if (value != nullptr) {
       return Set_run_request_options(job, size, value);
     }
     return QDMI_SUCCESS;
-  case QDMI_DEVICE_JOB_PARAMETER_CUSTOM2:
+  case IQM_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ID:
     return Set_uuid(job->iteration_id_, size, value);
   default:
     return QDMI_ERROR_NOTSUPPORTED;
@@ -1523,10 +1524,10 @@ int IQM_QDMI_device_job_set_programs(IQM_QDMI_Device_Job job,
   }
   if (format != QDMI_PROGRAM_FORMAT_IQMJSON &&
       format != QDMI_PROGRAM_FORMAT_QIRBASESTRING &&
-      format != QDMI_PROGRAM_FORMAT_CUSTOM1) {
+      format != IQM_QDMI_PROGRAM_FORMAT_RESERVATION) {
     return QDMI_ERROR_NOTSUPPORTED;
   }
-  if (format == QDMI_PROGRAM_FORMAT_CUSTOM1) {
+  if (format == IQM_QDMI_PROGRAM_FORMAT_RESERVATION) {
     if (count != 1) {
       return QDMI_ERROR_INVALIDARGUMENT;
     }
@@ -1551,7 +1552,7 @@ int IQM_QDMI_device_job_set_programs(IQM_QDMI_Device_Job job,
     }
     copied_programs.emplace_back(text, sizes[i]);
   }
-  if (format == QDMI_PROGRAM_FORMAT_CUSTOM1) {
+  if (format == IQM_QDMI_PROGRAM_FORMAT_RESERVATION) {
     const auto program = Program_contents(copied_programs.front());
     const auto json = nlohmann::json::parse(program, nullptr, false);
     if (!Valid_reservation_program(json)) {
@@ -1654,11 +1655,11 @@ int IQM_QDMI_device_job_query_property(IQM_QDMI_Device_Job job,
     return QDMI_ERROR_NOTSUPPORTED;
   }
   if ((job->retrieved_ || Is_reservation(job)) &&
-      prop == QDMI_DEVICE_JOB_PROPERTY_CUSTOM1) {
+      prop == IQM_QDMI_DEVICE_JOB_PROPERTY_CALIBRATION_SET_ID) {
     // A retrieved job may have used a different calibration than this session.
     return QDMI_ERROR_NOTSUPPORTED;
   }
-  ADD_STRING_PROPERTY(QDMI_DEVICE_JOB_PROPERTY_CUSTOM1,
+  ADD_STRING_PROPERTY(IQM_QDMI_DEVICE_JOB_PROPERTY_CALIBRATION_SET_ID,
                       job->session_->calibration_set_id_.c_str(), prop, size,
                       value, size_ret)
   ADD_SINGLE_VALUE_PROPERTY(QDMI_DEVICE_JOB_PROPERTY_PROGRAMFORMAT,
@@ -2404,11 +2405,10 @@ int IQM_QDMI_device_job_get_results(IQM_QDMI_Device_Job job,
     }
     return Get_histogram_results(job, program_index, result, size, data,
                                  size_ret);
-  case QDMI_JOB_RESULT_CUSTOM1:
+  case IQM_QDMI_JOB_RESULT_CALIBRATION_SET_ID:
     if (job->status_ != QDMI_JOB_STATUS_DONE) {
       return QDMI_ERROR_BADSTATE;
     }
-    // Custom result 1 is reserved for the calibration set ID
     return Get_calibration_id_result(job, size, data, size_ret);
   default:
     return QDMI_ERROR_NOTSUPPORTED;
@@ -2425,7 +2425,7 @@ namespace {
 constexpr std::array SUPPORTED_PROGRAM_FORMATS = {
     QDMI_PROGRAM_FORMAT_QIRBASESTRING,
     QDMI_PROGRAM_FORMAT_IQMJSON,
-    QDMI_PROGRAM_FORMAT_CUSTOM1,
+    IQM_QDMI_PROGRAM_FORMAT_RESERVATION,
 };
 
 /// A device with at least this many queued jobs is reported as busy. The IQM
@@ -2639,7 +2639,7 @@ int IQM_QDMI_device_session_query_device_property(
                     QDMI_Program_Format, SUPPORTED_PROGRAM_FORMATS, prop, size,
                     value, size_ret)
   // Custom device property 1 exposes the current calibration set ID.
-  ADD_STRING_PROPERTY(QDMI_DEVICE_PROPERTY_CUSTOM1,
+  ADD_STRING_PROPERTY(IQM_QDMI_DEVICE_PROPERTY_CALIBRATION_SET_ID,
                       session.calibration_set_id_.c_str(), prop, size, value,
                       size_ret)
   return QDMI_ERROR_NOTSUPPORTED;

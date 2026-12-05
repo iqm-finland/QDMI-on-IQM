@@ -18,6 +18,7 @@
  */
 
 #include "iqm_qdmi/calibration.h"
+#include "iqm_qdmi/custom.h"
 #include "iqm_qdmi/device.h"
 
 #include "http_client.hpp"
@@ -593,7 +594,7 @@ protected:
               QDMI_SUCCESS);
     initialize_job();
     ASSERT_EQ(IQM_QDMI_device_job_set_parameter(
-                  job, QDMI_DEVICE_JOB_PARAMETER_CUSTOM2,
+                  job, IQM_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ID,
                   ITERATION_ID.size() + 1, ITERATION_ID.data()),
               QDMI_SUCCESS);
     ASSERT_EQ(Set_program(job, strlen(TEST_CIRCUIT_IQM_JSON) + 1,
@@ -682,7 +683,8 @@ TEST_F(DeviceIntegrationMockTest,
   ASSERT_EQ(Set_env_var_raw("IQM_QUANTUM_COMPUTER", "missing"), 0);
   const std::string alias = "default";
   ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM2,
+                session,
+                IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS,
                 alias.size() + 1, alias.c_str()),
             QDMI_SUCCESS);
 
@@ -1014,20 +1016,23 @@ TEST_F(DeviceTest, SessionParameterValidation) {
                 session, QDMI_DEVICE_SESSION_PARAMETER_PASSWORD, 6, "value"),
             QDMI_ERROR_NOTSUPPORTED);
   EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM1, 6, "value"),
+                session, IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ID,
+                6, "value"),
             QDMI_SUCCESS);
   EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM2, 6, "value"),
+                session,
+                IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS, 6,
+                "value"),
             QDMI_SUCCESS);
   const uint64_t timeout_milliseconds = 1'234;
   EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3,
+                session, IQM_QDMI_DEVICE_SESSION_PARAMETER_REQUEST_TIMEOUT,
                 sizeof(timeout_milliseconds), &timeout_milliseconds),
             QDMI_SUCCESS);
   const uint64_t maximum_timeout =
       static_cast<uint64_t>(std::chrono::milliseconds::max().count());
   EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3,
+                session, IQM_QDMI_DEVICE_SESSION_PARAMETER_REQUEST_TIMEOUT,
                 sizeof(maximum_timeout), &maximum_timeout),
             QDMI_SUCCESS);
 }
@@ -1046,7 +1051,8 @@ TEST_F(DeviceTest, SessionParameterInvalidArguments) {
 
 TEST_F(DeviceTest, SessionParameterInvalidValues) {
   EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4, 6, "value"),
+                session, IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID,
+                6, "value"),
             QDMI_ERROR_INVALIDARGUMENT);
   // Test MAX parameter
   EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
@@ -1070,22 +1076,24 @@ TEST_F(DeviceTest, SessionParameterNullValueSupport) {
                 session, QDMI_DEVICE_SESSION_PARAMETER_AUTHFILE, 0, nullptr),
             QDMI_SUCCESS);
   EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3, 0, nullptr),
+                session, IQM_QDMI_DEVICE_SESSION_PARAMETER_REQUEST_TIMEOUT, 0,
+                nullptr),
             QDMI_SUCCESS);
   EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4, 0, nullptr),
+                session, IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID,
+                0, nullptr),
             QDMI_SUCCESS);
 }
 
 TEST_F(DeviceTest, SessionRequestTimeoutRejectsInvalidValues) {
   const uint64_t zero_timeout = 0;
   EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3,
+                session, IQM_QDMI_DEVICE_SESSION_PARAMETER_REQUEST_TIMEOUT,
                 sizeof(zero_timeout), &zero_timeout),
             QDMI_ERROR_INVALIDARGUMENT);
   const uint32_t wrong_size = 10;
   EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3,
+                session, IQM_QDMI_DEVICE_SESSION_PARAMETER_REQUEST_TIMEOUT,
                 sizeof(wrong_size), &wrong_size),
             QDMI_ERROR_INVALIDARGUMENT);
 }
@@ -1205,9 +1213,9 @@ TEST_F(DeviceJobMockTest, RetrieveExistingJobById) {
             QDMI_SUCCESS);
   EXPECT_STREQ(id.c_str(), "job-123");
 
-  EXPECT_EQ(IQM_QDMI_device_job_query_property(retrieved_job,
-                                               QDMI_DEVICE_JOB_PROPERTY_CUSTOM1,
-                                               0, nullptr, &id_size),
+  EXPECT_EQ(IQM_QDMI_device_job_query_property(
+                retrieved_job, IQM_QDMI_DEVICE_JOB_PROPERTY_CALIBRATION_SET_ID,
+                0, nullptr, &id_size),
             QDMI_ERROR_NOTSUPPORTED);
 
   QDMI_Program_Format program_format = QDMI_PROGRAM_FORMAT_IQMJSON;
@@ -1858,10 +1866,10 @@ TEST_F(DeviceJobMockTest, RunRequestOptionsReplaceAtomically) {
   constexpr auto options =
       R"({"heralding_mode":"none","dd_mode":"enabled","qubit_mapping":[{"logical_name":"alice","physical_name":"QB1"}],"future_server_field":{"nested":[1,true]}})";
   for (const auto *value : {initial, options}) {
-    ASSERT_EQ(
-        IQM_QDMI_device_job_set_parameter(
-            job, QDMI_DEVICE_JOB_PARAMETER_CUSTOM1, strlen(value) + 1, value),
-        QDMI_SUCCESS);
+    ASSERT_EQ(IQM_QDMI_device_job_set_parameter(
+                  job, IQM_QDMI_DEVICE_JOB_PARAMETER_RUN_REQUEST_OPTIONS,
+                  strlen(value) + 1, value),
+              QDMI_SUCCESS);
   }
   const std::vector<std::string> invalid_options = {
       std::string{"{}\0junk", 7},
@@ -1874,20 +1882,20 @@ TEST_F(DeviceJobMockTest, RunRequestOptionsReplaceAtomically) {
   };
   for (const auto &invalid : invalid_options) {
     EXPECT_EQ(IQM_QDMI_device_job_set_parameter(
-                  job, QDMI_DEVICE_JOB_PARAMETER_CUSTOM1, invalid.size() + 1,
-                  invalid.c_str()),
+                  job, IQM_QDMI_DEVICE_JOB_PARAMETER_RUN_REQUEST_OPTIONS,
+                  invalid.size() + 1, invalid.c_str()),
               QDMI_ERROR_INVALIDARGUMENT)
         << invalid;
   }
   constexpr auto unterminated = std::to_array<char>({'{', '}'});
   EXPECT_EQ(IQM_QDMI_device_job_set_parameter(
-                job, QDMI_DEVICE_JOB_PARAMETER_CUSTOM1, unterminated.size(),
-                unterminated.data()),
+                job, IQM_QDMI_DEVICE_JOB_PARAMETER_RUN_REQUEST_OPTIONS,
+                unterminated.size(), unterminated.data()),
             QDMI_ERROR_INVALIDARGUMENT);
   constexpr auto heralded = R"({"heralding_mode":"zeros"})";
-  EXPECT_EQ(IQM_QDMI_device_job_set_parameter(job,
-                                              QDMI_DEVICE_JOB_PARAMETER_CUSTOM1,
-                                              strlen(heralded) + 1, heralded),
+  EXPECT_EQ(IQM_QDMI_device_job_set_parameter(
+                job, IQM_QDMI_DEVICE_JOB_PARAMETER_RUN_REQUEST_OPTIONS,
+                strlen(heralded) + 1, heralded),
             QDMI_ERROR_NOTSUPPORTED);
   EXPECT_TRUE(http_stub.post_bodies().empty());
   constexpr auto second = R"({"name":"second","instructions":[]})";
@@ -2491,17 +2499,18 @@ TEST_F(DeviceJobMockTest, FullLifecycleCalibration) {
   http_stub.queue_get(200, job_results_response);
 
   size_t size = 0;
-  ret = IQM_QDMI_device_job_get_results(job, 0, QDMI_JOB_RESULT_CUSTOM1, 0,
-                                        nullptr, &size);
+  ret = IQM_QDMI_device_job_get_results(
+      job, 0, IQM_QDMI_JOB_RESULT_CALIBRATION_SET_ID, 0, nullptr, &size);
   ASSERT_EQ(ret, QDMI_SUCCESS);
   std::string calibration_set_id(size - 1, '\0');
-  ret = IQM_QDMI_device_job_get_results(job, 0, QDMI_JOB_RESULT_CUSTOM1, size,
-                                        calibration_set_id.data(), nullptr);
+  ret = IQM_QDMI_device_job_get_results(
+      job, 0, IQM_QDMI_JOB_RESULT_CALIBRATION_SET_ID, size,
+      calibration_set_id.data(), nullptr);
   ASSERT_EQ(ret, QDMI_SUCCESS);
   EXPECT_EQ(calibration_set_id, "4286b859-30a7-4036-8c25-1e42ddd85c0e");
   std::array<char, 37> session_calibration{};
   ASSERT_EQ(IQM_QDMI_device_session_query_device_property(
-                session, QDMI_DEVICE_PROPERTY_CUSTOM1,
+                session, IQM_QDMI_DEVICE_PROPERTY_CALIBRATION_SET_ID,
                 session_calibration.size(), session_calibration.data(),
                 nullptr),
             QDMI_SUCCESS);
@@ -2514,7 +2523,7 @@ TEST_F(DeviceJobMockTest, FullLifecycleCalibration) {
             QDMI_SUCCESS);
   std::array<char, 37> job_calibration{};
   ASSERT_EQ(IQM_QDMI_device_job_query_property(
-                circuit_job, QDMI_DEVICE_JOB_PROPERTY_CUSTOM1,
+                circuit_job, IQM_QDMI_DEVICE_JOB_PROPERTY_CALIBRATION_SET_ID,
                 job_calibration.size(), job_calibration.data(), nullptr),
             QDMI_SUCCESS);
   EXPECT_STREQ(job_calibration.data(), session_calibration.data());
@@ -2545,7 +2554,7 @@ TEST_F(DeviceIntegrationMockTest,
        SessionRequestTimeoutAppliesToInitialization) {
   const uint64_t timeout_milliseconds = 1'234;
   ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3,
+                session, IQM_QDMI_DEVICE_SESSION_PARAMETER_REQUEST_TIMEOUT,
                 sizeof(timeout_milliseconds), &timeout_milliseconds),
             QDMI_SUCCESS);
   queue_successful_initialization();
@@ -2694,7 +2703,8 @@ TEST_F(DeviceIntegrationMockTest,
   // Selection by alias.
   const std::string alias = "default";
   ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM2,
+                session,
+                IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS,
                 alias.size() + 1, alias.c_str()),
             QDMI_SUCCESS);
   http_stub.queue_get(200, qc_list_without_identifiers);
@@ -2703,7 +2713,7 @@ TEST_F(DeviceIntegrationMockTest,
   // Selection by ID takes precedence over the alias.
   const std::string qc_id = "01966208-f3ec-73b7-890d-100000000000";
   ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM1,
+                session, IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ID,
                 qc_id.size() + 1, qc_id.c_str()),
             QDMI_SUCCESS);
   http_stub.queue_get(200, qc_list_without_identifiers);
@@ -2728,7 +2738,7 @@ TEST_F(DeviceIntegrationMockTest,
   // Selection by ID: the matching entry still has to name its alias.
   const std::string qc_id = "01966208-f3ec-73b7-890d-100000000000";
   ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM1,
+                session, IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ID,
                 qc_id.size() + 1, qc_id.c_str()),
             QDMI_SUCCESS);
   http_stub.queue_get(200, qc_list_without_aliases);
@@ -2756,7 +2766,8 @@ TEST_F(DeviceIntegrationMockTest,
 
   const std::string qc_alias = "default";
   ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM2,
+                session,
+                IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS,
                 qc_alias.size() + 1, qc_alias.c_str()),
             QDMI_SUCCESS);
   queue_successful_initialization();
@@ -2772,7 +2783,8 @@ TEST_F(DeviceIntegrationMockTest,
             QDMI_SUCCESS);
   const std::string qc_id = "01966208-f3ec-73b7-890d-100000000000";
   ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
-                session_by_id, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM1,
+                session_by_id,
+                IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ID,
                 qc_id.size() + 1, qc_id.c_str()),
             QDMI_SUCCESS);
   queue_successful_initialization();
@@ -2902,17 +2914,17 @@ protected:
                          const std::string &command) {
     const size_t size = command.size() + 1;
     const void *program = command.c_str();
-    return IQM_QDMI_device_job_set_programs(target, QDMI_PROGRAM_FORMAT_CUSTOM1,
-                                            1, &size, &program);
+    return IQM_QDMI_device_job_set_programs(
+        target, IQM_QDMI_PROGRAM_FORMAT_RESERVATION, 1, &size, &program);
   }
 };
 
 TEST_F(ReservationJobTest, ValidatesOneReservationCommandBeforeNetwork) {
   const auto formats = QDMIClient{session}.get_supported_program_formats();
-  EXPECT_NE(std::ranges::find(formats, QDMI_PROGRAM_FORMAT_CUSTOM1),
+  EXPECT_NE(std::ranges::find(formats, IQM_QDMI_PROGRAM_FORMAT_RESERVATION),
             formats.end());
-  EXPECT_EQ(IQM_QDMI_device_job_set_programs(job, QDMI_PROGRAM_FORMAT_CUSTOM1,
-                                             2, nullptr, nullptr),
+  EXPECT_EQ(IQM_QDMI_device_job_set_programs(
+                job, IQM_QDMI_PROGRAM_FORMAT_RESERVATION, 2, nullptr, nullptr),
             QDMI_ERROR_INVALIDARGUMENT);
   for (const auto *invalid : {
            "{}",
@@ -2934,7 +2946,8 @@ TEST_F(ReservationJobTest, ValidatesOneReservationCommandBeforeNetwork) {
                 job, QDMI_DEVICE_JOB_PROPERTY_SHOTSNUM, 0, nullptr, nullptr),
             QDMI_ERROR_NOTSUPPORTED);
   EXPECT_EQ(IQM_QDMI_device_job_set_parameter(
-                job, QDMI_DEVICE_JOB_PARAMETER_CUSTOM2, strlen(ID) + 1, ID),
+                job, IQM_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ID,
+                strlen(ID) + 1, ID),
             QDMI_ERROR_NOTSUPPORTED);
   EXPECT_TRUE(http_stub.post_urls().empty());
 }
@@ -3054,7 +3067,7 @@ TEST_F(ReservationJobTest, TimedOutCreateKeepsConfirmedIdForCleanup) {
   EXPECT_THROW(
       {
         const auto owner = QDMIClient{session}.prepare_job(
-            CREATE, QDMI_PROGRAM_FORMAT_CUSTOM1);
+            CREATE, IQM_QDMI_PROGRAM_FORMAT_RESERVATION);
         EXPECT_EQ(IQM_QDMI_device_job_submit(owner.get()), QDMI_ERROR_TIMEOUT);
         EXPECT_EQ(QDMIClient::get_job_id(owner.get()), ID);
         throw std::runtime_error("client abandons the reservation");
@@ -3873,9 +3886,10 @@ TEST_F(DeviceJobMockTest, CalibrationResultsRejectMalformedStatusResponses) {
   const auto expect_rejected = [this](const std::string &calibration_status) {
     http_stub.queue_get(200, calibration_status);
     size_t size = 0;
-    EXPECT_EQ(IQM_QDMI_device_job_get_results(job, 0, QDMI_JOB_RESULT_CUSTOM1,
-                                              0, nullptr, &size),
-              QDMI_ERROR_FATAL);
+    EXPECT_EQ(
+        IQM_QDMI_device_job_get_results(
+            job, 0, IQM_QDMI_JOB_RESULT_CALIBRATION_SET_ID, 0, nullptr, &size),
+        QDMI_ERROR_FATAL);
   };
 
   expect_rejected(R"({"status":"ready"})");
@@ -4049,11 +4063,12 @@ TEST_F(DeviceJobMockTest, EdgeCaseParameterValues) {
 
 TEST_F(DeviceTest, CalibrationSelectorValidatesInput) {
   EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4, 0, nullptr),
+                session, IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID,
+                0, nullptr),
             QDMI_SUCCESS);
   constexpr auto invalid = "../default";
   EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4,
+                session, IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID,
                 strlen(invalid) + 1, invalid),
             QDMI_ERROR_INVALIDARGUMENT);
   for (const auto *invalid_uuid : {
@@ -4061,25 +4076,25 @@ TEST_F(DeviceTest, CalibrationSelectorValidatesInput) {
            "f0fb4be5-e913-4a04-8c94-18d1bd842dez",
        }) {
     EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
-                  session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4,
+                  session, IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID,
                   strlen(invalid_uuid) + 1, invalid_uuid),
               QDMI_ERROR_INVALIDARGUMENT);
   }
   constexpr auto unterminated = "f0fb4be5-e913-4a04-8c94-18d1bd842defx";
-  EXPECT_EQ(
-      IQM_QDMI_device_session_set_parameter(
-          session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4, 37, unterminated),
-      QDMI_ERROR_INVALIDARGUMENT);
+  EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
+                session, IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID,
+                37, unterminated),
+            QDMI_ERROR_INVALIDARGUMENT);
 }
 
 TEST_F(DeviceJobMockTest, IterationIdValidation) {
   constexpr std::string_view valid = "4286b859-30a7-4036-8c25-1e42ddd85c0e";
   EXPECT_EQ(IQM_QDMI_device_job_set_parameter(
-                job, QDMI_DEVICE_JOB_PARAMETER_CUSTOM2, 0, nullptr),
+                job, IQM_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ID, 0, nullptr),
             QDMI_SUCCESS);
-  EXPECT_EQ(IQM_QDMI_device_job_set_parameter(job,
-                                              QDMI_DEVICE_JOB_PARAMETER_CUSTOM2,
-                                              valid.size() + 1, valid.data()),
+  EXPECT_EQ(IQM_QDMI_device_job_set_parameter(
+                job, IQM_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ID,
+                valid.size() + 1, valid.data()),
             QDMI_SUCCESS);
   for (const auto *invalid : {
            "",
@@ -4088,30 +4103,30 @@ TEST_F(DeviceJobMockTest, IterationIdValidation) {
            "4286b859-30a7-4036-8c25-1e42ddd85c0ex",
        }) {
     EXPECT_EQ(IQM_QDMI_device_job_set_parameter(
-                  job, QDMI_DEVICE_JOB_PARAMETER_CUSTOM2, strlen(invalid) + 1,
-                  invalid),
+                  job, IQM_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ID,
+                  strlen(invalid) + 1, invalid),
               QDMI_ERROR_INVALIDARGUMENT);
   }
   auto malformed = std::string{valid};
   malformed.push_back('\0');
   malformed[10] = '\0';
-  EXPECT_EQ(
-      IQM_QDMI_device_job_set_parameter(job, QDMI_DEVICE_JOB_PARAMETER_CUSTOM2,
-                                        malformed.size(), malformed.data()),
-      QDMI_ERROR_INVALIDARGUMENT);
+  EXPECT_EQ(IQM_QDMI_device_job_set_parameter(
+                job, IQM_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ID,
+                malformed.size(), malformed.data()),
+            QDMI_ERROR_INVALIDARGUMENT);
   malformed[10] = '0';
   malformed.back() = '0';
-  EXPECT_EQ(
-      IQM_QDMI_device_job_set_parameter(job, QDMI_DEVICE_JOB_PARAMETER_CUSTOM2,
-                                        malformed.size(), malformed.data()),
-      QDMI_ERROR_INVALIDARGUMENT);
+  EXPECT_EQ(IQM_QDMI_device_job_set_parameter(
+                job, IQM_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ID,
+                malformed.size(), malformed.data()),
+            QDMI_ERROR_INVALIDARGUMENT);
 }
 
 TEST_F(DeviceIntegrationMockTest,
        IterationCircuitHonorsExplicitRequestTimeout) {
   constexpr uint64_t timeout_ms = 6402;
   ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3,
+                session, IQM_QDMI_DEVICE_SESSION_PARAMETER_REQUEST_TIMEOUT,
                 sizeof(timeout_ms), &timeout_ms),
             QDMI_SUCCESS);
   queue_successful_initialization();
@@ -4122,7 +4137,7 @@ TEST_F(DeviceIntegrationMockTest,
   const auto job = QDMIClient{session}.prepare_job(TEST_CIRCUIT_IQM_JSON,
                                                    QDMI_PROGRAM_FORMAT_IQMJSON);
   ASSERT_EQ(IQM_QDMI_device_job_set_parameter(
-                job.get(), QDMI_DEVICE_JOB_PARAMETER_CUSTOM2,
+                job.get(), IQM_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ID,
                 iteration_id.size() + 1, iteration_id.data()),
             QDMI_SUCCESS);
   http_stub.queue_post(200, R"({"id":"iteration-job"})");
@@ -4141,7 +4156,7 @@ TEST_F(DeviceIntegrationMockTest,
        SelectedCalibrationLoadsArchitectureAndMetrics) {
   constexpr auto selected = "4286b859-30a7-4036-8c25-1e42ddd85c0e";
   ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4,
+                session, IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID,
                 strlen(selected) + 1, selected),
             QDMI_SUCCESS);
   auto architecture =
@@ -4157,8 +4172,8 @@ TEST_F(DeviceIntegrationMockTest,
   EXPECT_NE(http_stub.get_urls().at(3).find(selected), std::string::npos);
   std::array<char, 37> result{};
   ASSERT_EQ(IQM_QDMI_device_session_query_device_property(
-                session, QDMI_DEVICE_PROPERTY_CUSTOM1, result.size(),
-                result.data(), nullptr),
+                session, IQM_QDMI_DEVICE_PROPERTY_CALIBRATION_SET_ID,
+                result.size(), result.data(), nullptr),
             QDMI_SUCCESS);
   EXPECT_STREQ(result.data(), selected);
 }
@@ -4166,7 +4181,7 @@ TEST_F(DeviceIntegrationMockTest,
 TEST_F(DeviceIntegrationMockTest, SelectedCalibrationRejectsMismatch) {
   constexpr auto selected = "4286b859-30a7-4036-8c25-1e42ddd85c0e";
   ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4,
+                session, IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID,
                 strlen(selected) + 1, selected),
             QDMI_SUCCESS);
   http_stub.queue_get(200, list_quantum_computers_response);
