@@ -397,11 +397,10 @@ TEST(HttpClientTest, PostBorrowsBodyAcrossRetriesWithoutRequestingContinue) {
     auto stub_post = post_hook;
     post_hook = [&](const auto &url, const auto &token, const auto &pool,
                     const auto &headers, const std::string_view body,
-                    const auto timeout, const auto follow_redirects) {
+                    const auto timeout) {
       EXPECT_EQ(body.data(), payload.data());
       EXPECT_EQ(body, payload);
-      return stub_post(url, token, pool, headers, body, timeout,
-                       follow_redirects);
+      return stub_post(url, token, pool, headers, body, timeout);
     };
 
     EXPECT_EQ(iqm::http::Post("https://example.test/jobs", std::nullopt,
@@ -536,17 +535,18 @@ TEST(HttpClientTest,
 }
 
 TEST(HttpClientTest,
-     RetriesHttp429WithConservativeFallbackForMalformedRetryAfter) {
-  iqm::test_support::HttpStub http_stub;
+     RetriesHttp429WithConservativeFallbackForInvalidRetryAfter) {
   const cpr::ConnectionPool connection_pool;
-  http_stub.queue_get(429, "", {{"Retry-After", "soon"}}).queue_get(200);
+  for (const auto *value : {"soon", "-1", "2147483648"}) {
+    SCOPED_TRACE(value);
+    iqm::test_support::HttpStub http_stub;
+    http_stub.queue_get(429, "", {{"Retry-After", value}}).queue_get(200);
 
-  const auto response = iqm::http::Get("https://example.test/jobs",
-                                       std::nullopt, connection_pool);
-  const auto status = iqm::http::Handle_response(response);
-
-  EXPECT_EQ(status, QDMI_SUCCESS);
-  EXPECT_EQ(http_stub.sleep_durations(), std::vector<int>{30});
+    const auto response = iqm::http::Get("https://example.test/jobs",
+                                         std::nullopt, connection_pool);
+    EXPECT_EQ(iqm::http::Handle_response(response), QDMI_SUCCESS);
+    EXPECT_EQ(http_stub.sleep_durations(), std::vector<int>{30});
+  }
 }
 
 TEST(HttpClientTest, RetriesExhaustedForHttp429ReturnsInvalidArgument) {
@@ -680,6 +680,27 @@ TEST_F(RateLimitTest, AMalformedThresholdFallsBackToTheDefault) {
             std::string::npos);
 }
 
+TEST(HttpDeadline, RetryUsesEarlierOfRequestTimeoutAndCallerDeadline) {
+  using std::chrono::milliseconds;
+  constexpr milliseconds shorter{1500};
+  constexpr milliseconds longer{3000};
+  const cpr::ConnectionPool pool;
+  for (const auto &[timeout, time_left] :
+       {std::pair{shorter, longer}, std::pair{longer, shorter}}) {
+    iqm::test_support::HttpStub http;
+    const auto deadline = iqm::http::internal::Get_hooks().now() + time_left;
+    http.queue_post(429, "", {{"Retry-After", "1"}}).queue_post(200);
+
+    const auto response =
+        iqm::http::Post("https://example.test/jobs", std::nullopt, pool, "{}",
+                        timeout, nullptr, deadline);
+
+    EXPECT_EQ(response.status_code, 200);
+    EXPECT_EQ(http.post_timeouts(),
+              (std::vector<milliseconds>{shorter, milliseconds{500}}));
+  }
+}
+
 TEST(HttpDeadline, SubMillisecondRemainderDoesNotStartRequest) {
   // Hooks must record unexpected requests through their captured mutable this.
   // NOLINTNEXTLINE(misc-const-correctness)
@@ -689,8 +710,9 @@ TEST(HttpDeadline, SubMillisecondRemainderDoesNotStartRequest) {
       iqm::http::internal::Get_hooks().now() + std::chrono::microseconds{500};
   const auto response =
       iqm::http::Get("https://example.test", std::nullopt, pool,
-                     std::chrono::seconds{10}, deadline, nullptr);
+                     std::chrono::seconds{10}, nullptr, deadline);
   EXPECT_EQ(response.error.code, cpr::ErrorCode::OPERATION_TIMEDOUT);
+  EXPECT_EQ(iqm::http::Handle_response(response), QDMI_ERROR_TIMEOUT);
   EXPECT_TRUE(http.get_urls().empty());
 }
 
