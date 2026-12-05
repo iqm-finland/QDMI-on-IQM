@@ -42,7 +42,7 @@ if TYPE_CHECKING:
     ],
 )
 def test_reject_invalid_run_request_options(
-    offline_backend: IQMBackend, offline_submissions: list[dict], value: object
+    offline_backend: IQMBackend, offline_submissions: list[dict[str, Any]], value: object
 ) -> None:
     """Reject malformed or reserved fields before creating a device job."""
     with pytest.raises(CircuitValidationError):
@@ -50,7 +50,15 @@ def test_reject_invalid_run_request_options(
     assert not offline_submissions
 
 
-def test_run_request_defaults_and_overrides(offline_backend: IQMBackend, offline_submissions: list[dict]) -> None:
+def test_reserved_fields_reported_in_order(offline_backend: IQMBackend) -> None:
+    """Report all reserved fields in a stable order regardless of input order."""
+    with pytest.raises(CircuitValidationError, match="'run_request_options' cannot override calibration_set_id, shots"):
+        offline_backend.run(QuantumCircuit(1), run_request_options={"shots": 2, "calibration_set_id": "other"})
+
+
+def test_run_request_defaults_and_overrides(
+    offline_backend: IQMBackend, offline_submissions: list[dict[str, Any]]
+) -> None:
     """Forward one options object per native batch, preserving backend defaults."""
     defaults = {"dd_mode": "enabled", "future_server_field": {"nested": [1, True]}}
     circuit = QuantumCircuit(1, 1)

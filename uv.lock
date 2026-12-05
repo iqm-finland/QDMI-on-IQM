@@ -863,6 +863,7 @@ qiskit = [
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
     { name = "qiskit" },
     { name = "qiskit-algorithms" },
+    { name = "typing-extensions" },
 ]
 
 [package.dev-dependencies]
@@ -870,11 +871,13 @@ build = [
     { name = "scikit-build-core" },
 ]
 dev = [
+    { name = "coverage" },
     { name = "mqt-core", extra = ["pennylane", "qiskit"] },
     { name = "mqt-nox" },
     { name = "nox" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "pennylane" },
     { name = "pytest" },
     { name = "pytest-console-scripts" },
     { name = "pytest-cov" },
@@ -882,6 +885,7 @@ dev = [
     { name = "qiskit" },
     { name = "qiskit-algorithms" },
     { name = "scikit-build-core" },
+    { name = "typing-extensions" },
 ]
 docs = [
     { name = "cmake" },
@@ -900,6 +904,7 @@ docs = [
     { name = "sphinx-copybutton" },
     { name = "sphinx-design" },
     { name = "sphinx-llm" },
+    { name = "typing-extensions" },
 ]
 qiskit = [
     { name = "mqt-core", extra = ["qiskit"] },
@@ -907,17 +912,21 @@ qiskit = [
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "qiskit" },
     { name = "qiskit-algorithms" },
+    { name = "typing-extensions" },
 ]
 test = [
+    { name = "coverage" },
     { name = "mqt-core", extra = ["pennylane", "qiskit"] },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "pennylane" },
     { name = "pytest" },
     { name = "pytest-console-scripts" },
     { name = "pytest-cov" },
     { name = "pytest-xdist" },
     { name = "qiskit" },
     { name = "qiskit-algorithms" },
+    { name = "typing-extensions" },
 ]
 
 [package.metadata]
@@ -929,12 +938,14 @@ requires-dist = [
     { name = "numpy", marker = "python_full_version >= '3.15' and extra == 'qiskit'", specifier = ">=2.5.2" },
     { name = "qiskit", marker = "extra == 'qiskit'", specifier = ">=2.5" },
     { name = "qiskit-algorithms", marker = "extra == 'qiskit'", specifier = ">=0.4" },
+    { name = "typing-extensions", marker = "extra == 'qiskit'", specifier = ">=4.14" },
 ]
 provides-extras = ["pennylane", "qiskit"]
 
 [package.metadata.requires-dev]
 build = [{ name = "scikit-build-core", specifier = ">=1.1" }]
 dev = [
+    { name = "coverage" },
     { name = "mqt-core", extras = ["pennylane"], specifier = ">=4.2.1" },
     { name = "mqt-core", extras = ["qiskit"], specifier = ">=4.2.1" },
     { name = "mqt-nox", specifier = "~=1.0.2" },
@@ -943,6 +954,7 @@ dev = [
     { name = "numpy", marker = "python_full_version >= '3.13'", specifier = ">=2.1" },
     { name = "numpy", marker = "python_full_version >= '3.14'", specifier = ">=2.3.2" },
     { name = "numpy", marker = "python_full_version >= '3.15'", specifier = ">=2.5.2" },
+    { name = "pennylane" },
     { name = "pytest", specifier = ">=9.0.1" },
     { name = "pytest-console-scripts", specifier = ">=1.4.1" },
     { name = "pytest-cov", specifier = ">=7.1" },
@@ -950,6 +962,7 @@ dev = [
     { name = "qiskit", specifier = ">=2.5" },
     { name = "qiskit-algorithms", specifier = ">=0.4" },
     { name = "scikit-build-core", specifier = ">=1.1" },
+    { name = "typing-extensions", specifier = ">=4.14" },
 ]
 docs = [
     { name = "cmake", specifier = ">=3.28" },
@@ -969,6 +982,7 @@ docs = [
     { name = "sphinx-copybutton", specifier = ">=0.5.2" },
     { name = "sphinx-design", specifier = ">=0.7" },
     { name = "sphinx-llm", specifier = ">=1" },
+    { name = "typing-extensions", specifier = ">=4.14" },
 ]
 qiskit = [
     { name = "mqt-core", extras = ["qiskit"], specifier = ">=4.2.1" },
@@ -978,20 +992,24 @@ qiskit = [
     { name = "numpy", marker = "python_full_version >= '3.15'", specifier = ">=2.5.2" },
     { name = "qiskit", specifier = ">=2.5" },
     { name = "qiskit-algorithms", specifier = ">=0.4" },
+    { name = "typing-extensions", specifier = ">=4.14" },
 ]
 test = [
+    { name = "coverage" },
     { name = "mqt-core", extras = ["pennylane"], specifier = ">=4.2.1" },
     { name = "mqt-core", extras = ["qiskit"], specifier = ">=4.2.1" },
     { name = "numpy", specifier = ">=2.1" },
     { name = "numpy", marker = "python_full_version >= '3.13'", specifier = ">=2.1" },
     { name = "numpy", marker = "python_full_version >= '3.14'", specifier = ">=2.3.2" },
     { name = "numpy", marker = "python_full_version >= '3.15'", specifier = ">=2.5.2" },
+    { name = "pennylane" },
     { name = "pytest", specifier = ">=9.0.1" },
     { name = "pytest-console-scripts", specifier = ">=1.4.1" },
     { name = "pytest-cov", specifier = ">=7.1" },
     { name = "pytest-xdist", specifier = ">=3.8" },
     { name = "qiskit", specifier = ">=2.5" },
     { name = "qiskit-algorithms", specifier = ">=0.4" },
+    { name = "typing-extensions", specifier = ">=4.14" },
 ]
 
 [[package]]

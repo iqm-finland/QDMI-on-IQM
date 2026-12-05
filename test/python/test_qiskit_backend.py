@@ -63,7 +63,8 @@ def _stub_backend_construction(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any
     return captured
 
 
-def test_iqm_backend_uses_environment_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("selector", [None, ""])
+def test_iqm_backend_uses_environment_defaults(monkeypatch: pytest.MonkeyPatch, selector: str | None) -> None:
     """The backend should forward the canonical IQM environment variables."""
     captured = _stub_backend_construction(monkeypatch)
     monkeypatch.setenv("IQM_SERVER_URL", "https://canonical.example")
@@ -75,7 +76,7 @@ def test_iqm_backend_uses_environment_defaults(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setenv("IQM_QC_ALIAS", "legacy-qc-alias")
     environment_token = "environment-token"  # ruff:ignore[hardcoded-password-string]
 
-    IQMBackend()
+    IQMBackend(qc_id=selector, qc_alias=selector)
 
     assert captured["device"] is not None
     assert captured["opened_id"] == iqm_qiskit.IQM_QDMI_DEVICE_ID
@@ -218,7 +219,7 @@ def test_iqm_backend_propagates_disabled_device(monkeypatch: pytest.MonkeyPatch)
 
 def _skip_without_iqm_access() -> None:
     """Skip live tests when IQM credentials are unavailable."""
-    if not os.getenv("IQM_TOKEN") and not os.getenv("IQM_TOKENS_FILE"):
+    if not any(os.getenv(name) for name in ("IQM_TOKEN", "IQM_TOKENS_FILE")):
         pytest.skip(
             "Either IQM_TOKEN or IQM_TOKENS_FILE environment variable must be set to run live IQM backend tests."
         )

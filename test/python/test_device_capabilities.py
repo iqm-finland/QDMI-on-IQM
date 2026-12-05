@@ -44,7 +44,7 @@ BASE_PROGRAM_FORMATS = {ProgramFormat.QIR_BASE_STRING, ProgramFormat.IQM_JSON}
 
 def _skip_without_iqm_access() -> None:
     """Skip live tests when IQM credentials are unavailable."""
-    if not os.getenv("IQM_TOKEN") and not os.getenv("IQM_TOKENS_FILE"):
+    if not any(os.getenv(name) for name in ("IQM_TOKEN", "IQM_TOKENS_FILE")):
         pytest.skip(
             "Either IQM_TOKEN or IQM_TOKENS_FILE environment variable must be set to run live IQM backend tests."
         )
@@ -63,7 +63,7 @@ def device(backend: IQMBackend) -> Device:
 
     It resolves the same environment the backend resolves.
     """
-    tokens_file = os.getenv("IQM_TOKENS_FILE")
+    tokens_file = os.getenv("IQM_TOKENS_FILE", "")
     del backend
     return open_device(
         IQM_QDMI_DEVICE_ID,
