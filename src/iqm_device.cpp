@@ -31,6 +31,7 @@
 #include "iqm_auth.hpp"
 #include "logging.hpp"
 
+#include "cpr/bearer.h"
 #include "cpr/connection_pool.h"
 #include "cpr/response.h"
 #include "nlohmann/json.hpp"
@@ -1162,33 +1163,10 @@ Iteration_deadline(std::chrono::milliseconds timeout,
   return std::min(deadline.value_or(request_deadline), request_deadline);
 }
 
-/// Send one reservation operation using the owning session's credentials and
-/// quota.
-int Request_iteration(
-    IQM_QDMI_Device_Job job, const iqm::API_ENDPOINT endpoint,
-    const std::string &body = "",
-    std::optional<Job_wait_clock::time_point> deadline = std::nullopt) {
-  auto &session = *job->session_;
-  auto timeout = session.request_timeout_explicit_
-                     ? session.request_timeout_
-                     : RESERVATION_REQUEST_TIMEOUT;
-  if (endpoint == iqm::API_ENDPOINT::END_ITERATION && Owns_iteration(job)) {
-    timeout = std::min(timeout, RESERVATION_REQUEST_TIMEOUT);
-  }
-  const auto limit = Iteration_deadline(timeout, deadline);
-  const auto url = session.api_config_->url(endpoint, Job_id(job));
-  const auto token = session.token_manager_->get_bearer_token();
-  const bool create = endpoint == iqm::API_ENDPOINT::CREATE_ITERATION;
-  const bool inspect = endpoint == iqm::API_ENDPOINT::GET_ITERATION;
-  if (!inspect) {
-    // A lost response can still mean the server accepted the operation.
-    job->status_ = create ? QDMI_JOB_STATUS_FAILED : QDMI_JOB_STATUS_SUBMITTED;
-  }
-  const auto response =
-      inspect ? iqm::http::Get(url, token, *session.connection_pool_, timeout,
-                               &session.rate_limit_, limit)
-              : iqm::http::Post(url, token, *session.connection_pool_, body,
-                                timeout, &session.rate_limit_, limit);
+int Handle_iteration_response(IQM_QDMI_Device_Job job,
+                              iqm::API_ENDPOINT endpoint,
+                              const cpr::Response &response,
+                              const std::optional<cpr::Bearer> &token) {
   // Even a partial create response can identify the reservation that needs
   // cleanup.
   const auto error = response.status_code / 100 == 2
@@ -1198,7 +1176,7 @@ int Request_iteration(
       response, iqm::http::ERROR_LOG_POLICY::LOG_SANITIZED, token, error);
   if (status != QDMI_SUCCESS) {
     const auto &id = Job_id(job);
-    if (create && id.empty() &&
+    if (endpoint == iqm::API_ENDPOINT::CREATE_ITERATION && id.empty() &&
         (response.error || response.status_code / 100 != 4)) {
       LOG_ERROR("No confirmed reservation ID (creation_uncertain=true)");
     } else if (!id.empty()) {
@@ -1206,6 +1184,59 @@ int Request_iteration(
     }
   }
   return status;
+}
+
+std::chrono::milliseconds Reservation_timeout(const Session_state &session) {
+  return session.request_timeout_explicit_ ? session.request_timeout_
+                                           : RESERVATION_REQUEST_TIMEOUT;
+}
+
+int Check_iteration(
+    IQM_QDMI_Device_Job job,
+    std::optional<Job_wait_clock::time_point> deadline = std::nullopt) {
+  constexpr auto endpoint = iqm::API_ENDPOINT::GET_ITERATION;
+  auto &session = *job->session_;
+  const auto timeout = Reservation_timeout(session);
+  const auto limit = Iteration_deadline(timeout, deadline);
+  const auto url = session.api_config_->url(endpoint, Job_id(job));
+  const auto token = session.token_manager_->get_bearer_token();
+  const auto response = iqm::http::Get(url, token, *session.connection_pool_,
+                                       timeout, &session.rate_limit_, limit);
+  return Handle_iteration_response(job, endpoint, response, token);
+}
+
+int Post_iteration(IQM_QDMI_Device_Job job, iqm::API_ENDPOINT endpoint,
+                   const std::string &body, std::chrono::milliseconds timeout) {
+  auto &session = *job->session_;
+  const auto limit = Iteration_deadline(timeout, std::nullopt);
+  const auto url = session.api_config_->url(endpoint, Job_id(job));
+  const auto token = session.token_manager_->get_bearer_token();
+  // A lost response can still mean the server accepted the operation.
+  job->status_ = endpoint == iqm::API_ENDPOINT::CREATE_ITERATION
+                     ? QDMI_JOB_STATUS_FAILED
+                     : QDMI_JOB_STATUS_SUBMITTED;
+  const auto response =
+      iqm::http::Post(url, token, *session.connection_pool_, body, timeout,
+                      &session.rate_limit_, limit);
+  return Handle_iteration_response(job, endpoint, response, token);
+}
+
+int Create_iteration(IQM_QDMI_Device_Job job, nlohmann::json &program) {
+  if (program.contains("idle_timeout_seconds") &&
+      program["idle_timeout_seconds"] == 0) {
+    program.erase("idle_timeout_seconds");
+  }
+  program["qc"] = *job->session_->quantum_computer_id_;
+  return Post_iteration(job, iqm::API_ENDPOINT::CREATE_ITERATION,
+                        program.dump(), Reservation_timeout(*job->session_));
+}
+
+int End_iteration(IQM_QDMI_Device_Job job) {
+  auto timeout = Reservation_timeout(*job->session_);
+  if (Owns_iteration(job)) {
+    timeout = std::min(timeout, RESERVATION_REQUEST_TIMEOUT);
+  }
+  return Post_iteration(job, iqm::API_ENDPOINT::END_ITERATION, "", timeout);
 }
 
 int Set_job_status(IQM_QDMI_Device_Job job, const nlohmann::json &response) {
@@ -1327,8 +1358,7 @@ int IQM_QDMI_device_session_retrieve_device_job_by_id(
         !job_status_response.error && job_status_response.status_code == 404;
     if (circuit_not_found && Canonical_uuid(job_id)) {
       retrieved_job->program_format_ = QDMI_PROGRAM_FORMAT_CUSTOM1;
-      if (const auto status = Request_iteration(
-              retrieved_job.get(), iqm::API_ENDPOINT::GET_ITERATION);
+      if (const auto status = Check_iteration(retrieved_job.get());
           status != QDMI_SUCCESS) {
         return status;
       }
@@ -1401,7 +1431,7 @@ void IQM_QDMI_device_job_free(IQM_QDMI_Device_Job job) {
   const std::unique_ptr<IQM_QDMI_Device_Job_impl_d> handle{job};
   if (job != nullptr && Owns_iteration(job) && !Is_job_done(job)) {
     try {
-      Request_iteration(job, iqm::API_ENDPOINT::END_ITERATION);
+      End_iteration(job);
     } catch (...) {
       // Report the recoverable ID even when allocating the diagnostic failed.
       // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg)
@@ -1797,15 +1827,9 @@ int IQM_QDMI_device_job_submit(IQM_QDMI_Device_Job job) try {
         nlohmann::json::parse(Program_contents(job->programs_.front()));
     if (const auto end = program.find("end"); end != program.end()) {
       job->job_id_ = end->get<std::string>();
-      return Request_iteration(job, iqm::API_ENDPOINT::END_ITERATION);
+      return End_iteration(job);
     }
-    if (program.contains("idle_timeout_seconds") &&
-        program["idle_timeout_seconds"] == 0) {
-      program.erase("idle_timeout_seconds");
-    }
-    program["qc"] = *job->session_->quantum_computer_id_;
-    return Request_iteration(job, iqm::API_ENDPOINT::CREATE_ITERATION,
-                             program.dump());
+    return Create_iteration(job, program);
   }
   if (job->program_format_ == QDMI_PROGRAM_FORMAT_IQMJSON ||
       job->program_format_ == QDMI_PROGRAM_FORMAT_QIRBASESTRING) {
@@ -1916,8 +1940,7 @@ int Check_job(IQM_QDMI_Device_Job job, QDMI_Job_Status *status,
     return QDMI_SUCCESS;
   }
   if (Is_reservation(job)) {
-    const auto result =
-        Request_iteration(job, iqm::API_ENDPOINT::GET_ITERATION, "", deadline);
+    const auto result = Check_iteration(job, deadline);
     if (result == QDMI_SUCCESS) {
       *status = job->status_;
     }

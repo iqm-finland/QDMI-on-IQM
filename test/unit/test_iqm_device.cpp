@@ -3053,10 +3053,11 @@ TEST_F(ReservationJobTest, TimedOutCreateKeepsConfirmedIdForCleanup) {
 
 TEST_F(ReservationJobTest, ExplicitEndDoesNotIssueAnotherEndWhenFreed) {
   ASSERT_EQ(set_command(job, nlohmann::json{{"end", ID}}.dump()), QDMI_SUCCESS);
-  http_stub.queue_post(202).queue_get(200, reply("active"));
+  http_stub.queue_post(202).queue_get(202).queue_get(200, reply("active"));
   ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
   EXPECT_EQ(QDMIClient::get_job_id(job), ID);
   QDMI_Job_Status state{};
+  EXPECT_EQ(IQM_QDMI_device_job_check(job, &state), QDMI_ERROR_FATAL);
   ASSERT_EQ(IQM_QDMI_device_job_check(job, &state), QDMI_SUCCESS);
   EXPECT_EQ(state, QDMI_JOB_STATUS_RUNNING);
   IQM_QDMI_device_job_free(job);
