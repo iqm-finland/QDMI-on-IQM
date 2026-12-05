@@ -550,8 +550,9 @@ These steps correspond to the initialization sequence described in the
   queried.
 - `GET_JOB_ARTIFACT_MEASUREMENTS`: Fetched when individual shot results are
   queried.
-- `CANCEL_JOB` or `ABORT_CALIBRATION_JOB`: Called when
-  `IQM_QDMI_device_job_cancel` is invoked.
+- `CANCEL_JOB`, `ABORT_CALIBRATION_JOB`, or `END_ITERATION`: Called by
+  `IQM_QDMI_device_job_cancel` for circuits, calibration jobs, and reservations,
+  respectively.
 
 **When Queue Length Is Queried:**
 

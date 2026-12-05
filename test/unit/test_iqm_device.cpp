@@ -2914,21 +2914,19 @@ TEST_F(ReservationJobTest, ValidatesOneReservationCommandBeforeNetwork) {
   EXPECT_EQ(IQM_QDMI_device_job_set_programs(job, QDMI_PROGRAM_FORMAT_CUSTOM1,
                                              2, nullptr, nullptr),
             QDMI_ERROR_INVALIDARGUMENT);
-  for (
-      const auto *invalid : {
-          "{}",
-          "null",
-          "?",
-          R"({"max_duration_seconds":60}garbage)",
-          R"({"max_duration_seconds":0})",
-          R"({"max_duration_seconds":2701})",
-          R"({"max_duration_seconds":false})",
-          R"({"max_duration_seconds":60,"idle_timeout_seconds":false})",
-          R"({"max_duration_seconds":60,"idle_timeout_seconds":61})",
-          R"({"max_duration_seconds":60,"unexpected":1})",
-          R"({"end":"../../other"})",
-          R"({"end":"12345678-1234-1234-abcd-123456789abc","max_duration_seconds":1})",
-      }) {
+  for (const auto *invalid : {
+           "{}",
+           "null",
+           "?",
+           R"({"max_duration_seconds":60}garbage)",
+           R"({"max_duration_seconds":0})",
+           R"({"max_duration_seconds":2701})",
+           R"({"max_duration_seconds":false})",
+           R"({"max_duration_seconds":60,"idle_timeout_seconds":false})",
+           R"({"max_duration_seconds":60,"idle_timeout_seconds":61})",
+           R"({"max_duration_seconds":60,"unexpected":1})",
+           R"({"end":"12345678-1234-1234-abcd-123456789abc"})",
+       }) {
     EXPECT_EQ(set_command(job, invalid), QDMI_ERROR_INVALIDARGUMENT) << invalid;
   }
   EXPECT_EQ(set_command(job, CREATE), QDMI_SUCCESS);
@@ -2941,12 +2939,15 @@ TEST_F(ReservationJobTest, ValidatesOneReservationCommandBeforeNetwork) {
   EXPECT_TRUE(http_stub.post_urls().empty());
 }
 
-TEST_F(ReservationJobTest, ReservationTransitionsFromWaitingToActive) {
+TEST_F(ReservationJobTest, CancelRequestsGracefulEndOfAnActiveReservation) {
   ASSERT_EQ(set_command(job, CREATE), QDMI_SUCCESS);
+  EXPECT_EQ(IQM_QDMI_device_job_cancel(job), QDMI_ERROR_INVALIDARGUMENT);
   http_stub.queue_post(429, "", {{"Retry-After", "1"}})
       .queue_post(200, reply("waiting"))
       .queue_get(200, reply("waiting"))
       .queue_get(200, reply("active"))
+      .queue_post(202)
+      .queue_get(202)
       .queue_get(200, reply("completed"));
   ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
   EXPECT_EQ(QDMIClient::get_job_id(job), ID);
@@ -2959,8 +2960,12 @@ TEST_F(ReservationJobTest, ReservationTransitionsFromWaitingToActive) {
   EXPECT_EQ(state, QDMI_JOB_STATUS_QUEUED);
   ASSERT_EQ(IQM_QDMI_device_job_check(job, &state), QDMI_SUCCESS);
   EXPECT_EQ(state, QDMI_JOB_STATUS_RUNNING);
+  ASSERT_EQ(IQM_QDMI_device_job_cancel(job), QDMI_SUCCESS);
+  EXPECT_TRUE(http_stub.post_urls().back().ends_with(std::string{ID} + "/end"));
+  EXPECT_EQ(IQM_QDMI_device_job_check(job, &state), QDMI_ERROR_FATAL);
   EXPECT_EQ(IQM_QDMI_device_job_wait(job, 3), QDMI_SUCCESS);
-  EXPECT_EQ(IQM_QDMI_device_job_cancel(job), QDMI_ERROR_NOTSUPPORTED);
+  ASSERT_EQ(IQM_QDMI_device_job_check(job, &state), QDMI_SUCCESS);
+  EXPECT_EQ(state, QDMI_JOB_STATUS_DONE);
   EXPECT_EQ(IQM_QDMI_device_job_get_results(job, 0, QDMI_JOB_RESULT_SHOTS, 0,
                                             nullptr, nullptr),
             QDMI_ERROR_NOTSUPPORTED);
@@ -2968,7 +2973,7 @@ TEST_F(ReservationJobTest, ReservationTransitionsFromWaitingToActive) {
 
 TEST_F(ReservationJobTest, OnlyTheOwnerEndsTheReservationAfterSessionClose) {
   ASSERT_EQ(set_command(job, CREATE), QDMI_SUCCESS);
-  http_stub.queue_post(200, reply("active")).queue_post_connection_error();
+  http_stub.queue_post(200, reply("active"));
   ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
   EXPECT_EQ(http_stub.post_timeouts().back(), std::chrono::seconds{30});
   IQM_QDMI_Device_Job recovered = nullptr;
@@ -2981,11 +2986,15 @@ TEST_F(ReservationJobTest, OnlyTheOwnerEndsTheReservationAfterSessionClose) {
   EXPECT_EQ(QDMIClient::get_job_id(recovered), ID);
   IQM_QDMI_device_session_free(session);
   session = nullptr;
+  http_stub.queue_post(403);
+  EXPECT_EQ(IQM_QDMI_device_job_cancel(recovered), QDMI_ERROR_PERMISSIONDENIED);
+  EXPECT_TRUE(http_stub.post_urls().back().ends_with(std::string{ID} + "/end"));
   IQM_QDMI_device_job_free(recovered);
-  ASSERT_EQ(http_stub.post_urls().size(), 1U);
+  ASSERT_EQ(http_stub.post_urls().size(), 2U);
+  http_stub.queue_post_connection_error();
   IQM_QDMI_device_job_free(job);
   job = nullptr;
-  ASSERT_EQ(http_stub.post_urls().size(), 2U);
+  ASSERT_EQ(http_stub.post_urls().size(), 3U);
   EXPECT_TRUE(http_stub.post_urls().back().ends_with(std::string{ID} + "/end"));
   EXPECT_EQ(http_stub.post_connection_pools().front(),
             http_stub.post_connection_pools().back());
@@ -3033,7 +3042,6 @@ TEST_F(ReservationJobTest, MalformedStatusPreservesConfirmedIdAndOwnership) {
 }
 
 TEST_F(ReservationJobTest, TimedOutCreateKeepsConfirmedIdForCleanup) {
-  ASSERT_EQ(set_command(job, CREATE), QDMI_SUCCESS);
   http_stub.queue_post(200, reply("completed")).queue_post(202);
   auto &post = iqm::http::internal::Get_hooks().post;
   post = [perform = post](const auto &...args) {
@@ -3043,26 +3051,17 @@ TEST_F(ReservationJobTest, TimedOutCreateKeepsConfirmedIdForCleanup) {
     }
     return response;
   };
-  EXPECT_EQ(IQM_QDMI_device_job_submit(job), QDMI_ERROR_TIMEOUT);
-  EXPECT_EQ(QDMIClient::get_job_id(job), ID);
-  IQM_QDMI_device_job_free(job);
-  job = nullptr;
+  EXPECT_THROW(
+      {
+        const auto owner = QDMIClient{session}.prepare_job(
+            CREATE, QDMI_PROGRAM_FORMAT_CUSTOM1);
+        EXPECT_EQ(IQM_QDMI_device_job_submit(owner.get()), QDMI_ERROR_TIMEOUT);
+        EXPECT_EQ(QDMIClient::get_job_id(owner.get()), ID);
+        throw std::runtime_error("client abandons the reservation");
+      },
+      std::runtime_error);
   ASSERT_EQ(http_stub.post_urls().size(), 2U);
   EXPECT_TRUE(http_stub.post_urls().back().ends_with("/end"));
-}
-
-TEST_F(ReservationJobTest, ExplicitEndDoesNotIssueAnotherEndWhenFreed) {
-  ASSERT_EQ(set_command(job, nlohmann::json{{"end", ID}}.dump()), QDMI_SUCCESS);
-  http_stub.queue_post(202).queue_get(202).queue_get(200, reply("active"));
-  ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
-  EXPECT_EQ(QDMIClient::get_job_id(job), ID);
-  QDMI_Job_Status state{};
-  EXPECT_EQ(IQM_QDMI_device_job_check(job, &state), QDMI_ERROR_FATAL);
-  ASSERT_EQ(IQM_QDMI_device_job_check(job, &state), QDMI_SUCCESS);
-  EXPECT_EQ(state, QDMI_JOB_STATUS_RUNNING);
-  IQM_QDMI_device_job_free(job);
-  job = nullptr;
-  EXPECT_EQ(http_stub.post_urls().size(), 1U);
 }
 
 TEST_F(ReservationJobTest, TerminalStatesAreCachedWithoutCleanupTraffic) {
@@ -3079,6 +3078,8 @@ TEST_F(ReservationJobTest, TerminalStatesAreCachedWithoutCleanupTraffic) {
     QDMI_Job_Status status{};
     EXPECT_EQ(IQM_QDMI_device_job_check(owner.get(), &status), QDMI_SUCCESS);
     EXPECT_EQ(status, mapped);
+    EXPECT_EQ(IQM_QDMI_device_job_cancel(owner.get()),
+              QDMI_ERROR_INVALIDARGUMENT);
     EXPECT_EQ(IQM_QDMI_device_job_wait(owner.get(), 1), QDMI_SUCCESS);
     EXPECT_EQ(http_stub.get_urls().size(), reads);
   }
@@ -4130,6 +4131,8 @@ TEST_F(DeviceIntegrationMockTest,
             std::chrono::milliseconds{timeout_ms});
   http_stub.queue_post(200);
   ASSERT_EQ(IQM_QDMI_device_job_cancel(job.get()), QDMI_SUCCESS);
+  EXPECT_TRUE(
+      http_stub.post_urls().back().ends_with("/jobs/iteration-job/cancel"));
   EXPECT_EQ(http_stub.post_timeouts().back(),
             std::chrono::milliseconds{timeout_ms});
 }

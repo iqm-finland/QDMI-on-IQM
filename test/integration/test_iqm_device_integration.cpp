@@ -975,16 +975,11 @@ TEST_F(QDMIIntegrationTest, ReservationLifecycle) {
     flip = zeros >= ones;
   }
 
-  const auto end = client.prepare_job(nlohmann::json{{"end", id}}.dump(),
-                                      QDMI_PROGRAM_FORMAT_CUSTOM1);
-  ASSERT_EQ(IQM_QDMI_device_job_submit(end.get()), QDMI_SUCCESS);
-  const auto terminal = wait_for_done(end.get(), 30);
+  ASSERT_EQ(IQM_QDMI_device_job_cancel(owner.get()), QDMI_SUCCESS);
+  const auto terminal = wait_for_done(owner.get(), 30);
   ASSERT_TRUE(terminal == QDMI_JOB_STATUS_DONE ||
               terminal == QDMI_JOB_STATUS_CANCELED)
       << terminal;
-  QDMI_Job_Status state{};
-  ASSERT_EQ(IQM_QDMI_device_job_check(owner.get(), &state), QDMI_SUCCESS);
-  ASSERT_EQ(state, terminal);
 
   ASSERT_EQ(prepare_circuit(false), QDMI_SUCCESS);
   EXPECT_EQ(IQM_QDMI_device_job_submit(jobs.back()),
