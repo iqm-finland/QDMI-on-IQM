@@ -945,7 +945,7 @@ provides-extras = ["pennylane", "qiskit"]
 [package.metadata.requires-dev]
 build = [{ name = "scikit-build-core", specifier = ">=1.1" }]
 dev = [
-    { name = "coverage" },
+    { name = "coverage", specifier = ">=7.15.4" },
     { name = "mqt-core", extras = ["pennylane"], specifier = ">=4.2.1" },
     { name = "mqt-core", extras = ["qiskit"], specifier = ">=4.2.1" },
     { name = "mqt-nox", specifier = "~=1.0.2" },
@@ -954,7 +954,7 @@ dev = [
     { name = "numpy", marker = "python_full_version >= '3.13'", specifier = ">=2.1" },
     { name = "numpy", marker = "python_full_version >= '3.14'", specifier = ">=2.3.2" },
     { name = "numpy", marker = "python_full_version >= '3.15'", specifier = ">=2.5.2" },
-    { name = "pennylane" },
+    { name = "pennylane", specifier = ">=0.45.1" },
     { name = "pytest", specifier = ">=9.0.1" },
     { name = "pytest-console-scripts", specifier = ">=1.4.1" },
     { name = "pytest-cov", specifier = ">=7.1" },
@@ -995,14 +995,14 @@ qiskit = [
     { name = "typing-extensions", specifier = ">=4.14" },
 ]
 test = [
-    { name = "coverage" },
+    { name = "coverage", specifier = ">=7.15.4" },
     { name = "mqt-core", extras = ["pennylane"], specifier = ">=4.2.1" },
     { name = "mqt-core", extras = ["qiskit"], specifier = ">=4.2.1" },
     { name = "numpy", specifier = ">=2.1" },
     { name = "numpy", marker = "python_full_version >= '3.13'", specifier = ">=2.1" },
     { name = "numpy", marker = "python_full_version >= '3.14'", specifier = ">=2.3.2" },
     { name = "numpy", marker = "python_full_version >= '3.15'", specifier = ">=2.5.2" },
-    { name = "pennylane" },
+    { name = "pennylane", specifier = ">=0.45.1" },
     { name = "pytest", specifier = ">=9.0.1" },
     { name = "pytest-console-scripts", specifier = ">=1.4.1" },
     { name = "pytest-cov", specifier = ">=7.1" },

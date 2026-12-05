@@ -27,7 +27,6 @@ from threading import Thread
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from typing_extensions import override
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -54,6 +53,8 @@ def offline_backend(
     Yields:
         A backend backed by the local HTTP server.
     """
+    from typing_extensions import override  # ruff: ignore[import-outside-top-level]
+
     from iqm.qdmi.qiskit import IQMBackend  # ruff: ignore[import-outside-top-level]
 
     metadata = json.loads((Path(__file__).parent / "fixtures/initialization.json").read_text())

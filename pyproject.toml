@@ -91,9 +91,9 @@ dev = [
   "nox>=2026.10.20",
 ]
 test = [
-  "coverage",
+  "coverage>=7.15.4",
   "mqt-core[pennylane]>=4.2.1",
-  "pennylane",
+  "pennylane>=0.45.1",
   "pytest>=9.0.1",
   "pytest-console-scripts>=1.4.1",
   "pytest-cov>=7.1",
