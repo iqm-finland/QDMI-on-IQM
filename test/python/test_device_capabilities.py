@@ -38,7 +38,7 @@ from iqm.qdmi.qiskit import IQMBackend
 
 pytestmark = pytest.mark.live
 
-BASE_PROGRAM_FORMATS = {ProgramFormat.QIR_BASE_STRING, ProgramFormat.IQM_JSON, ProgramFormat.CUSTOM2}
+BASE_PROGRAM_FORMATS = {ProgramFormat.QIR_BASE_STRING, ProgramFormat.IQM_JSON, ProgramFormat.CUSTOM1}
 
 
 def _skip_without_iqm_access() -> None:

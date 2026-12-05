@@ -49,6 +49,9 @@ enum class ERROR_LOG_POLICY : uint8_t {
   LOG_AS_ERROR,
   /// Log errors at DEBUG level
   LOG_AS_DEBUG,
+  /// Log only selected diagnostic fields, escaping text and redacting the
+  /// bearer.
+  LOG_SANITIZED,
 };
 
 /**
@@ -79,13 +82,16 @@ struct Rate_limit_budget {
  * rate-limit retries.
  * @param rate_limit Quota the calling session last saw, updated in place.
  * A request belonging to no session passes nullptr and relies on Retry-After.
+ * @param deadline Optional earlier cutoff for all attempts and quota waits.
  * @return CPR response object.
  */
-cpr::Response Get(const cpr::Url &url,
-                  const std::optional<cpr::Bearer> &bearer_token,
-                  const cpr::ConnectionPool &connection_pool,
-                  std::chrono::milliseconds timeout = std::chrono::hours{1},
-                  Rate_limit_budget *rate_limit = nullptr);
+cpr::Response
+Get(const cpr::Url &url, const std::optional<cpr::Bearer> &bearer_token,
+    const cpr::ConnectionPool &connection_pool,
+    std::chrono::milliseconds timeout = std::chrono::hours{1},
+    Rate_limit_budget *rate_limit = nullptr,
+    std::optional<std::chrono::steady_clock::time_point> deadline =
+        std::nullopt);
 
 /// @brief Perform an HTTP POST request with a JSON content type and body.
 ///
@@ -100,40 +106,32 @@ cpr::Response Get(const cpr::Url &url,
 /// rate-limit retries.
 /// @param rate_limit Quota the calling session last saw, updated in place.
 /// A request belonging to no session passes nullptr and relies on Retry-After.
-/// @param follow_redirects Whether to follow server redirects.
+/// @param deadline Optional earlier cutoff for all attempts and quota waits.
 /// @return CPR response object.
 cpr::Response
 Post(const cpr::Url &url, const std::optional<cpr::Bearer> &bearer_token,
      const cpr::ConnectionPool &connection_pool, std::string_view data,
      std::chrono::milliseconds timeout = std::chrono::hours{1},
-     Rate_limit_budget *rate_limit = nullptr, bool follow_redirects = true);
+     Rate_limit_budget *rate_limit = nullptr,
+     std::optional<std::chrono::steady_clock::time_point> deadline =
+         std::nullopt);
 
 /**
  * @brief Classify an HTTP response and log diagnostics.
  *
+ * @param response The complete HTTP response, including any transport error.
+ * @param error_log_policy Controls which diagnostics may be logged and at what
+ * level.
+ * @param bearer Credential to redact from sanitized diagnostics, when
+ * configured.
+ * @param validation_error A payload error that makes an HTTP success unusable.
  * @return The mapped QDMI status code.
  */
 QDMI_STATUS Handle_response(
     const cpr::Response &response,
-    ERROR_LOG_POLICY error_log_policy = ERROR_LOG_POLICY::LOG_AS_ERROR);
-
-/// @brief GET with an attempt cap and absolute operation deadline; no
-/// redirects.
-cpr::Response Get(const cpr::Url &url,
-                  const std::optional<cpr::Bearer> &bearer_token,
-                  const cpr::ConnectionPool &connection_pool,
-                  std::chrono::milliseconds request_timeout,
-                  std::chrono::steady_clock::time_point deadline,
-                  Rate_limit_budget *rate_limit);
-/// @brief POST with an attempt cap and absolute operation deadline; no
-/// redirects.
-cpr::Response Post(const cpr::Url &url,
-                   const std::optional<cpr::Bearer> &bearer_token,
-                   const cpr::ConnectionPool &connection_pool,
-                   std::string_view data,
-                   std::chrono::milliseconds request_timeout,
-                   std::chrono::steady_clock::time_point deadline,
-                   Rate_limit_budget *rate_limit);
+    ERROR_LOG_POLICY error_log_policy = ERROR_LOG_POLICY::LOG_AS_ERROR,
+    const std::optional<cpr::Bearer> &bearer = std::nullopt,
+    const std::string &validation_error = {});
 
 namespace internal {
 /// Resolve CURL_CA_BUNDLE, then SSL_CERT_FILE, then a readable Linux system
@@ -180,14 +178,13 @@ struct Hooks {
   std::function<cpr::Response(
       const cpr::Url &url, const std::optional<cpr::Bearer> &bearer_token,
       const cpr::ConnectionPool &connection_pool, const cpr::Header &headers,
-      std::chrono::milliseconds timeout, bool follow_redirects)>
+      std::chrono::milliseconds timeout)>
       get;
   /// Hook for POST requests.
   std::function<cpr::Response(
       const cpr::Url &url, const std::optional<cpr::Bearer> &bearer_token,
       const cpr::ConnectionPool &connection_pool, const cpr::Header &headers,
-      std::string_view body, std::chrono::milliseconds timeout,
-      bool follow_redirects)>
+      std::string_view body, std::chrono::milliseconds timeout)>
       post;
   /// Hook for retry and job-polling delays.
   std::function<void(std::chrono::milliseconds)> sleep;

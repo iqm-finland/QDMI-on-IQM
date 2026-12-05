@@ -31,6 +31,7 @@ the idle timeout or set it to zero for the server default. A positive idle
 timeout must fit within the maximum duration.
 
 ```c
+#include <iqm_qdmi/custom.h>
 #include <iqm_qdmi/device.h>
 #include <string.h>
 
@@ -42,7 +43,7 @@ const size_t sizes[] = {sizeof(request)};
 int status = IQM_QDMI_device_session_create_device_job(session, &owner);
 if (status == QDMI_SUCCESS)
     status = IQM_QDMI_device_job_set_programs(
-        owner, QDMI_PROGRAM_FORMAT_CUSTOM2, 1, sizes, programs);
+        owner, IQM_QDMI_PROGRAM_FORMAT_RESERVATION, 1, sizes, programs);
 if (status == QDMI_SUCCESS)
     status = IQM_QDMI_device_job_submit(owner);
 
@@ -65,7 +66,7 @@ request to IQM immediately.
 ```c
 if (status == QDMI_SUCCESS)
     status = IQM_QDMI_device_job_set_parameter(
-        circuit, QDMI_DEVICE_JOB_PARAMETER_CUSTOM2, strlen(id) + 1, id);
+        circuit, IQM_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ID, strlen(id) + 1, id);
 if (status == QDMI_SUCCESS)
     status = IQM_QDMI_device_job_submit(circuit);
 ```
@@ -81,20 +82,22 @@ reservation to end.
 
 ### End the reservation
 
-When the loop finishes, submit another `QDMI_PROGRAM_FORMAT_CUSTOM2` job with
-`{"end":"<uuid>"}`. Running work can finish. Use `job_wait` with a finite
-timeout on `owner` to confirm termination, then free both handles with
-`IQM_QDMI_device_job_free`. From a fresh session, wait on the end job instead.
-Freeing the owner of an open reservation requests graceful end on a best-effort
-basis, with a 30-second HTTP budget.
+When the loop finishes, free the owning reservation job with
+`IQM_QDMI_device_job_free(owner)`. This requests a graceful end and gives
+running work time to finish. Cleanup is best effort, with a 30-second HTTP
+budget. To confirm that the reservation ended, call
+`IQM_QDMI_device_job_cancel(owner)` first, then `job_wait` with a finite timeout
+before freeing the handle.
 
 ## Handle failures
 
-If your process restarts, open a fresh session on the same target and retrieve
-the reservation with `IQM_QDMI_device_session_retrieve_device_job_by_id`. If it
-is still open, use the saved ID to [end it](#end-the-reservation). Freeing a
-retrieved handle only releases that handle. Keep the ID until IQM reports
-`DONE`, `CANCELED`, or `FAILED`.
+A C++ owner that frees its handle on scope exit also requests an end during
+exception unwinding. A process crash can bypass this cleanup. IQM still enforces
+the reservation's idle timeout and maximum duration after activation. To end it
+sooner after a restart, open a session on the same target, retrieve the
+reservation by its saved UUID with
+`IQM_QDMI_device_session_retrieve_device_job_by_id`, and cancel it if it is
+still open. Freeing a retrieved handle only releases that handle.
 
 If creation reports an error, check whether the owner still exposes a UUID and
 save it for cleanup. If the request may have reached IQM and you have no UUID,

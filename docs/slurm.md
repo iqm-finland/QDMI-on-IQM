@@ -93,8 +93,9 @@ srun --partition=quantum --licenses=iqm.emerald.mock:1 \
 After Slurm grants the resource, the workload submits a 60-second reservation
 job and saves its UUID on shared storage. It attaches that ID to the first
 circuit immediately and uses the result to choose the second circuit. Both
-circuits have their own job handles. The workload requests graceful end and
-confirms termination.
+circuits have their own job handles. After reading the second result, the
+workload cancels the reservation job and waits on the same handle for IQM to
+confirm termination.
 
 Check the allocation state, exit code, and granted license for the past week:
 
@@ -130,10 +131,11 @@ uses the same server and Emerald mock as the original task.
 )
 ```
 
-Cleanup removes each saved ID after confirming that its reservation has ended.
-If cleanup exits nonzero, keep the file and retry. If creation was interrupted
-or reported as uncertain and no ID was saved, ask the service administrator to
-reconcile the reservation before creating another. See
+Cleanup retrieves each saved job by UUID, verifies its reservation format, and
+cancels it if it is still open. It removes the UUID after confirming that the
+reservation has ended. If cleanup exits nonzero, keep the file and retry. If
+creation was interrupted or reported as uncertain and no ID was saved, ask the
+service administrator to reconcile the reservation before creating another. See
 [Handle failures](iteration-mode.md#handle-failures).
 
 This proof of concept uses one fixed mock resource. Site deployment requires
