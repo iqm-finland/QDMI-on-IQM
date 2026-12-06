@@ -12,7 +12,7 @@ development package; no QDMI driver library is linked into the device.
 
 | Dependency      | Version                         | License                        | Purpose                        |
 | :-------------- | :------------------------------ | :----------------------------- | :----------------------------- |
-| [QDMI]          | 1.4.0                           | Apache-2.0 WITH LLVM-exception | Device interface and headers   |
+| [QDMI]          | 1.4.1                           | Apache-2.0 WITH LLVM-exception | Device interface and headers   |
 | [nlohmann/json] | 3.12.0                          | MIT                            | JSON parsing and serialization |
 | [CPR]           | 1.15.1                          | MIT                            | C++ HTTP client                |
 | [curl]          | 8.23.0; system version on macOS | curl                           | HTTP transport                 |

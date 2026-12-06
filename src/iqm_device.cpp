@@ -134,8 +134,7 @@ struct IQM_QDMI_Device_Session_impl_d {
   std::unordered_map<std::string, IQM_QDMI_Site_impl_d *> sites_map_;
 
   /// Site connectivity
-  std::vector<std::pair<IQM_QDMI_Site_impl_d *, IQM_QDMI_Site_impl_d *>>
-      connectivity_;
+  std::vector<std::array<IQM_QDMI_Site, 2>> connectivity_;
 
   /// Operations of the device
   std::vector<std::unique_ptr<IQM_QDMI_Operation_impl_d>> operations_;
@@ -232,6 +231,7 @@ struct IQM_QDMI_Site_impl_d {
 struct IQM_QDMI_Operation_impl_d {
   std::string name_;
   std::string implementation_;
+  std::optional<bool> is_applicable_everywhere_;
 };
 
 // NOLINTBEGIN(bugprone-macro-parentheses)
@@ -346,6 +346,11 @@ void Apply_environment_session_defaults(IQM_QDMI_Device_Session session) {
   if (env_qc_alias.has_value()) {
     session->quantum_computer_alias_ = std::move(env_qc_alias);
   }
+}
+
+// A list with fewer entries than ordered pairs cannot cover every pair.
+bool Has_fewer_than_all_pairs(size_t num_sites, size_t num_entries) {
+  return num_sites > 1 && num_entries / num_sites < num_sites - 1;
 }
 
 int Process_static_quantum_architecture(IQM_QDMI_Device_Session session) {
@@ -499,8 +504,8 @@ int Process_static_quantum_architecture(IQM_QDMI_Device_Session session) {
     }
     auto *site1 = site1_it->second;
     auto *site2 = site2_it->second;
-    session->connectivity_.emplace_back(site1, site2);
-    session->connectivity_.emplace_back(site2, site1);
+    session->connectivity_.push_back({site1, site2});
+    session->connectivity_.push_back({site2, site1});
   }
   return QDMI_SUCCESS;
 }
@@ -539,6 +544,24 @@ bool Loci_are_describable(
     return false;
   }
   return true;
+}
+
+std::optional<bool>
+Operation_applicability(size_t num_sites,
+                        const std::vector<std::vector<IQM_QDMI_Site>> &loci) {
+  const auto arity = loci.front().size();
+  if (arity == 1) {
+    std::vector<bool> supported(num_sites);
+    for (const auto &locus : loci) {
+      supported[locus.front()->id_] = true;
+    }
+    return std::ranges::all_of(supported, std::identity{});
+  }
+  // With at least two operands, each ordered pair needs a supported tuple.
+  if (arity <= num_sites && Has_fewer_than_all_pairs(num_sites, loci.size())) {
+    return false;
+  }
+  return std::nullopt;
 }
 
 int Process_calibrated_gates(IQM_QDMI_Device_Session session) {
@@ -620,6 +643,8 @@ int Process_calibrated_gates(IQM_QDMI_Device_Session session) {
         std::make_unique<IQM_QDMI_Operation_impl_d>());
     operation->name_ = gate_name;
     operation->implementation_ = default_implementation;
+    operation->is_applicable_everywhere_ =
+        Operation_applicability(session->sites_ptr_.size(), loci);
     session->operations_ptr_.emplace_back(operation.get());
     session->operations_map_[gate_name] = operation.get();
     session->operations_sites_map_[operation.get()] = std::move(loci);
@@ -2308,9 +2333,15 @@ int IQM_QDMI_device_session_query_device_property(
                     session->sites_ptr_, prop, size, value, size_ret)
   ADD_LIST_PROPERTY(QDMI_DEVICE_PROPERTY_OPERATIONS, IQM_QDMI_Operation,
                     session->operations_ptr_, prop, size, value, size_ret)
+  if (prop == QDMI_DEVICE_PROPERTY_ISFULLYCONNECTED &&
+      Has_fewer_than_all_pairs(session->sites_ptr_.size(),
+                               session->connectivity_.size())) {
+    ADD_SINGLE_VALUE_PROPERTY(QDMI_DEVICE_PROPERTY_ISFULLYCONNECTED, bool,
+                              false, prop, size, value, size_ret)
+  }
   ADD_LIST_PROPERTY(QDMI_DEVICE_PROPERTY_COUPLINGMAP,
-                    (std::pair<IQM_QDMI_Site, IQM_QDMI_Site>{}),
-                    session->connectivity_, prop, size, value, size_ret)
+                    (std::array<IQM_QDMI_Site, 2>{}), session->connectivity_,
+                    prop, size, value, size_ret)
   ADD_STRING_PROPERTY(QDMI_DEVICE_PROPERTY_DURATIONUNIT, "us", prop, size,
                       value, size_ret)
   ADD_SINGLE_VALUE_PROPERTY(QDMI_DEVICE_PROPERTY_DURATIONSCALEFACTOR, double,
@@ -2364,17 +2395,24 @@ int IQM_QDMI_device_session_query_operation_property(
       (sites != nullptr && num_sites == 0) ||
       (params != nullptr && num_params == 0) ||
       (value != nullptr && size == 0) ||
-      QDMI_IS_INVALID_ENUM_VALUE(prop, QDMI_OPERATION_PROPERTY) ||
-      !session->operations_sites_map_.contains(operation) ||
-      session->operations_sites_map_.at(operation).empty()) {
+      QDMI_IS_INVALID_ENUM_VALUE(prop, QDMI_OPERATION_PROPERTY)) {
+    return QDMI_ERROR_INVALIDARGUMENT;
+  }
+  const auto loci = session->operations_sites_map_.find(operation);
+  if (loci == session->operations_sites_map_.end()) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
   // General properties
   ADD_STRING_PROPERTY(QDMI_OPERATION_PROPERTY_NAME, operation->name_.c_str(),
                       prop, size, value, size_ret)
 
-  const auto &available_sites_for_op =
-      session->operations_sites_map_.at(operation);
+  if (operation->is_applicable_everywhere_) {
+    ADD_SINGLE_VALUE_PROPERTY(QDMI_OPERATION_PROPERTY_ISAPPLICABLEEVERYWHERE,
+                              bool, *operation->is_applicable_everywhere_, prop,
+                              size, value, size_ret)
+  }
+
+  const auto &available_sites_for_op = loci->second;
   const auto num_op_sites = available_sites_for_op.front().size();
   ADD_SINGLE_VALUE_PROPERTY(QDMI_OPERATION_PROPERTY_QUBITSNUM, size_t,
                             num_op_sites, prop, size, value, size_ret)

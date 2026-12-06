@@ -353,8 +353,11 @@ The following properties about the device can be queried via the
 - `QDMI_DEVICE_PROPERTY_SITES`: The list of available sites on the device.
 - `QDMI_DEVICE_PROPERTY_OPERATIONS`: The list of available calibrated operations
   on the device.
-- `QDMI_DEVICE_PROPERTY_COUPLINGMAP`: The coupling map between qubits on the
+- `QDMI_DEVICE_PROPERTY_COUPLINGMAP`: The coupling map between sites on the
   device.
+- `QDMI_DEVICE_PROPERTY_ISFULLYCONNECTED`: Reports `false` when the coupling map
+  has fewer entries than ordered pairs. Clients can query the coupling map
+  directly when this property is unavailable.
 - `IQM_QDMI_DEVICE_PROPERTY_CALIBRATION_SET_ID`: The current calibration set ID
   used by the session.
 
@@ -382,6 +385,12 @@ The following properties about every operation can be queried via the
   on.
 - `QDMI_OPERATION_PROPERTY_PARAMETERSNUM`: The number of parameters the
   operation has.
+- `QDMI_OPERATION_PROPERTY_SITES`: The ordered placements of the default
+  calibrated gate implementation.
+- `QDMI_OPERATION_PROPERTY_ISAPPLICABLEEVERYWHERE`: Reports whether a one-site
+  gate is available on every site or whether the reported tuples rule out
+  universal applicability for a multi-site gate. Both applicability and
+  connectivity include computational resonators among the sites.
 - `QDMI_OPERATION_PROPERTY_FIDELITY`: The fidelity of the operation (if
   available, may be qubit-specific).
 
