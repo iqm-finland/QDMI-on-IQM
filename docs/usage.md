@@ -652,9 +652,11 @@ logging entirely. Messages at disabled levels are not constructed.
 Logs are written to standard error. Set `IQM_LOG_LEVEL` before starting the
 application; the logger reads it once, on first use.
 
-`DEBUG` logs raw request and response bodies, including the bodies of failed
-requests and malformed JSON responses, preserving their original formatting.
-Treat that output as sensitive and avoid it in shared logs.
+HTTP failures report the status, body size, content type and available provider
+error codes, messages and request IDs. Transport failures report the CPR error
+code. Provider diagnostics escape control characters and redact fields that
+contain the request's bearer token. Raw bodies and request URLs stay out of HTTP
+logs at every level.
 
 :::{note}
 `IQM_CPP_API_LOG_LEVEL` is a deprecated alias for `IQM_LOG_LEVEL`. It is only

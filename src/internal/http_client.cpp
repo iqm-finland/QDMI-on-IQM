@@ -289,14 +289,13 @@ cpr::Response Perform_with_retries(
   if (budget != nullptr) {
     if (const auto wait = Rate_limit_wait_seconds(*budget); wait > 0) {
       if (std::chrono::seconds{wait} < remaining_timeout()) {
-        LOG_DEBUG("Request to URL '" + url.str() + "' is holding back for " +
-                  std::to_string(wait) +
+        LOG_DEBUG("Request is holding back for " + std::to_string(wait) +
                   " second(s) to let the rate-limit window replenish");
         hooks.sleep(std::chrono::seconds{wait});
       } else {
-        LOG_DEBUG("Request to URL '" + url.str() +
-                  "' would wait out the rate-limit window, but that exceeds "
-                  "the request timeout; proceeding without waiting");
+        LOG_DEBUG(
+            "Request would wait out the rate-limit window, but that exceeds "
+            "the request timeout; proceeding without waiting");
       }
     }
   }
@@ -329,14 +328,13 @@ cpr::Response Perform_with_retries(
     const auto retry_delay = std::chrono::seconds{delay_seconds};
     const auto retry_budget = remaining_timeout();
     if (retry_delay >= retry_budget) {
-      LOG_DEBUG("Request to URL '" + url.str() +
-                "' hit HTTP 429 rate limiting, but Retry-After exceeds the "
-                "remaining request timeout; not retrying");
+      LOG_DEBUG(
+          "Request hit HTTP 429 rate limiting, but Retry-After exceeds the "
+          "remaining request timeout; not retrying");
       return http_response;
     }
 
-    LOG_DEBUG("Request to URL '" + url.str() +
-              "' hit HTTP 429 rate limiting; retrying after " +
+    LOG_DEBUG("Request hit HTTP 429 rate limiting; retrying after " +
               std::to_string(delay_seconds) +
               " second(s) from the Retry-After header (attempt " +
               std::to_string(attempt + 1) + "/" +
@@ -367,31 +365,17 @@ void Reset_hooks() {
 
 } // namespace internal
 
+std::string Diagnostic_text(const std::string &text,
+                            const std::optional<cpr::Bearer> &bearer) {
+  const std::string_view token = bearer ? bearer->GetToken() : "";
+  if (!token.empty() && text.find(token) != std::string::npos) {
+    return "[redacted]";
+  }
+  return nlohmann::json(text).dump(-1, ' ', true,
+                                   nlohmann::json::error_handler_t::replace);
+}
+
 namespace {
-/// Read a diagnostic field only when IQM supplied a string.
-const std::string *String_field(const nlohmann::json &object, const char *key) {
-  const auto field = object.find(key);
-  return field == object.end() ? nullptr
-                               : field->get_ptr<const std::string *>();
-}
-
-void Log_provider_messages(const nlohmann::json &body, const bool success) {
-  if (body.is_discarded()) {
-    LOG_DEBUG("Response is not valid JSON");
-  }
-  if (const auto messages = body.find("messages");
-      messages != body.end() && messages->is_array() && !messages->empty()) {
-    LOG_DEBUG("Response contains " + std::to_string(messages->size()) +
-              (success ? " message(s):" : " additional message(s):"));
-    for (const auto &entry : *messages) {
-      if (const auto *message = String_field(entry, "message");
-          message != nullptr && !message->empty()) {
-        LOG_DEBUG("  - " + *message);
-      }
-    }
-  }
-}
-
 const char *Http_error_category(const std::int64_t status) {
   switch (status / 100) {
   case 3:
@@ -405,16 +389,87 @@ const char *Http_error_category(const std::int64_t status) {
   }
 }
 
-QDMI_STATUS Response_status(const cpr::Response &response,
-                            const bool valid_payload) {
+void Log_response_body(const cpr::Response &response,
+                       const std::optional<cpr::Bearer> &bearer,
+                       const ERROR_LOG_POLICY policy, const bool success) {
+  const auto level = success || policy == ERROR_LOG_POLICY::LOG_AS_DEBUG
+                         ? iqm::LOG_LEVEL::DEBUG
+                         : iqm::LOG_LEVEL::ERROR;
+  if (response.text.empty() ||
+      iqm::Logger::get_instance().get_level() < level) {
+    return;
+  }
+  const auto body = nlohmann::json::parse(response.text, nullptr, false);
+  if (success) {
+    if (const auto messages = body.find("messages");
+        messages != body.end() && messages->is_array()) {
+      for (const auto &entry : *messages) {
+        if (const auto message = entry.find("message");
+            message != entry.end() && message->is_string()) {
+          LOG_DEBUG(
+              "Message: " +
+              Diagnostic_text(message->get_ref<const std::string &>(), bearer));
+        }
+      }
+    }
+    return;
+  }
+
+  const auto log_fields = [&](const nlohmann::json &entry) {
+    for (const auto *name : {"error_code", "message", "request_id"}) {
+      if (const auto field = entry.find(name);
+          field != entry.end() && field->is_string()) {
+        internal::Log_error(
+            policy,
+            std::string{name} + ": " +
+                Diagnostic_text(field->get_ref<const std::string &>(), bearer));
+      }
+    }
+  };
+  log_fields(body);
+  if (const auto errors = body.find("errors");
+      errors != body.end() && errors->is_array()) {
+    for (const auto &entry : *errors) {
+      log_fields(entry);
+    }
+  }
+  const auto type = response.header.find("content-type");
+  internal::Log_error(
+      policy, "Response body: " + std::to_string(response.text.size()) +
+                  " byte(s)" +
+                  (type == response.header.end()
+                       ? std::string{}
+                       : " of " + Diagnostic_text(type->second, bearer)));
+}
+} // namespace
+
+QDMI_STATUS Handle_response(const cpr::Response &response,
+                            const std::optional<cpr::Bearer> &bearer,
+                            const ERROR_LOG_POLICY error_log_policy) {
   if (response.error) {
+    internal::Log_error(
+        error_log_policy,
+        "Request failed with transport error " +
+            std::to_string(static_cast<int>(response.error.code)));
     return response.error.code == cpr::ErrorCode::OPERATION_TIMEDOUT
                ? QDMI_ERROR_TIMEOUT
                : QDMI_ERROR_FATAL;
   }
+
   const auto response_code = response.status_code;
-  if (response_code / 100 == 2) {
-    return valid_payload ? QDMI_SUCCESS : QDMI_ERROR_FATAL;
+  const bool success = response_code >= 200 && response_code < 300;
+  if (success) {
+    LOG_INFO("Request successful (HTTP " + std::to_string(response_code) + ")");
+  } else {
+    internal::Log_error(error_log_policy,
+                        "Request failed with HTTP " +
+                            std::to_string(response_code) + " (" +
+                            Http_error_category(response_code) + ")");
+  }
+
+  Log_response_body(response, bearer, error_log_policy, success);
+  if (success) {
+    return QDMI_SUCCESS;
   }
   if (response_code == 401 || response_code == 403) {
     return QDMI_ERROR_PERMISSIONDENIED;
@@ -431,109 +486,13 @@ QDMI_STATUS Response_status(const cpr::Response &response,
 
   return QDMI_ERROR_FATAL;
 }
-} // namespace
-
-QDMI_STATUS Handle_response(const cpr::Response &response,
-                            const ERROR_LOG_POLICY error_log_policy,
-                            const std::optional<cpr::Bearer> &bearer,
-                            const std::string &validation_error) {
-  const bool sanitized = error_log_policy == ERROR_LOG_POLICY::LOG_SANITIZED;
-  const auto log = [error_log_policy](const std::string &message) {
-    internal::Log_error(error_log_policy, message);
-  };
-  const auto log_text = [&](const std::string &text) {
-    if (!sanitized) {
-      return text;
-    }
-    const std::string_view secret = bearer ? bearer->GetToken() : "";
-    if (!secret.empty() && text.find(secret) != std::string::npos) {
-      return std::string{"[redacted]"};
-    }
-    return nlohmann::json(text).dump(-1, ' ', true,
-                                     nlohmann::json::error_handler_t::replace);
-  };
-
-  const auto response_code = response.status_code;
-  const auto status = Response_status(response, validation_error.empty());
-  const bool success = status == QDMI_SUCCESS;
-  if (response.error) {
-    log("Request failed: " + log_text(response.error.message));
-    if (!sanitized) {
-      return status;
-    }
-  }
-  if (success && sanitized) {
-    return QDMI_SUCCESS;
-  }
-  const auto body = nlohmann::json::parse(response.text, nullptr, false);
-  if (!sanitized && !response.text.empty()) {
-    Log_provider_messages(body, success);
-  }
-  if (success) {
-    LOG_INFO("Request successful (HTTP " + std::to_string(response_code) + ")");
-    return QDMI_SUCCESS;
-  }
-
-  if (!validation_error.empty()) {
-    log("Invalid HTTP " + std::to_string(response_code) +
-        " response: " + log_text(validation_error));
-  } else if (!response.error) {
-    const std::string target =
-        sanitized ? "Request" : "Request to URL '" + response.url.str() + "'";
-    log(target + " failed with HTTP " + std::to_string(response_code) + " (" +
-        Http_error_category(response_code) + ")");
-  }
-
-  const auto log_fields = [&](const nlohmann::json &entry, const char *prefix) {
-    std::string detail;
-    if (const auto *code = String_field(entry, "error_code")) {
-      detail = "[" + log_text(*code) + "] ";
-    }
-    if (const auto *message = String_field(entry, "message")) {
-      detail += log_text(*message);
-    }
-    if (const auto *id = String_field(entry, "request_id"); sanitized && id) {
-      detail += " (request_id: " + log_text(*id) + ")";
-    }
-    if (!detail.empty()) {
-      log(prefix + detail);
-    }
-    return !detail.empty();
-  };
-  const auto errors = body.find("errors");
-  const bool has_errors =
-      errors != body.end() && errors->is_array() && !errors->empty();
-  const bool logged_fields =
-      (sanitized || !has_errors) && log_fields(body, "Error: ");
-  if (has_errors) {
-    log("Response contains " + std::to_string(errors->size()) + " error(s):");
-    for (const auto &entry : *errors) {
-      log_fields(entry, "  - ");
-    }
-  }
-  if (!has_errors && !logged_fields && !response.error &&
-      !response.text.empty()) {
-    const auto type = response.header.find("content-type");
-    if (error_log_policy != ERROR_LOG_POLICY::LOG_AS_DEBUG) {
-      log("Response carries no structured error: " +
-          std::to_string(response.text.size()) + " byte(s) of " +
-          (type == response.header.end() ? "an unnamed content type"
-                                         : log_text(type->second)));
-    }
-    if (!sanitized) {
-      LOG_DEBUG("Response: " + response.text);
-    }
-  }
-
-  return status;
-}
 
 cpr::Response
 Get(const cpr::Url &url, const std::optional<cpr::Bearer> &bearer_token,
     const cpr::ConnectionPool &connection_pool,
     const std::chrono::milliseconds timeout, Rate_limit_budget *rate_limit,
     const std::optional<std::chrono::steady_clock::time_point> deadline) {
-  LOG_INFO("Performing GET request to " + url.str());
+  LOG_INFO("Performing GET request");
   const auto &hooks = internal::Get_hooks();
   return internal::Perform_with_retries(
       url, timeout, rate_limit, deadline, [&](const auto remaining) {
@@ -546,10 +505,7 @@ Post(const cpr::Url &url, const std::optional<cpr::Bearer> &bearer_token,
      const cpr::ConnectionPool &connection_pool, const std::string_view data,
      const std::chrono::milliseconds timeout, Rate_limit_budget *rate_limit,
      const std::optional<std::chrono::steady_clock::time_point> deadline) {
-  LOG_INFO("Performing POST request to " + url.str());
-  if (!data.empty()) {
-    LOG_DEBUG(std::string{"POST data: "}.append(data));
-  }
+  LOG_INFO("Performing POST request");
   const auto &hooks = internal::Get_hooks();
   const cpr::Header headers{{"Content-Type", "application/json"}};
   return internal::Perform_with_retries(
