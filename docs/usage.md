@@ -69,7 +69,7 @@ and transfers ownership to the caller on success.
 
 Set optional session parameters, such as the HTTP request timeout, before
 calling `IQM_QDMI_device_session_init`. Include `<iqm-qdmi-device/constants.h>`
-for the IQM-specific parameter, property, and result names.
+for the IQM-specific names used below.
 
 The `IQM_QDMI_device_session_alloc` function allocates a new session object, and
 the `IQM_QDMI_device_session_set_parameter` function is used to set various
@@ -87,7 +87,8 @@ parameters for the session:
 - **HTTP Request Timeout**
   (`IQM_QDMI_DEVICE_SESSION_PARAMETER_REQUEST_TIMEOUT`): Optional positive
   `uint64_t` duration in milliseconds applied to every HTTP request made by the
-  session. If not set, each request uses the default one-hour timeout.
+  session. If not set, the timeout is one hour for ordinary requests and 30
+  seconds for requests to create, inspect, or end a reservation.
 - **Calibration Set ID**
   (`IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID`): Optional
   null-terminated canonical UUID string (lowercase hexadecimal). Set it before
