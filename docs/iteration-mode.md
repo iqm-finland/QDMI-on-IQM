@@ -82,8 +82,8 @@ reservation to end.
 
 ### End the reservation
 
-If you need confirmation, call `IQM_QDMI_device_job_cancel(owner)` to request
-a graceful end. The server may acknowledge the request while work is still
+If you need confirmation, call `IQM_QDMI_device_job_cancel(owner)` to request a
+graceful end. The server may acknowledge the request while work is still
 running. Call `IQM_QDMI_device_job_wait(owner, timeout)` with a finite timeout
 to wait for a terminal state, then free the handle.
 
