@@ -218,7 +218,7 @@ struct IQM_QDMI_Device_Job_impl_d {
   /// The number of shots to execute for a quantum circuit job.
   std::optional<size_t> num_shots_;
   /// Reservation UUID attached to a circuit job.
-  std::optional<std::string> iteration_id_;
+  std::optional<std::string> reservation_id_;
   /// Optional IQM run-request fields.
   nlohmann::json run_request_options_ = nlohmann::json::object();
   /// Cached results for one circuit, independent of its siblings.
@@ -1513,7 +1513,7 @@ int IQM_QDMI_device_job_set_parameter(IQM_QDMI_Device_Job job,
     }
     return QDMI_SUCCESS;
   case IQM_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ID:
-    return Set_uuid(job->iteration_id_, size, value);
+    return Set_uuid(job->reservation_id_, size, value);
   default:
     return QDMI_ERROR_NOTSUPPORTED;
   }
@@ -1546,7 +1546,7 @@ int IQM_QDMI_device_job_set_programs(IQM_QDMI_Device_Job job,
     if (count != 1) {
       return QDMI_ERROR_INVALIDARGUMENT;
     }
-    if (job->iteration_id_.has_value() || job->num_shots_.has_value() ||
+    if (job->reservation_id_.has_value() || job->num_shots_.has_value() ||
         !job->run_request_options_.empty()) {
       return QDMI_ERROR_NOTSUPPORTED;
     }
@@ -1709,9 +1709,9 @@ int Submit_circuit(IQM_QDMI_Device_Job job) {
   auto job_submission_url =
       job->session_->api_config_->url(iqm::API_ENDPOINT::SUBMIT_CIRCUIT_JOB,
                                       *job->session_->quantum_computer_alias_);
-  const auto &iteration_id = job->iteration_id_;
-  if (iteration_id.has_value()) {
-    job_submission_url.append("?iteration_id=").append(*iteration_id);
+  const auto &reservation_id = job->reservation_id_;
+  if (reservation_id.has_value()) {
+    job_submission_url.append("?iteration_id=").append(*reservation_id);
   }
   const auto payload = json_program.dump();
   const auto token = job->session_->token_manager_->get_bearer_token();
@@ -1723,7 +1723,7 @@ int Submit_circuit(IQM_QDMI_Device_Job job) {
   const auto status =
       iqm::http::Handle_response(job_submission_response, token);
   if (status != QDMI_SUCCESS) {
-    return iteration_id ? status : QDMI_ERROR_FATAL;
+    return reservation_id ? status : QDMI_ERROR_FATAL;
   }
 
   const auto job_submission_json_response =
@@ -1757,7 +1757,7 @@ int IQM_QDMI_device_job_submit_calibration(IQM_QDMI_Device_Job job) try {
   if (job->status_ != QDMI_JOB_STATUS_CREATED || job->session_ == nullptr) {
     return QDMI_ERROR_BADSTATE;
   }
-  if (Is_reservation(job) || job->iteration_id_.has_value()) {
+  if (Is_reservation(job) || job->reservation_id_.has_value()) {
     return QDMI_ERROR_NOTSUPPORTED;
   }
   if (!job->session_->supports_calibration_jobs_) {
@@ -2031,7 +2031,7 @@ int IQM_QDMI_device_job_wait(IQM_QDMI_Device_Job job,
   using std::chrono::seconds;
   const auto &clock = iqm::http::internal::Get_hooks();
   const bool iteration_job =
-      Is_reservation(job) || job->iteration_id_.has_value();
+      Is_reservation(job) || job->reservation_id_.has_value();
   const auto max_delay = iteration_job ? seconds{5} : seconds{60};
   auto delay = seconds{1};
   std::optional<Job_wait_clock::time_point> deadline;
@@ -2074,9 +2074,11 @@ int IQM_QDMI_device_job_wait(IQM_QDMI_Device_Job job,
 }
 
 namespace {
-int Get_histogram_results(IQM_QDMI_Device_Job job, const size_t program_index,
-                          const QDMI_Job_Result result, const size_t size,
-                          void *data, size_t *size_ret) {
+int IQM_QDMI_device_job_get_results_hist(IQM_QDMI_Device_Job job,
+                                         const size_t program_index,
+                                         const QDMI_Job_Result result,
+                                         const size_t size, void *data,
+                                         size_t *size_ret) {
   auto &program_result = job->results_.at(program_index);
   if (!program_result.measurement_keys.has_value()) {
     const auto token = job->session_->token_manager_->get_bearer_token();
@@ -2199,8 +2201,10 @@ int Get_histogram_results(IQM_QDMI_Device_Job job, const size_t program_index,
   return QDMI_SUCCESS;
 }
 
-int Get_calibration_id_result(IQM_QDMI_Device_Job job, const size_t size,
-                              void *data, size_t *size_ret) {
+int IQM_QDMI_device_job_get_results_calibration_id(IQM_QDMI_Device_Job job,
+                                                   const size_t size,
+                                                   void *data,
+                                                   size_t *size_ret) {
   // Fetch the remote results, if not already fetched
   if (job->new_calibration_set_id_.empty()) {
     LOG_INFO("Fetching calibration results for job " + job->job_id_);
@@ -2254,11 +2258,13 @@ int Get_calibration_id_result(IQM_QDMI_Device_Job job, const size_t size,
   return QDMI_SUCCESS;
 }
 
-int Get_shot_results(IQM_QDMI_Device_Job job, const size_t program_index,
-                     const size_t size, void *data, size_t *size_ret) {
+int IQM_QDMI_device_job_get_results_shots(IQM_QDMI_Device_Job job,
+                                          const size_t program_index,
+                                          const size_t size, void *data,
+                                          size_t *size_ret) {
   auto &program_result = job->results_.at(program_index);
   if (!program_result.shots.has_value()) {
-    if (const auto status = Get_histogram_results(
+    if (const auto status = IQM_QDMI_device_job_get_results_hist(
             job, program_index, QDMI_JOB_RESULT_HIST_KEYS, 0, nullptr, nullptr);
         status != QDMI_SUCCESS) {
       return status;
@@ -2409,19 +2415,21 @@ int IQM_QDMI_device_job_get_results(IQM_QDMI_Device_Job job,
     if (job->status_ != QDMI_JOB_STATUS_DONE) {
       return QDMI_ERROR_BADSTATE;
     }
-    return Get_shot_results(job, program_index, size, data, size_ret);
+    return IQM_QDMI_device_job_get_results_shots(job, program_index, size, data,
+                                                 size_ret);
   case QDMI_JOB_RESULT_HIST_KEYS:
   case QDMI_JOB_RESULT_HIST_VALUES:
     if (job->status_ != QDMI_JOB_STATUS_DONE) {
       return QDMI_ERROR_BADSTATE;
     }
-    return Get_histogram_results(job, program_index, result, size, data,
-                                 size_ret);
+    return IQM_QDMI_device_job_get_results_hist(job, program_index, result,
+                                                size, data, size_ret);
   case IQM_QDMI_JOB_RESULT_CALIBRATION_SET_ID:
     if (job->status_ != QDMI_JOB_STATUS_DONE) {
       return QDMI_ERROR_BADSTATE;
     }
-    return Get_calibration_id_result(job, size, data, size_ret);
+    return IQM_QDMI_device_job_get_results_calibration_id(job, size, data,
+                                                          size_ret);
   default:
     return QDMI_ERROR_NOTSUPPORTED;
   }
