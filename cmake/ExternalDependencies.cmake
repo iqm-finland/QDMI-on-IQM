@@ -19,12 +19,12 @@ include(FetchContent)
 set(FETCH_PACKAGES "")
 
 set(QDMI_VERSION
-    1.4.0
+    1.4.1
     CACHE STRING "Implemented QDMI version")
 if(NOT TARGET qdmi::qdmi)
   # QDMI source revision.
   set(QDMI_REV
-      "a980004460f8dc2cbadc4c745333ecf45ac99cc2"
+      "cd6b8728c44705367a02925da1bd3080cb5735ab"
       CACHE STRING "QDMI identifier (tag, branch or commit hash)")
   set(QDMI_REPO_OWNER
       "Munich-Quantum-Software-Stack"

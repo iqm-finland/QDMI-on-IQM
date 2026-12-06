@@ -50,6 +50,29 @@ def test_compile_calibrated_qubits(offline_backend: IQMBackend, *, calibrated: b
     assert {site for instruction in instructions for site in instruction["locus"]} <= expected
 
 
+@pytest.mark.parametrize("offline_backend", ["sparse_line"], indirect=True)
+def test_compile_and_submit_sparse_target(offline_backend: IQMBackend, offline_submissions: list[dict]) -> None:
+    """Compile and run with ordered CZ placements covering the coupling graph."""
+    expected_edges = {(0, 1), (1, 2)}
+    assert set(offline_backend.target["cz"]) == expected_edges
+
+    circuit = QuantumCircuit(3, 3)
+    circuit.h(0)
+    circuit.cx(0, 2)
+    circuit.measure(range(3), range(3))
+    compiled = offline_backend.compile(circuit)
+    assert isinstance(compiled, CompiledProgram)
+    instructions = json.loads(compiled.payload)["instructions"]
+    used_edges = {tuple(instruction["locus"]) for instruction in instructions if instruction["name"] == "cz"}
+    assert used_edges
+    assert used_edges <= {(f"QB{a + 1}", f"QB{b + 1}") for a, b in expected_edges}
+
+    job = offline_backend.run(compiled, shots=4, memory=False)
+    (submission,) = offline_submissions
+    assert submission["circuits"][0]["instructions"] == instructions
+    assert job.result().get_counts() == {"000": 4}
+
+
 @pytest.mark.parametrize("offline_backend", ["extra_operations"], indirect=True)
 def test_target_accepts_iqm_extra_operations(offline_backend: IQMBackend) -> None:
     """Extra native operations do not prevent constructing the shared MQT Core target."""
