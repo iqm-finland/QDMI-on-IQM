@@ -68,8 +68,8 @@ and transfers ownership to the caller on success.
 ```
 
 Set optional session parameters, such as the HTTP request timeout, before
-calling `IQM_QDMI_device_session_init`. Include `<iqm_qdmi/custom.h>` for the
-IQM-specific names used below.
+calling `IQM_QDMI_device_session_init`. Include `<iqm-qdmi-device/constants.h>`
+for the IQM-specific names used below.
 
 The `IQM_QDMI_device_session_alloc` function allocates a new session object, and
 the `IQM_QDMI_device_session_set_parameter` function is used to set various
@@ -576,8 +576,8 @@ To use the new set, initialize a new session with its ID through
 Here's an example of submitting a calibration job:
 
 ```cpp
+#include "iqm-qdmi-device/constants.h"
 #include "iqm_qdmi/calibration.h"
-#include "iqm_qdmi/custom.h"
 
 int calibrate(IQM_QDMI_Device_Session session, const char *config,
               size_t config_size) {

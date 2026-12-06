@@ -28,7 +28,7 @@ the idle timeout or set it to zero for the server default. A positive idle
 timeout must fit within the maximum duration.
 
 ```c
-#include <iqm_qdmi/custom.h>
+#include <iqm-qdmi-device/constants.h>
 #include <iqm_qdmi/device.h>
 #include <string.h>
 

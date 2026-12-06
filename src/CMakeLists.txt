@@ -76,7 +76,7 @@ target_sources(
          FILES
          ${PUBLIC_HEADER_FILES}
          ${PROJECT_SOURCE_DIR}/include/iqm_qdmi/calibration.h
-         ${PROJECT_SOURCE_DIR}/include/iqm_qdmi/custom.h)
+         ${PROJECT_SOURCE_DIR}/include/iqm-qdmi-device/constants.h)
 
 target_link_libraries(
   ${QDMI_TARGET_NAME}

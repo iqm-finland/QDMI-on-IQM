@@ -48,5 +48,6 @@ set(DOXYGEN_WARN_NO_PARAMDOC YES)
 doxygen_add_docs(
   ${QDMI_TARGET_NAME}-docs "${_device_headers}" "${_qdmi_headers}"
   "${PROJECT_SOURCE_DIR}/include/iqm_qdmi"
+  "${PROJECT_SOURCE_DIR}/include/iqm-qdmi-device"
   WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
 add_dependencies(${QDMI_TARGET_NAME} ${QDMI_TARGET_NAME}-docs)

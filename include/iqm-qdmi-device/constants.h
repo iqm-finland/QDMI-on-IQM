@@ -26,6 +26,10 @@
 
 #include "iqm_qdmi/constants.h"
 
+/** @defgroup iqm_constants IQM-specific constants
+ * @{
+ */
+
 /// NUL-terminated IQM quantum computer ID used to select the session target.
 #define IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ID                  \
   QDMI_DEVICE_SESSION_PARAMETER_CUSTOM1
@@ -64,3 +68,5 @@
 /// NUL-terminated UUID of the new calibration set produced by a calibration
 /// job.
 #define IQM_QDMI_JOB_RESULT_CALIBRATION_SET_ID QDMI_JOB_RESULT_CUSTOM1
+
+/** @} */

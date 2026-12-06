@@ -17,8 +17,8 @@
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
 
+#include "iqm-qdmi-device/constants.h"
 #include "iqm_qdmi/calibration.h"
-#include "iqm_qdmi/custom.h"
 #include "iqm_qdmi/device.h"
 
 #include "qdmi_client.hpp"

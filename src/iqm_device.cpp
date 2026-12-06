@@ -23,8 +23,8 @@
  * documentation at https://munich-quantum-software-stack.github.io/QDMI.
  */
 
+#include "iqm-qdmi-device/constants.h"
 #include "iqm_qdmi/calibration.h"
-#include "iqm_qdmi/custom.h"
 #include "iqm_qdmi/device.h"
 
 #include "http_client.hpp"

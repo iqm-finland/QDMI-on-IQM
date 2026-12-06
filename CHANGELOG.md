@@ -12,15 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
-- ✨ Expose named C aliases for IQM's custom QDMI fields in `iqm_qdmi/custom.h`.
-  ([#326]) ([**@marcelwa**])
 - ✨ Add support for IQM Iteration Mode. Reserve a quantum computer and submit
   circuits to it through QDMI jobs. ([#326]) ([**@marcelwa**])
-
-### Fixed
-
-- 🐛 Classify HTTP transport timeouts as `QDMI_ERROR_TIMEOUT`, consistent with
-  HTTP 408 and 504 responses. ([#326]) ([**@marcelwa**])
 
 ## [1.6.1] - 2026-11-15
 
