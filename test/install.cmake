@@ -53,8 +53,34 @@ endforeach()
 file(RENAME "${prefix}" "${relocated}")
 
 file(
+  WRITE "${consumer}/check_constants.h"
+  [=[
+#include "iqm-qdmi-device/constants.h"
+#include <assert.h>
+
+#define CHECK_ALIAS(alias, slot) static_assert(alias == slot, #alias)
+CHECK_ALIAS(IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ID,
+            QDMI_DEVICE_SESSION_PARAMETER_CUSTOM1);
+CHECK_ALIAS(IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS,
+            QDMI_DEVICE_SESSION_PARAMETER_CUSTOM2);
+CHECK_ALIAS(IQM_QDMI_DEVICE_SESSION_PARAMETER_REQUEST_TIMEOUT,
+            QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3);
+CHECK_ALIAS(IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID,
+            QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4);
+CHECK_ALIAS(IQM_QDMI_DEVICE_JOB_PARAMETER_RUN_REQUEST_OPTIONS,
+            QDMI_DEVICE_JOB_PARAMETER_CUSTOM1);
+CHECK_ALIAS(IQM_QDMI_DEVICE_PROPERTY_CALIBRATION_SET_ID,
+            QDMI_DEVICE_PROPERTY_CUSTOM1);
+CHECK_ALIAS(IQM_QDMI_DEVICE_JOB_PROPERTY_CALIBRATION_SET_ID,
+            QDMI_DEVICE_JOB_PROPERTY_CUSTOM1);
+CHECK_ALIAS(IQM_QDMI_JOB_RESULT_CALIBRATION_SET_ID,
+            QDMI_JOB_RESULT_CUSTOM1);
+]=])
+file(WRITE "${consumer}/constants.cpp" "#include \"check_constants.h\"\n")
+file(
   WRITE "${consumer}/main.c"
   [=[
+#include "check_constants.h"
 #include "iqm_qdmi/device.h"
 
 int main(void) {
@@ -69,10 +95,10 @@ file(
   CONTENT
   [=[
 cmake_minimum_required(VERSION 3.24)
-project(installed-consumer LANGUAGES C)
+project(installed-consumer LANGUAGES C CXX)
 find_package(@package@ REQUIRED CONFIG PATHS "@relocated@" NO_DEFAULT_PATH)
-add_executable(consumer main.c)
-target_compile_features(consumer PRIVATE c_std_11)
+add_executable(consumer main.c constants.cpp)
+target_compile_features(consumer PRIVATE c_std_11 cxx_std_11)
 target_link_libraries(consumer PRIVATE iqm-qdmi-device)
 if(WIN32)
   add_custom_command(TARGET consumer POST_BUILD

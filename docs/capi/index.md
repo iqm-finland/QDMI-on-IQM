@@ -1,8 +1,15 @@
+---
+myst:
+  all_links_external: true
+---
+
 # C/C++ API reference
 
 The device implements QDMI with the `IQM_` symbol prefix. The generated
 reference includes the standard interface and the IQM calibration extension.
 
-<!-- rumdl-disable MD033 -->
-- <a href="../cpp/index.html">API reference</a>
-- <a href="../cpp/calibration_8h.html">Calibration extension</a>
+<!-- Doxygen creates the cpp pages in the HTML output directory. -->
+<!-- rumdl-disable MD057 -->
+- [API reference](../cpp/index.html)
+- [IQM custom field aliases](../cpp/group__iqm__constants.html)
+- [Calibration extension](../cpp/calibration_8h.html)

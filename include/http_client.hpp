@@ -108,13 +108,20 @@ cpr::Response Post(const cpr::Url &url,
                    std::chrono::milliseconds timeout = std::chrono::hours{1},
                    Rate_limit_budget *rate_limit = nullptr);
 
+/// Quote a diagnostic field for a single log line and redact the request's
+/// bearer.
+std::string Diagnostic_text(const std::string &text,
+                            const std::optional<cpr::Bearer> &bearer);
+
 /**
- * @brief Classify an HTTP response and log diagnostics.
- *
+ * @brief Classify an HTTP response and log diagnostic fields.
+ * @param response The complete HTTP response.
+ * @param bearer The credential used for this request, if any.
+ * @param error_log_policy Severity for failed requests.
  * @return The mapped QDMI status code.
  */
 QDMI_STATUS Handle_response(
-    const cpr::Response &response,
+    const cpr::Response &response, const std::optional<cpr::Bearer> &bearer,
     ERROR_LOG_POLICY error_log_policy = ERROR_LOG_POLICY::LOG_AS_ERROR);
 
 namespace internal {
