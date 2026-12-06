@@ -401,8 +401,8 @@ Compatible with QDMI `v1.3.0`.
 
 <!-- PR links (sorted by PR number in descending order) -->
 
-[#368]: https://github.com/iqm-finland/QDMI-on-IQM/pull/368
 [#384]: https://github.com/iqm-finland/QDMI-on-IQM/pull/384
+[#368]: https://github.com/iqm-finland/QDMI-on-IQM/pull/368
 [#355]: https://github.com/iqm-finland/QDMI-on-IQM/pull/355
 [#341]: https://github.com/iqm-finland/QDMI-on-IQM/pull/341
 [#334]: https://github.com/iqm-finland/QDMI-on-IQM/pull/334
