@@ -14,7 +14,6 @@ releases may include breaking changes.
 
 - ✨ Expose named C aliases for IQM's custom QDMI fields in `iqm_qdmi/custom.h`.
   ([#326]) ([**@marcelwa**])
-
 - ✨ Add support for IQM Iteration Mode. Reserve a quantum computer and submit
   circuits to it through QDMI jobs. ([#326]) ([**@marcelwa**])
 
