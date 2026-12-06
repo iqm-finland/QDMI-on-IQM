@@ -1088,9 +1088,9 @@ bool Is_job_done(IQM_QDMI_Device_Job job) {
 
 /// Decode only verified reservation responses. Capture ownership before reading
 /// state.
-std::string Decode_iteration_response(IQM_QDMI_Device_Job job,
-                                      const iqm::API_ENDPOINT endpoint,
-                                      const cpr::Response &response) {
+std::string_view Decode_iteration_response(IQM_QDMI_Device_Job job,
+                                           const iqm::API_ENDPOINT endpoint,
+                                           const cpr::Response &response) {
   const bool end_accepted = endpoint == iqm::API_ENDPOINT::END_ITERATION &&
                             response.status_code == 202;
   if (end_accepted && response.text.empty()) {
@@ -1164,10 +1164,10 @@ int Handle_iteration_response(IQM_QDMI_Device_Job job,
   // cleanup.
   const auto error = response.status_code / 100 == 2
                          ? Decode_iteration_response(job, endpoint, response)
-                         : std::string{};
+                         : std::string_view{};
   auto status = iqm::http::Handle_response(response, token);
   if (!error.empty()) {
-    LOG_ERROR(error);
+    LOG_ERROR(std::string{error});
     if (status == QDMI_SUCCESS) {
       status = QDMI_ERROR_FATAL;
     }
@@ -1446,6 +1446,7 @@ IQM_QDMI_Device_Job_impl_d::~IQM_QDMI_Device_Job_impl_d() noexcept {
     LOG_INFO("Freeing device job");
   } catch (...) {
     // Logging can throw if the output stream fails during destruction.
+    return;
   }
 }
 
