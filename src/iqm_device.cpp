@@ -196,7 +196,7 @@ struct IQM_QDMI_Device_Job_impl_d {
   bool format_known_ = true;
   /// The number of shots to execute for a quantum circuit job.
   size_t num_shots_ = 1;
-  /// Optional IQM run-request fields supplied through CUSTOM1.
+  /// Optional IQM run-request fields.
   nlohmann::json run_request_options_ = nlohmann::json::object();
   /// Cached results for one circuit, independent of its siblings.
   struct Program_results {
