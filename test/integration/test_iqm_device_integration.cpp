@@ -17,6 +17,7 @@
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
 
+#include "iqm-qdmi-device/constants.h"
 #include "iqm_qdmi/calibration.h"
 #include "iqm_qdmi/device.h"
 
@@ -761,8 +762,8 @@ TEST_F(QDMIIntegrationTest, FailedJobErrorLog) {
   ASSERT_EQ(ret, QDMI_SUCCESS);
   constexpr auto invalid_options = R"({"dd_mode":"invalid"})";
   ret = IQM_QDMI_device_job_set_parameter(
-      job, QDMI_DEVICE_JOB_PARAMETER_CUSTOM1, strlen(invalid_options) + 1,
-      invalid_options);
+      job, IQM_QDMI_DEVICE_JOB_PARAMETER_RUN_REQUEST_OPTIONS,
+      strlen(invalid_options) + 1, invalid_options);
   ASSERT_EQ(ret, QDMI_SUCCESS);
   ret = IQM_QDMI_device_job_submit(job);
   ASSERT_EQ(ret, QDMI_ERROR_FATAL);

@@ -23,6 +23,7 @@
  * documentation at https://munich-quantum-software-stack.github.io/QDMI.
  */
 
+#include "iqm-qdmi-device/constants.h"
 #include "iqm_qdmi/calibration.h"
 #include "iqm_qdmi/device.h"
 
@@ -916,13 +917,13 @@ int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session session,
   case QDMI_DEVICE_SESSION_PARAMETER_AUTHFILE:
     value_str = &session->tokens_file_;
     break;
-  case QDMI_DEVICE_SESSION_PARAMETER_CUSTOM1:
+  case IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ID:
     value_str = &session->quantum_computer_id_;
     break;
-  case QDMI_DEVICE_SESSION_PARAMETER_CUSTOM2:
+  case IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS:
     value_str = &session->quantum_computer_alias_;
     break;
-  case QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4: {
+  case IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID: {
     if (value == nullptr) {
       return QDMI_SUCCESS;
     }
@@ -945,7 +946,7 @@ int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session session,
     session->requested_calibration_set_id_ = std::move(id);
     return QDMI_SUCCESS;
   }
-  case QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3: {
+  case IQM_QDMI_DEVICE_SESSION_PARAMETER_REQUEST_TIMEOUT: {
     if (value == nullptr) {
       return QDMI_SUCCESS;
     }
@@ -1222,7 +1223,7 @@ int IQM_QDMI_device_job_set_parameter(IQM_QDMI_Device_Job job,
       job->num_shots_ = shots;
     }
     return QDMI_SUCCESS;
-  case QDMI_DEVICE_JOB_PARAMETER_CUSTOM1:
+  case IQM_QDMI_DEVICE_JOB_PARAMETER_RUN_REQUEST_OPTIONS:
     if (value != nullptr) {
       return Set_run_request_options(job, size, value);
     }
@@ -1361,11 +1362,12 @@ int IQM_QDMI_device_job_query_property(IQM_QDMI_Device_Job job,
   if (job->calibration_ && prop == QDMI_DEVICE_JOB_PROPERTY_SHOTSNUM) {
     return QDMI_ERROR_NOTSUPPORTED;
   }
-  if (job->retrieved_ && prop == QDMI_DEVICE_JOB_PROPERTY_CUSTOM1) {
+  if (job->retrieved_ &&
+      prop == IQM_QDMI_DEVICE_JOB_PROPERTY_CALIBRATION_SET_ID) {
     // A retrieved job may have used a different calibration than this session.
     return QDMI_ERROR_NOTSUPPORTED;
   }
-  ADD_STRING_PROPERTY(QDMI_DEVICE_JOB_PROPERTY_CUSTOM1,
+  ADD_STRING_PROPERTY(IQM_QDMI_DEVICE_JOB_PROPERTY_CALIBRATION_SET_ID,
                       job->session_->calibration_set_id_.c_str(), prop, size,
                       value, size_ret)
   ADD_SINGLE_VALUE_PROPERTY(QDMI_DEVICE_JOB_PROPERTY_PROGRAMFORMAT,
@@ -2090,11 +2092,10 @@ int IQM_QDMI_device_job_get_results(IQM_QDMI_Device_Job job,
     }
     return IQM_QDMI_device_job_get_results_hist(job, program_index, result,
                                                 size, data, size_ret);
-  case QDMI_JOB_RESULT_CUSTOM1:
+  case IQM_QDMI_JOB_RESULT_CALIBRATION_SET_ID:
     if (job->status_ != QDMI_JOB_STATUS_DONE) {
       return QDMI_ERROR_BADSTATE;
     }
-    // Custom result 1 is reserved for the calibration set ID
     return IQM_QDMI_device_job_get_results_calibration_id(job, size, data,
                                                           size_ret);
   default:
@@ -2325,7 +2326,7 @@ int IQM_QDMI_device_session_query_device_property(
                     QDMI_Program_Format, SUPPORTED_PROGRAM_FORMATS, prop, size,
                     value, size_ret)
   // Custom device property 1 exposes the current calibration set ID.
-  ADD_STRING_PROPERTY(QDMI_DEVICE_PROPERTY_CUSTOM1,
+  ADD_STRING_PROPERTY(IQM_QDMI_DEVICE_PROPERTY_CALIBRATION_SET_ID,
                       session->calibration_set_id_.c_str(), prop, size, value,
                       size_ret)
   return QDMI_ERROR_NOTSUPPORTED;

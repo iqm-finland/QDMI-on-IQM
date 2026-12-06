@@ -6,4 +6,5 @@
 - <a href="cpp/group__device__session__interface.html">Sessions</a>
 - <a href="cpp/group__device__query__interface.html">Queries</a>
 - <a href="cpp/group__device__job__interface.html">Jobs</a>
+- <a href="cpp/group__iqm__constants.html">IQM-specific constants</a>
 <!-- rumdl-enable MD033 -->
