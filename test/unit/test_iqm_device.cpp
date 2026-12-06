@@ -3488,6 +3488,7 @@ TEST_F(DeviceTest, CalibrationSelectorValidatesInput) {
   for (const auto *invalid_uuid : {
            "f0fb4be5/e913-4a04-8c94-18d1bd842def",
            "f0fb4be5-e913-4a04-8c94-18d1bd842dez",
+           "F0FB4BE5-E913-4A04-8C94-18D1BD842DEF",
        }) {
     EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
                   session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4,

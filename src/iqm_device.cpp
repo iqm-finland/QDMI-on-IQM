@@ -890,6 +890,38 @@ void IQM_QDMI_device_session_free(IQM_QDMI_Device_Session session) {
   delete session;
 }
 
+namespace {
+bool Canonical_uuid(const std::string_view id) {
+  if (id.size() != 36) {
+    return false;
+  }
+  for (size_t i = 0; i < id.size(); ++i) {
+    const char c = id[i];
+    if (i == 8 || i == 13 || i == 18 || i == 23) {
+      if (c != '-') {
+        return false;
+      }
+    } else if ((c < '0' || c > '9') && (c < 'a' || c > 'f')) {
+      return false;
+    }
+  }
+  return true;
+}
+
+int Set_uuid(std::optional<std::string> &destination, const size_t size,
+             const void *value) {
+  if (value != nullptr) {
+    const auto *text = static_cast<const char *>(value);
+    if (size != 37 || text[36] != '\0' ||
+        !Canonical_uuid(std::string_view{text, 36})) {
+      return QDMI_ERROR_INVALIDARGUMENT;
+    }
+    destination = std::string{text, 36};
+  }
+  return QDMI_SUCCESS;
+}
+} // namespace
+
 int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session session,
                                           QDMI_Device_Session_Parameter param,
                                           const size_t size,
@@ -922,29 +954,8 @@ int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session session,
   case QDMI_DEVICE_SESSION_PARAMETER_CUSTOM2:
     value_str = &session->quantum_computer_alias_;
     break;
-  case QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4: {
-    if (value == nullptr) {
-      return QDMI_SUCCESS;
-    }
-    // Require a canonical UUID, avoiding path separators and mutable aliases.
-    if (size != 37 || static_cast<const char *>(value)[36] != '\0') {
-      return QDMI_ERROR_INVALIDARGUMENT;
-    }
-    std::string id(static_cast<const char *>(value), 36);
-    for (size_t index = 0; index < id.size(); ++index) {
-      const char character = id[index];
-      if (index == 8 || index == 13 || index == 18 || index == 23) {
-        if (character != '-') {
-          return QDMI_ERROR_INVALIDARGUMENT;
-        }
-      } else if ((character < '0' || character > '9') &&
-                 (character < 'a' || character > 'f')) {
-        return QDMI_ERROR_INVALIDARGUMENT;
-      }
-    }
-    session->requested_calibration_set_id_ = std::move(id);
-    return QDMI_SUCCESS;
-  }
+  case QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4:
+    return Set_uuid(session->requested_calibration_set_id_, size, value);
   case QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3: {
     if (value == nullptr) {
       return QDMI_SUCCESS;
