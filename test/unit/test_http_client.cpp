@@ -214,8 +214,12 @@ TEST(HttpClientTest, SuccessMessagesAreEscapedAndRedacted) {
 
 TEST(HttpClientTest, FailedRequestsLogOnlySelectedFieldsAtEitherSeverity) {
   using enum iqm::http::ERROR_LOG_POLICY;
-  for (const auto policy : {LOG_AS_ERROR, LOG_AS_DEBUG}) {
-    const LoggerCapture capture;
+  for (const auto &[policy, level] : std::array{
+           std::pair{LOG_AS_ERROR, iqm::LOG_LEVEL::ERROR},
+           std::pair{LOG_AS_ERROR, iqm::LOG_LEVEL::DEBUG},
+           std::pair{LOG_AS_DEBUG, iqm::LOG_LEVEL::DEBUG},
+       }) {
+    const LoggerCapture capture{level};
     iqm::test_support::HttpStub http;
     const cpr::ConnectionPool pool;
     const cpr::Bearer token{"test-credential"};
@@ -232,13 +236,13 @@ TEST(HttpClientTest, FailedRequestsLogOnlySelectedFieldsAtEitherSeverity) {
                             ? "ERROR Request failed with HTTP"
                             : "DEBUG Request failed with HTTP"),
               std::string::npos);
-    for (const auto *expected :
-         {"401", "E401", "request-17", "[redacted]", R"(one\ntwo)"}) {
+    for (const auto *expected : {R"(error_code: "E401", message: [redacted])",
+                                 "request-17", R"(one\ntwo)"}) {
       EXPECT_NE(logs.find(expected), std::string::npos) << expected;
     }
     for (const auto *hidden :
-         {"test-credential", "url-secret", "private detail", "private payload",
-          "one\ntwo"}) {
+         {"Response body:", "test-credential", "url-secret", "private detail",
+          "private payload", "one\ntwo"}) {
       EXPECT_EQ(logs.find(hidden), std::string::npos) << hidden;
     }
   }
@@ -268,7 +272,8 @@ TEST(HttpClientTest, GetReturnsFatalWhenRequestFails) {
             QDMI_ERROR_FATAL);
   EXPECT_EQ(logger_capture.str().find("private transport detail"),
             std::string::npos);
-  EXPECT_NE(logger_capture.str().find("Request failed with transport error "),
+  EXPECT_NE(logger_capture.str().find(
+                "Request failed with transport error COULDNT_CONNECT"),
             std::string::npos);
 }
 
@@ -282,7 +287,8 @@ TEST(HttpClientTest, PostReturnsFatalWhenRequestFails) {
 
   EXPECT_EQ(iqm::http::Handle_response(response, std::nullopt),
             QDMI_ERROR_FATAL);
-  EXPECT_NE(logger_capture.str().find("Request failed with transport error "),
+  EXPECT_NE(logger_capture.str().find(
+                "Request failed with transport error COULDNT_CONNECT"),
             std::string::npos);
 }
 

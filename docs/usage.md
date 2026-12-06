@@ -687,11 +687,12 @@ logging entirely. Messages at disabled levels are not constructed.
 Logs are written to standard error. Set `IQM_LOG_LEVEL` before starting the
 application; the logger reads it once, on first use.
 
-HTTP failures report the status, body size, content type and available provider
-error codes, messages and request IDs. Transport failures report the CPR error
-code. Provider diagnostics escape control characters and redact fields that
-contain the request's bearer token. Raw bodies and request URLs stay out of HTTP
-logs at every level.
+HTTP failures report the status and available provider error codes, messages and
+request IDs. Unstructured responses report the body size and content type.
+Transport failures report the CPR error name. Provider diagnostics escape
+control characters and redact fields that contain an exact match for the
+request's bearer token. Raw bodies and request URLs stay out of HTTP logs at
+every level.
 
 :::{note}
 `IQM_CPP_API_LOG_LEVEL` is a deprecated alias for `IQM_LOG_LEVEL`. It is only

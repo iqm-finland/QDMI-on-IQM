@@ -410,22 +410,32 @@ void Log_response_body(const cpr::Response &response,
   }
 
   const auto log_fields = [&](const nlohmann::json &entry) {
+    std::string detail;
     for (const auto *name : {"error_code", "message", "request_id"}) {
       if (const auto field = entry.find(name);
           field != entry.end() && field->is_string()) {
-        internal::Log_error(
-            policy,
-            std::string{name} + ": " +
-                Diagnostic_text(field->get_ref<const std::string &>(), bearer));
+        if (!detail.empty()) {
+          detail += ", ";
+        }
+        detail.append(name).append(": ").append(
+            Diagnostic_text(field->get_ref<const std::string &>(), bearer));
       }
     }
+    if (detail.empty()) {
+      return false;
+    }
+    internal::Log_error(policy, detail);
+    return true;
   };
-  log_fields(body);
+  bool logged = log_fields(body);
   if (const auto errors = body.find("errors");
       errors != body.end() && errors->is_array()) {
     for (const auto &entry : *errors) {
-      log_fields(entry);
+      logged = log_fields(entry) || logged;
     }
+  }
+  if (logged) {
+    return;
   }
   const auto type = response.header.find("content-type");
   internal::Log_error(
@@ -441,10 +451,9 @@ QDMI_STATUS Handle_response(const cpr::Response &response,
                             const std::optional<cpr::Bearer> &bearer,
                             const ERROR_LOG_POLICY error_log_policy) {
   if (response.error) {
-    internal::Log_error(
-        error_log_policy,
-        "Request failed with transport error " +
-            std::to_string(static_cast<int>(response.error.code)));
+    internal::Log_error(error_log_policy,
+                        "Request failed with transport error " +
+                            std::to_string(response.error.code));
     return QDMI_ERROR_FATAL;
   }
 
