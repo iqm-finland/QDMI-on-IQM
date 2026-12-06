@@ -236,13 +236,21 @@ TEST(HttpClientTest, FailedRequestsLogOnlySelectedFieldsAtEitherSeverity) {
                             ? "ERROR Request failed with HTTP"
                             : "DEBUG Request failed with HTTP"),
               std::string::npos);
-    for (const auto *expected : {R"(error_code: "E401", message: [redacted])",
-                                 "request-17", R"(one\ntwo)"}) {
+    for (const auto *expected : {
+             R"(error_code: "E401", message: [redacted])",
+             "request-17",
+             R"(one\ntwo)",
+         }) {
       EXPECT_NE(logs.find(expected), std::string::npos) << expected;
     }
-    for (const auto *hidden :
-         {"Response body:", "test-credential", "url-secret", "private detail",
-          "private payload", "one\ntwo"}) {
+    for (const auto *hidden : {
+             "Response body:",
+             "test-credential",
+             "url-secret",
+             "private detail",
+             "private payload",
+             "one\ntwo",
+         }) {
       EXPECT_EQ(logs.find(hidden), std::string::npos) << hidden;
     }
   }
