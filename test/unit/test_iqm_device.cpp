@@ -2875,10 +2875,10 @@ TEST_F(DeviceIntegrationMockTest, QualityMetricObservationsMayOmitInvalidFlag) {
 /// the previous level and stream on destruction.
 class ScopedLogCapture {
 public:
-  ScopedLogCapture()
+  explicit ScopedLogCapture(const iqm::LOG_LEVEL level = iqm::LOG_LEVEL::ERROR)
       : previous_level_(iqm::Logger::get_instance().get_level()) {
     auto &logger = iqm::Logger::get_instance();
-    logger.set_level(iqm::LOG_LEVEL::ERROR);
+    logger.set_level(level);
     logger.set_output(stream_);
   }
 
@@ -3055,12 +3055,15 @@ TEST_F(ReservationJobTest, MalformedStatusPreservesConfirmedIdAndOwnership) {
 }
 
 TEST_F(ReservationJobTest, TimedOutCreateKeepsConfirmedIdForCleanup) {
+  const ScopedLogCapture logs{iqm::LOG_LEVEL::INFO};
   http_stub.queue_post(200, reply("completed")).queue_post(202);
   auto &post = iqm::http::internal::Get_hooks().post;
   post = [perform = post](const auto &...args) {
     auto response = perform(args...);
     if (response.status_code == 200) {
       response.error.code = cpr::ErrorCode::OPERATION_TIMEDOUT;
+    } else {
+      throw std::runtime_error{"cleanup transport failed"};
     }
     return response;
   };
@@ -3075,6 +3078,9 @@ TEST_F(ReservationJobTest, TimedOutCreateKeepsConfirmedIdForCleanup) {
       std::runtime_error);
   ASSERT_EQ(http_stub.post_urls().size(), 2U);
   EXPECT_TRUE(http_stub.post_urls().back().ends_with("/end"));
+  EXPECT_NE(logs.str().find(std::string{"Failed to end reservation "} + ID),
+            std::string::npos);
+  EXPECT_NE(logs.str().find("Freeing device job"), std::string::npos);
 }
 
 TEST_F(ReservationJobTest, TerminalStatesAreCachedWithoutCleanupTraffic) {

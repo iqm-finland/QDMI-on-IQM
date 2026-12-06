@@ -44,7 +44,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <exception>
@@ -1422,15 +1421,18 @@ int IQM_QDMI_device_session_retrieve_device_job_by_id(
 }
 
 IQM_QDMI_Device_Job_impl_d::~IQM_QDMI_Device_Job_impl_d() noexcept {
-  if (Is_reservation(this) && !retrieved_ && !job_id_.empty() &&
-      !Is_job_done(this)) {
-    try {
-      End_iteration(this, RESERVATION_REQUEST_TIMEOUT);
-    } catch (...) {
-      // Report the recoverable ID even when allocating the diagnostic failed.
-      // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg)
-      std::fprintf(stderr, "Failed to end reservation %s\n", job_id_.c_str());
+  try {
+    if (Is_reservation(this) && !retrieved_ && !job_id_.empty() &&
+        !Is_job_done(this)) {
+      try {
+        End_iteration(this, RESERVATION_REQUEST_TIMEOUT);
+      } catch (...) {
+        LOG_ERROR("Failed to end reservation " + job_id_);
+      }
     }
+    LOG_INFO("Freeing device job");
+  } catch (...) {
+    // Logging can throw if the output stream fails during destruction.
   }
 }
 
