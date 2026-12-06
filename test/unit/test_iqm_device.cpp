@@ -1676,8 +1676,9 @@ TEST_F(DeviceJobMockTest, MultiProgramResultsPreserveInputOrderAndRetrieval) {
     std::array<size_t, 2> counts{};
     ASSERT_EQ(IQM_QDMI_device_job_get_results(
                   retrieved_job, index, QDMI_JOB_RESULT_HIST_VALUES,
-                  sizeof(counts), counts.data(), nullptr),
+                  sizeof(counts), counts.data(), &size),
               QDMI_SUCCESS);
+    EXPECT_EQ(size, index == 0 ? sizeof(counts) : sizeof(counts[0]));
     EXPECT_EQ(counts[0], index == 0 ? 1U : 2U);
     if (index == 0) {
       EXPECT_EQ(counts[1], 2U);
