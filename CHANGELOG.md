@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Report full device connectivity and universal operation placement through
+  the QDMI 1.4.1 properties ([#379]) ([**@burgholzer**])
 - ✨ Expose the installed device catalogue path with `iqm-qdmi --catalog_path`
   and `iqm.qdmi.IQM_QDMI_CATALOG_PATH` ([#368]) ([**@burgholzer**])
 - 📦 Ship installable C++ archives for Linux, macOS, and Windows with GitHub
@@ -400,6 +402,7 @@ Compatible with QDMI `v1.3.0`.
 <!-- PR links (sorted by PR number in descending order) -->
 
 [#368]: https://github.com/iqm-finland/QDMI-on-IQM/pull/368
+[#379]: https://github.com/iqm-finland/QDMI-on-IQM/pull/379
 [#355]: https://github.com/iqm-finland/QDMI-on-IQM/pull/355
 [#341]: https://github.com/iqm-finland/QDMI-on-IQM/pull/341
 [#334]: https://github.com/iqm-finland/QDMI-on-IQM/pull/334

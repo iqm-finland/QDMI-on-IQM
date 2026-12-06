@@ -54,10 +54,13 @@
 #include <numeric>
 #include <optional>
 #include <ranges>
+#include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -132,8 +135,8 @@ struct IQM_QDMI_Device_Session_impl_d {
   std::unordered_map<std::string, IQM_QDMI_Site_impl_d *> sites_map_;
 
   /// Site connectivity
-  std::vector<std::pair<IQM_QDMI_Site_impl_d *, IQM_QDMI_Site_impl_d *>>
-      connectivity_;
+  std::vector<std::array<IQM_QDMI_Site, 2>> connectivity_;
+  bool is_fully_connected_ = false;
 
   /// Operations of the device
   std::vector<std::unique_ptr<IQM_QDMI_Operation_impl_d>> operations_;
@@ -230,6 +233,7 @@ struct IQM_QDMI_Site_impl_d {
 struct IQM_QDMI_Operation_impl_d {
   std::string name_;
   std::string implementation_;
+  bool is_applicable_everywhere_ = false;
 };
 
 // NOLINTBEGIN(bugprone-macro-parentheses)
@@ -344,6 +348,22 @@ void Apply_environment_session_defaults(IQM_QDMI_Device_Session session) {
   if (env_qc_alias.has_value()) {
     session->quantum_computer_alias_ = std::move(env_qc_alias);
   }
+}
+
+/// Compare the count of distinct loci with the number of ordered placements.
+bool Covers_all_placements(size_t num_sites, size_t arity, size_t num_loci) {
+  if (arity > num_sites) {
+    return true;
+  }
+  size_t expected = 1;
+  for (size_t i = 0; i < arity; ++i) {
+    const auto choices = num_sites - i;
+    if (expected > num_loci / choices) {
+      return false;
+    }
+    expected *= choices;
+  }
+  return num_loci == expected;
 }
 
 int Process_static_quantum_architecture(IQM_QDMI_Device_Session session) {
@@ -486,6 +506,10 @@ int Process_static_quantum_architecture(IQM_QDMI_Device_Session session) {
   const auto num_edges = connectivity.size();
   LOG_INFO("Found " + std::to_string(num_edges) + " connectivity edges");
   session->connectivity_.reserve(num_edges * 2);
+  std::unordered_set<std::pair<size_t, size_t>,
+                     IQM_QDMI_Device_Session_impl_d::Pair_hash>
+      seen_edges;
+  seen_edges.reserve(num_edges);
   for (const auto &edge : connectivity) {
     const auto site_name1 = edge.at(0).get<std::string>();
     const auto site_name2 = edge.at(1).get<std::string>();
@@ -499,9 +523,15 @@ int Process_static_quantum_architecture(IQM_QDMI_Device_Session session) {
     }
     auto *site1 = site1_it->second;
     auto *site2 = site2_it->second;
-    session->connectivity_.emplace_back(site1, site2);
-    session->connectivity_.emplace_back(site2, site1);
+    if (site1 == site2 ||
+        !seen_edges.insert(std::minmax(site1->id_, site2->id_)).second) {
+      continue;
+    }
+    session->connectivity_.push_back({site1, site2});
+    session->connectivity_.push_back({site2, site1});
   }
+  session->is_fully_connected_ =
+      Covers_all_placements(total_sites, 2, session->connectivity_.size());
   return QDMI_SUCCESS;
 }
 
@@ -517,9 +547,8 @@ int Process_static_quantum_architecture(IQM_QDMI_Device_Session session) {
  * @param loci The loci taken from the dynamic quantum architecture.
  * @return True when every locus holds the same non-zero number of sites.
  */
-bool Loci_are_describable(
-    const std::string &gate_name,
-    const std::vector<std::vector<IQM_QDMI_Site_impl_d *>> &loci) {
+bool Loci_are_describable(const std::string &gate_name,
+                          const nlohmann::json &loci) {
   if (loci.empty()) {
     LOG_ERROR("Gate '" + gate_name + "' reports no loci; skipping the gate");
     return false;
@@ -591,10 +620,17 @@ int Process_calibrated_gates(IQM_QDMI_Device_Session session) {
                                   .at(default_implementation)
                                   .at("loci");
 
-    std::vector<std::vector<IQM_QDMI_Site_impl_d *>> loci;
+    if (!Loci_are_describable(gate_name, qubit_lists)) {
+      continue;
+    }
+    std::vector<std::vector<IQM_QDMI_Site>> loci;
     loci.reserve(qubit_lists.size());
+    const auto less = [](auto lhs, auto rhs) {
+      return std::ranges::lexicographical_compare(lhs, rhs);
+    };
+    std::set<std::span<const IQM_QDMI_Site>, decltype(less)> seen_loci;
     for (const auto &qubit_list : qubit_lists) {
-      auto &locus = loci.emplace_back();
+      std::vector<IQM_QDMI_Site> locus;
       locus.reserve(qubit_list.size());
       for (const auto &qubit : qubit_list) {
         const auto site_name = qubit.get<std::string>();
@@ -610,11 +646,17 @@ int Process_calibrated_gates(IQM_QDMI_Device_Session session) {
         }
         locus.emplace_back(site_it->second);
       }
+      if (std::ranges::all_of(locus,
+                              [&](auto *site) {
+                                return std::ranges::count(locus, site) == 1;
+                              }) &&
+          seen_loci.emplace(locus).second) {
+        loci.emplace_back(std::move(locus));
+      }
     }
-
-    // The operation is only registered once its loci can be reported, so that
-    // the property interface never sees a gate it cannot describe.
-    if (!Loci_are_describable(gate_name, loci)) {
+    if (loci.empty()) {
+      LOG_ERROR("Gate '" + gate_name +
+                "' reports no valid loci; skipping the gate");
       continue;
     }
 
@@ -622,6 +664,8 @@ int Process_calibrated_gates(IQM_QDMI_Device_Session session) {
         std::make_unique<IQM_QDMI_Operation_impl_d>());
     operation->name_ = gate_name;
     operation->implementation_ = default_implementation;
+    operation->is_applicable_everywhere_ = Covers_all_placements(
+        session->sites_ptr_.size(), loci.front().size(), loci.size());
     session->operations_ptr_.emplace_back(operation.get());
     session->operations_map_[gate_name] = operation.get();
     session->operations_sites_map_[operation.get()] = std::move(loci);
@@ -2314,9 +2358,12 @@ int IQM_QDMI_device_session_query_device_property(
                     session->sites_ptr_, prop, size, value, size_ret)
   ADD_LIST_PROPERTY(QDMI_DEVICE_PROPERTY_OPERATIONS, IQM_QDMI_Operation,
                     session->operations_ptr_, prop, size, value, size_ret)
+  ADD_SINGLE_VALUE_PROPERTY(QDMI_DEVICE_PROPERTY_ISFULLYCONNECTED, bool,
+                            session->is_fully_connected_, prop, size, value,
+                            size_ret)
   ADD_LIST_PROPERTY(QDMI_DEVICE_PROPERTY_COUPLINGMAP,
-                    (std::pair<IQM_QDMI_Site, IQM_QDMI_Site>{}),
-                    session->connectivity_, prop, size, value, size_ret)
+                    (std::array<IQM_QDMI_Site, 2>{}), session->connectivity_,
+                    prop, size, value, size_ret)
   ADD_STRING_PROPERTY(QDMI_DEVICE_PROPERTY_DURATIONUNIT, "us", prop, size,
                       value, size_ret)
   ADD_SINGLE_VALUE_PROPERTY(QDMI_DEVICE_PROPERTY_DURATIONSCALEFACTOR, double,
@@ -2371,17 +2418,21 @@ int IQM_QDMI_device_session_query_operation_property(
       (sites != nullptr && num_sites == 0) ||
       (params != nullptr && num_params == 0) ||
       (value != nullptr && size == 0) ||
-      QDMI_IS_INVALID_ENUM_VALUE(prop, QDMI_OPERATION_PROPERTY) ||
-      !session->operations_sites_map_.contains(operation) ||
-      session->operations_sites_map_.at(operation).empty()) {
+      QDMI_IS_INVALID_ENUM_VALUE(prop, QDMI_OPERATION_PROPERTY)) {
+    return QDMI_ERROR_INVALIDARGUMENT;
+  }
+  const auto loci = session->operations_sites_map_.find(operation);
+  if (loci == session->operations_sites_map_.end() || loci->second.empty()) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
   // General properties
   ADD_STRING_PROPERTY(QDMI_OPERATION_PROPERTY_NAME, operation->name_.c_str(),
                       prop, size, value, size_ret)
+  ADD_SINGLE_VALUE_PROPERTY(QDMI_OPERATION_PROPERTY_ISAPPLICABLEEVERYWHERE,
+                            bool, operation->is_applicable_everywhere_, prop,
+                            size, value, size_ret)
 
-  const auto &available_sites_for_op =
-      session->operations_sites_map_.at(operation);
+  const auto &available_sites_for_op = loci->second;
   const auto num_op_sites = available_sites_for_op.front().size();
   ADD_SINGLE_VALUE_PROPERTY(QDMI_OPERATION_PROPERTY_QUBITSNUM, size_t,
                             num_op_sites, prop, size, value, size_ret)
@@ -2390,29 +2441,34 @@ int IQM_QDMI_device_session_query_operation_property(
   }
 
   if (prop == QDMI_OPERATION_PROPERTY_SITES) {
-    std::vector<IQM_QDMI_Site> sites_list;
-    sites_list.reserve(num_op_sites * available_sites_for_op.size());
-    for (const auto &site_group : available_sites_for_op) {
-      sites_list.insert(sites_list.end(), site_group.begin(), site_group.end());
+    const auto bytes =
+        num_op_sites * available_sites_for_op.size() * sizeof(IQM_QDMI_Site);
+    if (value != nullptr) {
+      if (size < bytes) {
+        return QDMI_ERROR_INVALIDARGUMENT;
+      }
+      auto *out = static_cast<std::byte *>(value);
+      const auto locus_bytes = num_op_sites * sizeof(IQM_QDMI_Site);
+      for (const auto &site_group : available_sites_for_op) {
+        std::memcpy(out, static_cast<const void *>(site_group.data()),
+                    locus_bytes);
+        out += locus_bytes;
+      }
     }
-    ADD_LIST_PROPERTY(QDMI_OPERATION_PROPERTY_SITES, IQM_QDMI_Site, sites_list,
-                      prop, size, value, size_ret);
+    if (size_ret != nullptr) {
+      *size_ret = bytes;
+    }
+    return QDMI_SUCCESS;
   }
 
   if (sites != nullptr) {
-    // wrap the sites parameter in a vector
-    auto sites_vec = std::vector<IQM_QDMI_Site>(sites, sites + num_sites);
-    // need to find this vector in the list of available sites
-    auto it = std::ranges::find(available_sites_for_op, sites_vec);
-    // MOVE is directional and must stay ordered as [qubit, resonator].
-    const bool is_directional = operation->name_ == "move";
-    if (it == available_sites_for_op.end() && num_op_sites == 2 &&
-        !is_directional) {
-      // try with reversed sites
-      std::ranges::reverse(sites_vec);
-      it = std::ranges::find(available_sites_for_op, sites_vec);
-    }
-    if (it == available_sites_for_op.end()) {
+    const std::span locus(sites, num_sites);
+    const bool symmetric = num_op_sites == 2 && operation->name_ != "move";
+    if (std::ranges::none_of(available_sites_for_op, [&](const auto &group) {
+          return std::ranges::equal(group, locus) ||
+                 (symmetric &&
+                  std::ranges::equal(group, locus | std::views::reverse));
+        })) {
       return QDMI_ERROR_INVALIDARGUMENT;
     }
   }
