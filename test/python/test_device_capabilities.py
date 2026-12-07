@@ -25,7 +25,6 @@ level, against a stubbed server.
 from __future__ import annotations
 
 import os
-from pathlib import Path
 
 import pytest
 from mqt.core.qdmi import Device, Job, ProgramFormat
@@ -34,6 +33,7 @@ from qiskit.circuit import QuantumCircuit
 from qiskit.compiler import transpile
 
 from iqm.qdmi import IQM_QDMI_DEVICE_ID
+from iqm.qdmi._session import session_parameters  # ruff:ignore[import-private-name] Match the backend's session settings.
 from iqm.qdmi.qiskit import IQMBackend
 
 pytestmark = pytest.mark.live
@@ -43,7 +43,7 @@ BASE_PROGRAM_FORMATS = {ProgramFormat.QIR_BASE_STRING, ProgramFormat.IQM_JSON, P
 
 def _skip_without_iqm_access() -> None:
     """Skip live tests when IQM credentials are unavailable."""
-    if not os.getenv("IQM_TOKEN") and not os.getenv("IQM_TOKENS_FILE"):
+    if not any(os.getenv(name) for name in ("IQM_TOKEN", "IQM_TOKENS_FILE")):
         pytest.skip(
             "Either IQM_TOKEN or IQM_TOKENS_FILE environment variable must be set to run live IQM backend tests."
         )
@@ -62,16 +62,8 @@ def device(backend: IQMBackend) -> Device:
 
     It resolves the same environment the backend resolves.
     """
-    tokens_file = os.getenv("IQM_TOKENS_FILE")
     del backend
-    return open_device(
-        IQM_QDMI_DEVICE_ID,
-        base_url=os.getenv("IQM_SERVER_URL") or os.getenv("IQM_BASE_URL") or None,
-        token=os.getenv("IQM_TOKEN"),
-        auth_file=Path(tokens_file) if tokens_file else None,
-        custom1=os.getenv("IQM_QC_ID"),
-        custom2=os.getenv("IQM_QUANTUM_COMPUTER") or os.getenv("IQM_QC_ALIAS"),
-    )
+    return open_device(IQM_QDMI_DEVICE_ID, **session_parameters(IQM_QDMI_DEVICE_ID))
 
 
 @pytest.fixture

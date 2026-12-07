@@ -15,12 +15,22 @@
 #
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-cmake_minimum_required(VERSION 3.24...4.4)
+cmake_minimum_required(VERSION 3.28...4.5)
 project(
   iqm-qdmi-device
   LANGUAGES C CXX
-  VERSION 1.6.1
+  VERSION 1.7.0
   DESCRIPTION "Implementation of a QDMI device for IQM Quantum Computers")
+
+set(PROJECT_VERSION_PRERELEASE ".dev0")
+set(PROJECT_VERSION_FULL "${PROJECT_VERSION}${PROJECT_VERSION_PRERELEASE}")
+
+if(SKBUILD AND NOT PROJECT_VERSION_FULL STREQUAL SKBUILD_PROJECT_VERSION_FULL)
+  message(
+    FATAL_ERROR
+      "CMake version ${PROJECT_VERSION_FULL} differs from Python version ${SKBUILD_PROJECT_VERSION_FULL}"
+  )
+endif()
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE
@@ -45,21 +55,9 @@ set(CMAKE_VERIFY_INTERFACE_HEADER_SETS
 
 set(QDMI_PREFIX "IQM")
 
-# check if this is the master project or used via add_subdirectory
-if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
-  set(IQM_QDMI_MASTER_PROJECT ON)
-else()
-  set(IQM_QDMI_MASTER_PROJECT OFF)
-endif()
-
 option(BUILD_IQM_QDMI_TESTS "Build tests for the IQM QDMI device"
-       ${IQM_QDMI_MASTER_PROJECT})
-option(BUILD_IQM_QDMI_DOCS "Build API documentation" OFF)
+       ${PROJECT_IS_TOP_LEVEL})
 option(ENABLE_COVERAGE "Enable coverage reporting" OFF)
-
-if(BUILD_IQM_QDMI_DOCS AND USE_INSTALLED_IQM_QDMI_DEVICE)
-  message(FATAL_ERROR "Documentation requires a source build")
-endif()
 
 if(USE_INSTALLED_IQM_QDMI_DEVICE)
   find_package(iqm-qdmi-device REQUIRED ${PROJECT_VERSION})
@@ -81,11 +79,6 @@ if(NOT USE_INSTALLED_IQM_QDMI_DEVICE)
   add_subdirectory(src)
 endif()
 
-# Add the documentation
-if(BUILD_IQM_QDMI_DOCS)
-  add_subdirectory(docs)
-endif()
-
 # Add the tests
 if(BUILD_IQM_QDMI_TESTS)
   enable_testing()
@@ -93,6 +86,6 @@ if(BUILD_IQM_QDMI_TESTS)
   add_subdirectory(test)
 endif()
 
-if(IQM_QDMI_MASTER_PROJECT)
+if(PROJECT_IS_TOP_LEVEL)
   add_subdirectory(examples/slurm)
 endif()

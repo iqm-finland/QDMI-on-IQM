@@ -13,98 +13,115 @@ releases may include breaking changes.
 ### Added
 
 - ✨ Run dependent circuits in an IQM reservation on Slurm and recover an
-  interrupted reservation from a new allocation. ([#347]) ([**@marcelwa**])
-
-- ✨ Expose named C aliases for IQM's custom QDMI fields in `iqm_qdmi/custom.h`.
-  ([#326]) ([**@marcelwa**])
-
+  interrupted reservation from a new allocation ([#347]) ([**@marcelwa**])
 - ✨ Add support for IQM Iteration Mode. Reserve a quantum computer and submit
-  circuits to it through QDMI jobs. ([#326]) ([**@marcelwa**])
+  circuits to it through QDMI jobs ([#326]) ([**@marcelwa**])
+- ✨ Name IQM-specific QDMI parameters, properties, and results in
+  `iqm-qdmi-device/constants.h` ([#384]) ([**@marcelwa**])
+- ✨ Report full connectivity and operation applicability through standard QDMI
+  properties ([#379]) ([**@burgholzer**])
+- ✨ Expose the installed device catalogue path with `iqm-qdmi --catalog_path`
+  and `iqm.qdmi.IQM_QDMI_CATALOG_PATH` ([#368]) ([**@burgholzer**])
+- 📦 Ship installable C++ archives for Linux, macOS, and Windows with GitHub
+  Releases ([#270]) ([**@marcelwa**], [**@denialhaag**])
+
+### Changed
+
+- 🧪 Run shared QDMI device conformance tests with the offline fixture ([#313])
+  ([**@marcelwa**], [**@burgholzer**])
+- ⬆️ Update [munich-quantum-toolkit/workflows] to `v3.0.0` ([#270])
+  ([**@marcelwa**], [**@denialhaag**])
+- ⬆️ Require CMake 3.28 or newer for source builds ([#355]) ([**@denialhaag**])
 
 ### Fixed
 
-- 🐛 Classify HTTP transport timeouts as `QDMI_ERROR_TIMEOUT`, consistent with
-  HTTP 408 and 504 responses. ([#326]) ([**@marcelwa**])
+- 🐛 Treat empty Python connection settings as unset so they do not override
+  device selection or prevent reuse of an open device ([#377]) ([**@marcelwa**])
+- 🔒 Redact bearer tokens in HTTP diagnostics and omit raw request URLs and
+  bodies at every log level ([#383]) ([**@marcelwa**])
+- 🐛 Report HTTP transport timeouts during session initialization and job status
+  checks as `QDMI_ERROR_TIMEOUT` ([#380]) ([**@marcelwa**])
+- 🐛 Return `QDMI_ERROR_BADSTATE` when submitting a job with no configured
+  program ([#313]) ([**@marcelwa**], [**@burgholzer**])
 
 ## [1.6.1] - 2026-11-15
 
 ### Changed
 
-- ⬆️ Update MQT Core to 4.2.1 ([#341]) ([**@marcelwa**], [**@burgholzer**]).
-- ⬆️ Require Python 3.11.5 or newer ([#341]) ([**@burgholzer**]).
+- ⬆️ Update MQT Core to 4.2.1 ([#341]) ([**@marcelwa**], [**@burgholzer**])
+- ⬆️ Require Python 3.11.5 or newer ([#341]) ([**@burgholzer**])
 - ⚡️ Reduce simulator setup time for local and Slurm sampling and estimation
-  ([#334]) ([**@marcelwa**]).
+  ([#334]) ([**@marcelwa**])
 
 ## [1.6.0] - 2026-11-10
 
 ### Added
 
 - ✨ Run PennyLane QNodes with `iqm.qdmi` using MQT Core compilation and
-  execution. Install the `pennylane` extra. ([#321]) ([**@burgholzer**])
+  execution. Install the `pennylane` extra ([#321]) ([**@burgholzer**])
 
 ### Changed
 
-- ⬆️ Update MQT Core to 4.2.0 ([#333]) ([**@denialhaag**]).
+- ⬆️ Update MQT Core to 4.2.0 ([#333]) ([**@denialhaag**])
 - ♻️ Use MQSC Orchestrator for Slurm deployment and monitoring ([#333])
-  ([**@denialhaag**]).
+  ([**@denialhaag**])
 - 💥 Use MQT Core for IQM JSON serialization and classical-bit result ordering.
   Replace `qiskit_to_iqm_json` and its serializer entry point with MQT Core's
-  `serialize_program`. ([#321]) ([**@burgholzer**])
+  `serialize_program` ([#321]) ([**@burgholzer**])
 - 💥 Remove `physical_qubits`; native circuit qubit indices identify device
-  sites, including gaps. ([#321]) ([**@burgholzer**])
+  sites, including gaps ([#321]) ([**@burgholzer**])
 - 💥 Replace `MoveGate` with `Gate("move", 2, [])`. Compile circuits for devices
-  with computational resonators with `backend.compile` before submission.
+  with computational resonators with `backend.compile` before submission
   ([#321]) ([**@burgholzer**])
-- ♻️ Keep Qiskit circuit metadata in local results instead of sending it to IQM.
+- ♻️ Keep Qiskit circuit metadata in local results instead of sending it to IQM
   ([#321]) ([**@burgholzer**])
-- ⬆️ Update CPR to 1.15.1 and curl to 8.23.0 ([#311]) ([**@burgholzer**]).
+- ⬆️ Update CPR to 1.15.1 and curl to 8.23.0 ([#311]) ([**@burgholzer**])
 - ♻️ Follow HTTP 301, 302, and 303 redirects from POST requests with GET by
-  default ([#311]) ([**@burgholzer**]).
+  default ([#311]) ([**@burgholzer**])
 - ⚡️ Avoid copying submission bodies across synchronous requests and rate-limit
-  retries ([#311]) ([**@burgholzer**]).
+  retries ([#311]) ([**@burgholzer**])
 - 📦 Link CPR statically; use Apple's system curl on macOS and static curl on
-  Linux and Windows ([#311]) ([**@burgholzer**]).
+  Linux and Windows ([#311]) ([**@burgholzer**])
 - ♻️ Use Windows Schannel and installed OpenSSL 3 on Linux with available system
-  compression libraries ([#311]) ([**@burgholzer**]).
+  compression libraries ([#311]) ([**@burgholzer**])
 - ✨ Return ordered Qiskit samples by default (`memory=True`) ([#306])
-  ([**@burgholzer**]).
+  ([**@burgholzer**])
 
 ### Fixed
 
 - 🐛 Return site indices with the specified `size_t` payload on 32-bit systems
-  ([#327]) ([**@marcelwa**]).
+  ([#327]) ([**@marcelwa**])
 - 📝 Fix README license links on PyPI ([#301]) ([**@marcelwa**],
-  [**@burgholzer**]).
+  [**@burgholzer**])
 - 📦 Include CPR, curl and JSON license texts in built packages ([#301], [#311])
-  ([**@marcelwa**], [**@burgholzer**]).
+  ([**@marcelwa**], [**@burgholzer**])
 - ⚡️ Avoid the `Expect: 100-continue` wait on job submissions, removing a
   one-second upload stall observed with Resonance over HTTP/2 ([#311])
-  ([**@burgholzer**]).
+  ([**@burgholzer**])
 - 🐛 Preserve IQM JSON measurement order in shots and histograms and normalize
   complete terminal Qiskit readout to classical-bit order ([#306], [#308])
-  ([**@burgholzer**]).
+  ([**@burgholzer**])
 - 🐛 Exclude Qiskit 2.6.0 from the QSCI example to avoid its Linux PySCF loading
-  failure ([#306]) ([**@burgholzer**]).
+  failure ([#306]) ([**@burgholzer**])
 
 ## [1.5.0] - 2026-10-14
 
 ### Added
 
 - 🧪 Run an authenticated eight-shot Qiskit job on the Emerald Resonance mock in
-  the shared Slurm cluster ([#265]) ([**@flowerthrower**], [**@burgholzer**]).
+  the shared Slurm cluster ([#265]) ([**@flowerthrower**], [**@burgholzer**])
 - ✨ Select and pin an IQM calibration before target construction through
   session `CUSTOM4` or `IQMBackend(calibration_set_id=...)`, expose its
   effective UUID, and keep every session on its initial calibration when a
   calibration job returns a new set ([#271]) ([**@burgholzer**],
   [**@marcelwa**])
 - ✨ Catalogue stable IDs for Garnet, Emerald, Sirius, and their mocks, and open
-  them through `IQMBackend(device_id=...)` ([#274]) ([**@burgholzer**]).
+  them through `IQMBackend(device_id=...)` ([#274]) ([**@burgholzer**])
 - ✨ Expose calibration submission through the IQM-specific
-  `IQM_QDMI_device_job_submit_calibration` function ([#266])
-  ([**@burgholzer**]).
+  `IQM_QDMI_device_job_submit_calibration` function ([#266]) ([**@burgholzer**])
 - ✨ Submit ordered circuit lists as one native IQM job with indexed results,
   recoverable program counts, and indexed program queries ([#277])
-  ([**@burgholzer**]).
+  ([**@burgholzer**])
 - ✨ Forward optional IQM `CircuitJobDefinition` fields as one JSON object
   through a standard QDMI custom job parameter, exposed on `IQMBackend` through
   `run_request_options` in `set_options` and per-run overrides. Validate
@@ -127,22 +144,22 @@ releases may include breaking changes.
 ### Changed
 
 - ⬆️ Update MQT Core to 4.1.1 ([#298], [#302]) ([**@burgholzer**],
-  [**@denialhaag**]).
-- ⬆️ Update QDMI to 1.4.0 ([#298]) ([**@burgholzer**]).
+  [**@denialhaag**])
+- ⬆️ Update QDMI to 1.4.0 ([#298]) ([**@burgholzer**])
 - ♻️ Use MQT Core's shared Slurm deployment and device-wheel discovery in one
-  environment ([#265]) ([**@flowerthrower**], [**@burgholzer**]).
+  environment ([#265]) ([**@flowerthrower**], [**@burgholzer**])
 - ✨ Discover the installed QDMI manifest without loading provider code and open
   independent sessions through the MQT Core QDMI driver. Explicit device
   selection takes precedence over environment defaults ([#274])
-  ([**@burgholzer**]).
+  ([**@burgholzer**])
 - 👷 Enable testing on Python 3.15 ([#291]) ([**@denialhaag**])
 - 💥 Drop the QDMI calibration advisory property. IQM schedules recalibration
   itself and does not require clients to trigger it ([#229], [#266])
-  ([**@marcelwa**], [**@burgholzer**]).
+  ([**@marcelwa**], [**@burgholzer**])
 - 💥 Drop the QDMI pulse-support property while preserving surviving enum values
-  for binary compatibility ([#266]) ([**@burgholzer**]).
+  for binary compatibility ([#266]) ([**@burgholzer**])
 - 💥 Replace the removed program setter with `IQM_QDMI_device_job_set_programs`
-  ([#277]) ([**@burgholzer**]).
+  ([#277]) ([**@burgholzer**])
 - 💥 Use native Qiskit primitives with MQT Core 4, preserving genuine shot order
   and using estimator precision `1/64` (4,096 shots per measurement circuit) by
   default ([#246], [#254]) ([**@marcelwa**], [**@denialhaag**])
@@ -155,15 +172,15 @@ releases may include breaking changes.
 ### Removed
 
 - 💥 Remove the IQM-specific SPANK plugin and its cluster configuration ([#265])
-  ([**@flowerthrower**], [**@burgholzer**]).
+  ([**@flowerthrower**], [**@burgholzer**])
 
 ### Fixed
 
 - 🐛 Show sampler and estimator CLI help without importing the optional Qiskit
-  SDK ([#265]) ([**@flowerthrower**], [**@burgholzer**]).
+  SDK ([#265]) ([**@flowerthrower**], [**@burgholzer**])
 - 🐛 Pass the offloader's quantum computer selection to the IQM worker instead
   of a SPANK-specific `srun` option ([#265]) ([**@flowerthrower**],
-  [**@burgholzer**]).
+  [**@burgholzer**])
 - 🐛 Restrict `IQMBackend` targets to qubits with calibrated PRX and measurement
   operations, preserving physical site names during IQM JSON serialization
   ([#293]) ([**@burgholzer**])
@@ -394,8 +411,15 @@ Compatible with QDMI `v1.3.0`.
 [1.0.1]: https://github.com/iqm-finland/QDMI-on-IQM/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/iqm-finland/QDMI-on-IQM/compare/...v1.0.0
 
-<!-- PR links -->
+<!-- PR links (sorted by PR number in descending order) -->
 
+[#384]: https://github.com/iqm-finland/QDMI-on-IQM/pull/384
+[#383]: https://github.com/iqm-finland/QDMI-on-IQM/pull/383
+[#380]: https://github.com/iqm-finland/QDMI-on-IQM/pull/380
+[#379]: https://github.com/iqm-finland/QDMI-on-IQM/pull/379
+[#377]: https://github.com/iqm-finland/QDMI-on-IQM/pull/377
+[#368]: https://github.com/iqm-finland/QDMI-on-IQM/pull/368
+[#355]: https://github.com/iqm-finland/QDMI-on-IQM/pull/355
 [#347]: https://github.com/iqm-finland/QDMI-on-IQM/pull/347
 [#341]: https://github.com/iqm-finland/QDMI-on-IQM/pull/341
 [#334]: https://github.com/iqm-finland/QDMI-on-IQM/pull/334
@@ -403,6 +427,7 @@ Compatible with QDMI `v1.3.0`.
 [#327]: https://github.com/iqm-finland/QDMI-on-IQM/pull/327
 [#326]: https://github.com/iqm-finland/QDMI-on-IQM/pull/326
 [#321]: https://github.com/iqm-finland/QDMI-on-IQM/pull/321
+[#313]: https://github.com/iqm-finland/QDMI-on-IQM/pull/313
 [#311]: https://github.com/iqm-finland/QDMI-on-IQM/pull/311
 [#308]: https://github.com/iqm-finland/QDMI-on-IQM/pull/308
 [#306]: https://github.com/iqm-finland/QDMI-on-IQM/pull/306
@@ -417,6 +442,7 @@ Compatible with QDMI `v1.3.0`.
 [#273]: https://github.com/iqm-finland/QDMI-on-IQM/pull/273
 [#272]: https://github.com/iqm-finland/QDMI-on-IQM/pull/272
 [#271]: https://github.com/iqm-finland/QDMI-on-IQM/pull/271
+[#270]: https://github.com/iqm-finland/QDMI-on-IQM/pull/270
 [#268]: https://github.com/iqm-finland/QDMI-on-IQM/pull/268
 [#266]: https://github.com/iqm-finland/QDMI-on-IQM/pull/266
 [#265]: https://github.com/iqm-finland/QDMI-on-IQM/pull/265
@@ -493,3 +519,4 @@ Compatible with QDMI `v1.3.0`.
 [Keep a Changelog]: https://keepachangelog.com/en/1.1.0/
 [Common Changelog]: https://common-changelog.org
 [Semantic Versioning]: https://semver.org/spec/v2.0.0.html
+[munich-quantum-toolkit/workflows]: https://github.com/munich-quantum-toolkit/workflows

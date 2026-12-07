@@ -31,4 +31,6 @@ target_link_libraries(
   unit_tests PRIVATE GTest::gtest_main GTest::gtest qdmi::qdmi_project_warnings
                      iqm::qdmi_device_internals nlohmann_json::nlohmann_json)
 
+qdmi_add_device_conformance_tests(unit_tests ${QDMI_PREFIX})
+
 gtest_discover_tests(unit_tests DISCOVERY_TIMEOUT 60)

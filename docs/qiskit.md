@@ -28,6 +28,10 @@ interfaces.
 ```{code-cell} ipython3
 from iqm.qdmi.qiskit import IQMBackend
 from qiskit.circuit import QuantumCircuit
+```
+
+```{code-cell} ipython3
+:tags: [skip-execution]
 
 backend = IQMBackend(device_id="iqm.emerald.mock")
 ```
@@ -37,13 +41,17 @@ qc = QuantumCircuit(2)
 qc.h(0)
 qc.cx(0, 1)
 qc.measure_all()
+```
+
+```{code-cell} ipython3
+:tags: [skip-execution]
 
 result = backend.run(backend.compile(qc), shots=128).result()
 print(result.get_counts())
 ```
 
 Follow MQT Core's
-[compile-and-run guide](https://mqt.readthedocs.io/projects/core/en/latest/qdmi/qdmi_backend.html)
+[compile-and-run guide](https://mqt.readthedocs.io/projects/core/latest/qdmi/qdmi_backend.html)
 for native compilation and result handling. Qiskit's `transpile(qc, backend)`
 supports devices with direct qubit connectivity. Devices with computational
 resonators use MQT Core compilation. MQT Core places qubits only on sites with
@@ -60,8 +68,11 @@ independent device session. Pass an already-open handle with
 `IQMBackend()` uses the configurable `iqm.default` connection. Explicit
 arguments override environment defaults: `IQM_SERVER_URL`, `IQM_TOKEN`,
 `IQM_TOKENS_FILE`, `IQM_QC_ID`, and `IQM_QUANTUM_COMPUTER`. `IQM_BASE_URL` and
-`IQM_QC_ALIAS` are aliases, with canonical variables taking precedence. An
-explicit quantum computer ID or alias suppresses both environment selectors.
+`IQM_QC_ALIAS` are aliases, with canonical variables taking precedence. Empty
+connection arguments and environment variables count as unset. A non-empty
+quantum computer ID or alias suppresses both environment selectors. Pass `None`
+for `calibration_set_id` to use the server default. A supplied calibration set
+ID must be a UUID.
 
 Named presets use their configured endpoint and quantum computer; routing
 environment variables cannot redirect them. Authentication uses the token or
@@ -79,7 +90,9 @@ including integral values such as `0.0`.
 MQT Core inserts MOVE operations to route two-qubit gates through computational
 resonators:
 
-```python
+```{code-cell} ipython3
+:tags: [skip-execution]
+
 from qiskit import QuantumCircuit
 from iqm.qdmi.qiskit import IQMBackend
 
@@ -94,9 +107,9 @@ result = backend.run(backend.compile(circuit), shots=128).result()
 Qiskit's `transpile` and primitives do not route two-qubit gates through
 resonators. Use `backend.compile`, MQT Core's `compile_program` with
 `submit_program`, or the
-[PennyLane device](https://mqt.readthedocs.io/projects/core/en/latest/qdmi/pennylane_device.html).
+[PennyLane device](https://mqt.readthedocs.io/projects/core/latest/qdmi/pennylane_device.html).
 See the
-[MQT Core compiler guide](https://mqt.readthedocs.io/projects/core/en/latest/mlir/target_compilation.html)
+[MQT Core compiler guide](https://mqt.readthedocs.io/projects/core/latest/mlir/target_compilation.html)
 for compilation options and resonator routing.
 
 ## Measurement results
@@ -129,6 +142,8 @@ and `estimator()`) for constructing
 backend instance.
 
 ```{code-cell} ipython3
+:tags: [skip-execution]
+
 from qiskit import transpile
 
 native_qc = transpile(qc, backend)
@@ -138,6 +153,8 @@ print(f"Counts: {counts}")
 ```
 
 ```{code-cell} ipython3
+:tags: [skip-execution]
+
 from qiskit.quantum_info import SparsePauliOp
 
 native_qc.remove_final_measurements(inplace=True)
@@ -154,7 +171,9 @@ print(f"Standard deviations: {data['stds']}")
 Configure execution with IQM `CircuitJobDefinition` fields in
 `run_request_options`:
 
-```python
+```{code-cell} ipython3
+:tags: [skip-execution]
+
 backend.set_options(run_request_options={"dd_mode": "enabled"})
 job = backend.run(
     backend.compile(qc),
@@ -192,7 +211,9 @@ utilities and their usage, see the [Python Package Guide](python_package.md).
 Select the calibration before constructing the backend so that the Qiskit target
 and submitted jobs use the same calibrated architecture and metrics:
 
-```python
+```{code-cell} ipython3
+:tags: [skip-execution]
+
 backend = IQMBackend(
     qc_alias="your-device",
     calibration_set_id="f0fb4be5-e913-4a04-8c94-18d1bd842def",
