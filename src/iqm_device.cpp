@@ -58,7 +58,6 @@
 #include <ranges>
 #include <string>
 #include <string_view>
-#include <thread>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -74,12 +73,12 @@ struct IQM_QDMI_Site_impl_d;
 
 namespace {
 enum class IQM_QDMI_DEVICE_SESSION_STATUS : uint8_t { ALLOCATED, INITIALIZED };
-}
 
 /**
- * @brief Implementation of the IQM_QDMI_Device_Session structure.
+ * @brief Transport, configuration, and device data shared by a session and its
+ * jobs.
  */
-struct IQM_QDMI_Device_Session_impl_d {
+struct Session_state {
   /// Base URL of the device.
   std::string base_url_;
 
@@ -95,6 +94,7 @@ struct IQM_QDMI_Device_Session_impl_d {
 
   /// Timeout applied to each HTTP request made by this session.
   std::chrono::milliseconds request_timeout_ = std::chrono::hours{1};
+  bool request_timeout_explicit_ = false;
 
   /// HTTP connection cache shared by requests belonging to this session.
   std::unique_ptr<cpr::ConnectionPool> connection_pool_ =
@@ -175,14 +175,34 @@ struct IQM_QDMI_Device_Session_impl_d {
                                         double, Pair_hash>>
       operations_two_qubit_fidelity_map_;
 };
+} // namespace
+
+/// The caller and each outstanding job independently own the session state.
+struct IQM_QDMI_Device_Session_impl_d {
+  [[nodiscard]] const std::shared_ptr<Session_state> &shared_state() const {
+    assert(state_ != nullptr);
+    return state_;
+  }
+
+private:
+  std::shared_ptr<Session_state> state_ = std::make_shared<Session_state>();
+};
 
 /**
  * @brief Implementation of the IQM_QDMI_Device_Job structure.
  */
 struct IQM_QDMI_Device_Job_impl_d {
+  IQM_QDMI_Device_Job_impl_d() = default;
+  ~IQM_QDMI_Device_Job_impl_d() noexcept;
+  IQM_QDMI_Device_Job_impl_d(const IQM_QDMI_Device_Job_impl_d &) = delete;
+  IQM_QDMI_Device_Job_impl_d(IQM_QDMI_Device_Job_impl_d &&) = delete;
+  IQM_QDMI_Device_Job_impl_d &
+  operator=(const IQM_QDMI_Device_Job_impl_d &) = delete;
+  IQM_QDMI_Device_Job_impl_d &operator=(IQM_QDMI_Device_Job_impl_d &&) = delete;
+
   /// The session this job belongs to.
-  IQM_QDMI_Device_Session session_ = nullptr;
-  /// The job ID as returned by the API.
+  std::shared_ptr<Session_state> session_;
+  /// IQM job ID, or the reservation UUID for a reservation job.
   std::string job_id_;
   /// Whether this handle was opened for an existing remote job.
   bool retrieved_ = false;
@@ -195,7 +215,9 @@ struct IQM_QDMI_Device_Job_impl_d {
   /// Whether the format can be recovered from a retrieved job.
   bool format_known_ = true;
   /// The number of shots to execute for a quantum circuit job.
-  size_t num_shots_ = 1;
+  std::optional<size_t> num_shots_;
+  /// Reservation UUID attached to a circuit job.
+  std::optional<std::string> reservation_id_;
   /// Optional IQM run-request fields.
   nlohmann::json run_request_options_ = nlohmann::json::object();
   /// Cached results for one circuit, independent of its siblings.
@@ -295,13 +317,19 @@ int IQM_QDMI_device_initialize() { return QDMI_SUCCESS; }
 
 int IQM_QDMI_device_finalize() { return QDMI_SUCCESS; }
 
-int IQM_QDMI_device_session_alloc(IQM_QDMI_Device_Session *session) {
+int IQM_QDMI_device_session_alloc(IQM_QDMI_Device_Session *session) try {
   if (session == nullptr) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
-  *session = new IQM_QDMI_Device_Session_impl_d();
+  *session = nullptr;
+  auto allocated = std::make_unique<IQM_QDMI_Device_Session_impl_d>();
   LOG_INFO("Allocated new device session");
+  *session = allocated.release();
   return QDMI_SUCCESS;
+} catch (const std::bad_alloc &) {
+  return QDMI_ERROR_OUTOFMEM;
+} catch (...) {
+  return QDMI_ERROR_FATAL;
 }
 
 namespace {
@@ -313,19 +341,19 @@ std::optional<std::string> Get_nonempty_env_var(const char *name) {
   return std::nullopt;
 }
 
-void Apply_environment_session_defaults(IQM_QDMI_Device_Session session) {
+void Apply_environment_session_defaults(Session_state &session) {
   auto env_base_url = Get_nonempty_env_var("IQM_SERVER_URL");
   if (!env_base_url.has_value()) {
     env_base_url = Get_nonempty_env_var("IQM_BASE_URL");
   }
   LOG_DEBUG(std::string("IQM_SERVER_URL/IQM_BASE_URL environment default is ") +
             (env_base_url.has_value() ? "set" : "unset"));
-  if (session->base_url_.empty() && env_base_url.has_value()) {
-    session->base_url_ = *env_base_url;
+  if (session.base_url_.empty() && env_base_url.has_value()) {
+    session.base_url_ = *env_base_url;
   }
 
-  if (session->quantum_computer_id_.has_value() ||
-      session->quantum_computer_alias_.has_value()) {
+  if (session.quantum_computer_id_.has_value() ||
+      session.quantum_computer_alias_.has_value()) {
     return;
   }
 
@@ -333,7 +361,7 @@ void Apply_environment_session_defaults(IQM_QDMI_Device_Session session) {
   LOG_DEBUG(std::string("IQM_QC_ID environment default is ") +
             (env_qc_id.has_value() ? "set" : "unset"));
   if (env_qc_id.has_value()) {
-    session->quantum_computer_id_ = env_qc_id;
+    session.quantum_computer_id_ = env_qc_id;
   }
 
   auto env_qc_alias = Get_nonempty_env_var("IQM_QUANTUM_COMPUTER");
@@ -344,7 +372,7 @@ void Apply_environment_session_defaults(IQM_QDMI_Device_Session session) {
       std::string("IQM_QUANTUM_COMPUTER/IQM_QC_ALIAS environment default is ") +
       (env_qc_alias.has_value() ? "set" : "unset"));
   if (env_qc_alias.has_value()) {
-    session->quantum_computer_alias_ = std::move(env_qc_alias);
+    session.quantum_computer_alias_ = std::move(env_qc_alias);
   }
 }
 
@@ -353,15 +381,15 @@ bool Has_fewer_than_all_pairs(size_t num_sites, size_t num_entries) {
   return num_sites > 1 && num_entries / num_sites < num_sites - 1;
 }
 
-int Process_static_quantum_architecture(IQM_QDMI_Device_Session session) {
+int Process_static_quantum_architecture(Session_state &session) {
   LOG_INFO("Processing static quantum architecture");
 
   const auto qc_list_url =
-      session->api_config_->url(iqm::API_ENDPOINT::GET_QUANTUM_COMPUTERS);
-  const auto bearer_token = session->token_manager_->get_bearer_token();
+      session.api_config_->url(iqm::API_ENDPOINT::GET_QUANTUM_COMPUTERS);
+  const auto bearer_token = session.token_manager_->get_bearer_token();
   const auto qc_list_response =
-      iqm::http::Get(qc_list_url, bearer_token, *session->connection_pool_,
-                     session->request_timeout_, &session->rate_limit_);
+      iqm::http::Get(qc_list_url, bearer_token, *session.connection_pool_,
+                     session.request_timeout_, &session.rate_limit_);
   if (const auto status = iqm::http::Handle_response(qc_list_response);
       status != QDMI_SUCCESS) {
     return status;
@@ -385,14 +413,14 @@ int Process_static_quantum_architecture(IQM_QDMI_Device_Session session) {
 
   // Select quantum computer: use `quantum_computer_id_` or
   // `quantum_computer_alias_` if set, otherwise use first available
-  if (session->quantum_computer_id_.has_value()) {
-    const std::string &qc_id = session->quantum_computer_id_.value();
+  if (session.quantum_computer_id_.has_value()) {
+    const std::string &qc_id = session.quantum_computer_id_.value();
     // Search for the specified quantum computer by ID
     bool found = false;
     for (const auto &qc : json_qc_list) {
       if (qc.at("id").get<std::string>() == qc_id) {
         found = true;
-        session->quantum_computer_alias_ = qc.at("alias").get<std::string>();
+        session.quantum_computer_alias_ = qc.at("alias").get<std::string>();
         break;
       }
     }
@@ -400,13 +428,13 @@ int Process_static_quantum_architecture(IQM_QDMI_Device_Session session) {
       LOG_ERROR("Quantum computer ID '" + qc_id + "' not found");
       return QDMI_ERROR_FATAL;
     }
-  } else if (session->quantum_computer_alias_.has_value()) {
-    const std::string &qc_alias = session->quantum_computer_alias_.value();
+  } else if (session.quantum_computer_alias_.has_value()) {
+    const std::string &qc_alias = session.quantum_computer_alias_.value();
     // Search for the specified quantum computer by alias
     bool found = false;
     for (const auto &qc : json_qc_list) {
       if (qc.at("alias").get<std::string>() == qc_alias) {
-        session->quantum_computer_id_ = qc.at("id").get<std::string>();
+        session.quantum_computer_id_ = qc.at("id").get<std::string>();
         found = true;
         break;
       }
@@ -418,19 +446,18 @@ int Process_static_quantum_architecture(IQM_QDMI_Device_Session session) {
   } else {
     // Use first available quantum computer
     const auto &qc = json_qc_list[0];
-    session->quantum_computer_id_ = qc.at("id").get<std::string>();
-    session->quantum_computer_alias_ = qc.at("alias").get<std::string>();
+    session.quantum_computer_id_ = qc.at("id").get<std::string>();
+    session.quantum_computer_alias_ = qc.at("alias").get<std::string>();
   }
-  LOG_INFO("Using quantum computer ID: " + *session->quantum_computer_id_);
-  LOG_INFO("Using quantum computer alias: " +
-           *session->quantum_computer_alias_);
+  LOG_INFO("Using quantum computer ID: " + *session.quantum_computer_id_);
+  LOG_INFO("Using quantum computer alias: " + *session.quantum_computer_alias_);
 
-  const auto arch_url = session->api_config_->url(
+  const auto arch_url = session.api_config_->url(
       iqm::API_ENDPOINT::GET_STATIC_QUANTUM_ARCHITECTURE,
-      *session->quantum_computer_alias_);
+      *session.quantum_computer_alias_);
   const auto arch_response =
-      iqm::http::Get(arch_url, bearer_token, *session->connection_pool_,
-                     session->request_timeout_, &session->rate_limit_);
+      iqm::http::Get(arch_url, bearer_token, *session.connection_pool_,
+                     session.request_timeout_, &session.rate_limit_);
   if (const auto status = iqm::http::Handle_response(arch_response);
       status != QDMI_SUCCESS) {
     return status;
@@ -451,7 +478,7 @@ int Process_static_quantum_architecture(IQM_QDMI_Device_Session session) {
 
   const auto &qubits = architecture.at("qubits");
   const auto num_qubits = qubits.size();
-  session->num_qubits_ = num_qubits;
+  session.num_qubits_ = num_qubits;
   LOG_INFO("Found " + std::to_string(num_qubits) + " qubits");
 
   std::vector<std::string> computational_resonators;
@@ -467,17 +494,17 @@ int Process_static_quantum_architecture(IQM_QDMI_Device_Session session) {
            " computational resonators");
 
   const auto total_sites = num_qubits + computational_resonators.size();
-  session->sites_.reserve(total_sites);
-  session->sites_ptr_.reserve(total_sites);
-  session->sites_map_.reserve(total_sites);
+  session.sites_.reserve(total_sites);
+  session.sites_ptr_.reserve(total_sites);
+  session.sites_map_.reserve(total_sites);
 
   const auto add_site = [&](const std::string &site_name, size_t site_index) {
     auto &site =
-        session->sites_.emplace_back(std::make_unique<IQM_QDMI_Site_impl_d>());
+        session.sites_.emplace_back(std::make_unique<IQM_QDMI_Site_impl_d>());
     site->name_ = site_name;
     site->id_ = site_index;
-    session->sites_ptr_.emplace_back(site.get());
-    session->sites_map_[site->name_] = site.get();
+    session.sites_ptr_.emplace_back(site.get());
+    session.sites_map_[site->name_] = site.get();
   };
 
   for (size_t i = 0; i < num_qubits; ++i) {
@@ -490,22 +517,22 @@ int Process_static_quantum_architecture(IQM_QDMI_Device_Session session) {
   const auto &connectivity = architecture.at("connectivity");
   const auto num_edges = connectivity.size();
   LOG_INFO("Found " + std::to_string(num_edges) + " connectivity edges");
-  session->connectivity_.reserve(num_edges * 2);
+  session.connectivity_.reserve(num_edges * 2);
   for (const auto &edge : connectivity) {
     const auto site_name1 = edge.at(0).get<std::string>();
     const auto site_name2 = edge.at(1).get<std::string>();
-    const auto site1_it = session->sites_map_.find(site_name1);
-    const auto site2_it = session->sites_map_.find(site_name2);
-    if (site1_it == session->sites_map_.end() ||
-        site2_it == session->sites_map_.end()) {
+    const auto site1_it = session.sites_map_.find(site_name1);
+    const auto site2_it = session.sites_map_.find(site_name2);
+    if (site1_it == session.sites_map_.end() ||
+        site2_it == session.sites_map_.end()) {
       LOG_ERROR("Connectivity references unknown site: " + site_name1 +
                 std::string(" - ").append(site_name2));
       return QDMI_ERROR_FATAL;
     }
     auto *site1 = site1_it->second;
     auto *site2 = site2_it->second;
-    session->connectivity_.push_back({site1, site2});
-    session->connectivity_.push_back({site2, site1});
+    session.connectivity_.push_back({site1, site2});
+    session.connectivity_.push_back({site2, site1});
   }
   return QDMI_SUCCESS;
 }
@@ -564,15 +591,15 @@ Operation_applicability(size_t num_sites,
   return std::nullopt;
 }
 
-int Process_calibrated_gates(IQM_QDMI_Device_Session session) {
+int Process_calibrated_gates(Session_state &session) {
   LOG_INFO("Processing calibrated gates");
-  const auto bearer_token = session->token_manager_->get_bearer_token();
-  const auto dyn_arch_url = session->api_config_->url(
+  const auto bearer_token = session.token_manager_->get_bearer_token();
+  const auto dyn_arch_url = session.api_config_->url(
       iqm::API_ENDPOINT::GET_DYNAMIC_QUANTUM_ARCHITECTURE,
-      *session->quantum_computer_alias_, session->calibration_set_id_);
+      *session.quantum_computer_alias_, session.calibration_set_id_);
   const auto dyn_arch_response =
-      iqm::http::Get(dyn_arch_url, bearer_token, *session->connection_pool_,
-                     session->request_timeout_, &session->rate_limit_);
+      iqm::http::Get(dyn_arch_url, bearer_token, *session.connection_pool_,
+                     session.request_timeout_, &session.rate_limit_);
   if (const auto status = iqm::http::Handle_response(dyn_arch_response);
       status != QDMI_SUCCESS) {
     return status;
@@ -587,17 +614,17 @@ int Process_calibrated_gates(IQM_QDMI_Device_Session session) {
   const auto resolved_id =
       dynamic_architecture.at("calibration_set_id").get<std::string>();
   if (resolved_id.empty() ||
-      (session->requested_calibration_set_id_.has_value() &&
-       resolved_id != *session->requested_calibration_set_id_)) {
+      (session.requested_calibration_set_id_.has_value() &&
+       resolved_id != *session.requested_calibration_set_id_)) {
     LOG_ERROR("Server returned a different calibration set than requested");
     return QDMI_ERROR_FATAL;
   }
-  session->calibration_set_id_ = resolved_id;
-  LOG_INFO("Using calibration set ID: " + session->calibration_set_id_);
+  session.calibration_set_id_ = resolved_id;
+  LOG_INFO("Using calibration set ID: " + session.calibration_set_id_);
 
   const auto &gates = dynamic_architecture.at("gates");
-  session->operations_.reserve(gates.size());
-  session->operations_map_.reserve(gates.size());
+  session.operations_.reserve(gates.size());
+  session.operations_map_.reserve(gates.size());
   for (const auto &[gate_name, gate_details] : gates.items()) {
     if (gate_name == "cc_prx" || gate_name == "reset_wait" ||
         gate_name == "measure_fidelity") {
@@ -619,8 +646,8 @@ int Process_calibrated_gates(IQM_QDMI_Device_Session session) {
       locus.reserve(qubit_list.size());
       for (const auto &qubit : qubit_list) {
         const auto site_name = qubit.get<std::string>();
-        const auto site_it = session->sites_map_.find(site_name);
-        if (site_it == session->sites_map_.end()) [[unlikely]] {
+        const auto site_it = session.sites_map_.find(site_name);
+        if (site_it == session.sites_map_.end()) [[unlikely]] {
           std::string msg = "Operation '";
           msg += gate_name;
           msg += "' references unknown site '";
@@ -639,15 +666,15 @@ int Process_calibrated_gates(IQM_QDMI_Device_Session session) {
       continue;
     }
 
-    auto &operation = session->operations_.emplace_back(
+    auto &operation = session.operations_.emplace_back(
         std::make_unique<IQM_QDMI_Operation_impl_d>());
     operation->name_ = gate_name;
     operation->implementation_ = default_implementation;
     operation->is_applicable_everywhere_ =
-        Operation_applicability(session->sites_ptr_.size(), loci);
-    session->operations_ptr_.emplace_back(operation.get());
-    session->operations_map_[gate_name] = operation.get();
-    session->operations_sites_map_[operation.get()] = std::move(loci);
+        Operation_applicability(session.sites_ptr_.size(), loci);
+    session.operations_ptr_.emplace_back(operation.get());
+    session.operations_map_[gate_name] = operation.get();
+    session.operations_sites_map_[operation.get()] = std::move(loci);
   }
   return QDMI_SUCCESS;
 }
@@ -700,17 +727,17 @@ bool Gate_has_arity(
   return false;
 }
 
-int Process_calibration_metrics(IQM_QDMI_Device_Session session) {
+int Process_calibration_metrics(Session_state &session) {
   LOG_INFO(
       "Processing calibration set quality metrics for calibration set ID: " +
-      session->calibration_set_id_);
-  const auto calibration_url = session->api_config_->url(
+      session.calibration_set_id_);
+  const auto calibration_url = session.api_config_->url(
       iqm::API_ENDPOINT::GET_CALIBRATION_SET_QUALITY_METRICS,
-      *session->quantum_computer_alias_, session->calibration_set_id_);
-  const auto bearer_token = session->token_manager_->get_bearer_token();
+      *session.quantum_computer_alias_, session.calibration_set_id_);
+  const auto bearer_token = session.token_manager_->get_bearer_token();
   const auto calibration_response =
-      iqm::http::Get(calibration_url, bearer_token, *session->connection_pool_,
-                     session->request_timeout_, &session->rate_limit_);
+      iqm::http::Get(calibration_url, bearer_token, *session.connection_pool_,
+                     session.request_timeout_, &session.rate_limit_);
   if (const auto status = iqm::http::Handle_response(calibration_response);
       status != QDMI_SUCCESS) {
     return status;
@@ -734,7 +761,7 @@ int Process_calibration_metrics(IQM_QDMI_Device_Session session) {
     metrics[dut_field] = value;
   }
 
-  for (const auto &qubit : session->sites_) {
+  for (const auto &qubit : session.sites_) {
     const std::string t1_key =
         "characterization.model." + qubit->name_ + ".t1_time";
     if (const auto t1_value = metrics.find(t1_key); t1_value != metrics.end()) {
@@ -753,15 +780,15 @@ int Process_calibration_metrics(IQM_QDMI_Device_Session session) {
     }
   }
 
-  for (const auto &operation : session->operations_) {
+  for (const auto &operation : session.operations_) {
     const auto &name = operation->name_;
-    const auto &qubit_lists = session->operations_sites_map_[operation.get()];
+    const auto &qubit_lists = session.operations_sites_map_[operation.get()];
     if (name == "measure") {
       if (!Gate_has_arity(name, qubit_lists, 1)) {
         continue;
       }
       auto &single_qubit_fidelity_map =
-          session->operations_single_qubit_fidelity_map_[operation.get()];
+          session.operations_single_qubit_fidelity_map_[operation.get()];
       const std::string measure_key =
           "metrics.ssro.measure." + operation->implementation_ + ".";
       single_qubit_fidelity_map.reserve(qubit_lists.size());
@@ -779,7 +806,7 @@ int Process_calibration_metrics(IQM_QDMI_Device_Session session) {
         continue;
       }
       auto &single_qubit_fidelity_map =
-          session->operations_single_qubit_fidelity_map_[operation.get()];
+          session.operations_single_qubit_fidelity_map_[operation.get()];
       const std::string prx_key =
           "metrics.rb.prx." + operation->implementation_ + ".";
       single_qubit_fidelity_map.reserve(qubit_lists.size());
@@ -798,7 +825,7 @@ int Process_calibration_metrics(IQM_QDMI_Device_Session session) {
         continue;
       }
       auto &two_qubit_fidelity_map =
-          session->operations_two_qubit_fidelity_map_[operation.get()];
+          session.operations_two_qubit_fidelity_map_[operation.get()];
       const std::string cz_key =
           "metrics.irb.cz." + operation->implementation_ + ".";
       two_qubit_fidelity_map.reserve(qubit_lists.size());
@@ -818,18 +845,18 @@ int Process_calibration_metrics(IQM_QDMI_Device_Session session) {
   return QDMI_SUCCESS;
 }
 
-int Initialize_device_session(IQM_QDMI_Device_Session session) {
+int Initialize_device_session(Session_state &session) {
   LOG_INFO("Initializing device session");
   Apply_environment_session_defaults(session);
-  if (session->base_url_.empty()) {
+  if (session.base_url_.empty()) {
     LOG_ERROR("Base URL not set");
     return QDMI_ERROR_FATAL;
   }
-  session->api_config_ = std::make_unique<iqm::APIConfig>(session->base_url_);
+  session.api_config_ = std::make_unique<iqm::APIConfig>(session.base_url_);
 
-  session->token_manager_ = std::make_unique<iqm::TokenManager>(
-      session->token_, session->tokens_file_);
-  session->session_status_ = IQM_QDMI_DEVICE_SESSION_STATUS::INITIALIZED;
+  session.token_manager_ =
+      std::make_unique<iqm::TokenManager>(session.token_, session.tokens_file_);
+  session.session_status_ = IQM_QDMI_DEVICE_SESSION_STATUS::INITIALIZED;
 
   // Get the static quantum architecture via a GET request
   if (const auto ret = Process_static_quantum_architecture(session);
@@ -837,8 +864,8 @@ int Initialize_device_session(IQM_QDMI_Device_Session session) {
     return ret;
   }
 
-  session->calibration_set_id_ =
-      session->requested_calibration_set_id_.value_or("default");
+  session.calibration_set_id_ =
+      session.requested_calibration_set_id_.value_or("default");
   if (const auto ret = Process_calibrated_gates(session); ret != QDMI_SUCCESS) {
     return ret;
   }
@@ -849,14 +876,15 @@ int Initialize_device_session(IQM_QDMI_Device_Session session) {
 
   LOG_INFO("Checking whether calibration jobs are supported");
   const auto cocos_health_url =
-      session->api_config_->url(iqm::API_ENDPOINT::COCOS_HEALTH);
-  const auto cocos_health_response = iqm::http::Get(
-      cocos_health_url, session->token_manager_->get_bearer_token(),
-      *session->connection_pool_, session->request_timeout_,
-      &session->rate_limit_, iqm::http::ERROR_LOG_POLICY::LOG_AS_DEBUG);
+      session.api_config_->url(iqm::API_ENDPOINT::COCOS_HEALTH);
+  const auto token = session.token_manager_->get_bearer_token();
+  const auto cocos_health_response =
+      iqm::http::Get(cocos_health_url, token, *session.connection_pool_,
+                     session.request_timeout_, &session.rate_limit_,
+                     std::nullopt, iqm::http::ERROR_LOG_POLICY::LOG_AS_DEBUG);
   const auto status = iqm::http::Handle_response(cocos_health_response);
-  session->supports_calibration_jobs_ = (status == QDMI_SUCCESS);
-  if (!session->supports_calibration_jobs_) {
+  session.supports_calibration_jobs_ = (status == QDMI_SUCCESS);
+  if (!session.supports_calibration_jobs_) {
     LOG_DEBUG("Calibration jobs are unavailable on this backend; "
               "optional COCOS health check failed");
   }
@@ -866,33 +894,35 @@ int Initialize_device_session(IQM_QDMI_Device_Session session) {
 }
 } // namespace
 
-int IQM_QDMI_device_session_init(IQM_QDMI_Device_Session session) try {
-  if (session == nullptr) {
+int IQM_QDMI_device_session_init(IQM_QDMI_Device_Session handle) try {
+  if (handle == nullptr) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
-  if (session->session_status_ == IQM_QDMI_DEVICE_SESSION_STATUS::INITIALIZED) {
+  auto &session = *handle->shared_state();
+  if (session.session_status_ == IQM_QDMI_DEVICE_SESSION_STATUS::INITIALIZED) {
     LOG_ERROR("Session is already initialized");
     return QDMI_ERROR_BADSTATE;
   }
 
-  auto initialized = IQM_QDMI_Device_Session_impl_d{};
-  initialized.base_url_ = session->base_url_;
-  initialized.token_ = session->token_;
-  initialized.tokens_file_ = session->tokens_file_;
-  initialized.request_timeout_ = session->request_timeout_;
+  auto initialized = Session_state{};
+  initialized.base_url_ = session.base_url_;
+  initialized.token_ = session.token_;
+  initialized.tokens_file_ = session.tokens_file_;
+  initialized.request_timeout_explicit_ = session.request_timeout_explicit_;
+  initialized.request_timeout_ = session.request_timeout_;
   initialized.connection_pool_ =
-      std::make_unique<cpr::ConnectionPool>(*session->connection_pool_);
-  initialized.quantum_computer_id_ = session->quantum_computer_id_;
-  initialized.quantum_computer_alias_ = session->quantum_computer_alias_;
+      std::make_unique<cpr::ConnectionPool>(*session.connection_pool_);
+  initialized.quantum_computer_id_ = session.quantum_computer_id_;
+  initialized.quantum_computer_alias_ = session.quantum_computer_alias_;
   initialized.requested_calibration_set_id_ =
-      session->requested_calibration_set_id_;
-  if (const auto status = Initialize_device_session(&initialized);
+      session.requested_calibration_set_id_;
+  if (const auto status = Initialize_device_session(initialized);
       status != QDMI_SUCCESS) {
     return status;
   }
 
-  static_assert(noexcept(*session = std::move(initialized)));
-  *session = std::move(initialized);
+  static_assert(noexcept(session = std::move(initialized)));
+  session = std::move(initialized);
   return QDMI_SUCCESS;
 } catch (const iqm::ClientAuthenticationError &) {
   return QDMI_ERROR_PERMISSIONDENIED;
@@ -942,15 +972,16 @@ int Set_uuid(std::optional<std::string> &destination, const size_t size,
 }
 } // namespace
 
-int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session session,
+int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session handle,
                                           QDMI_Device_Session_Parameter param,
                                           const size_t size,
-                                          const void *value) {
-  if (session == nullptr || (value != nullptr && size == 0) ||
+                                          const void *value) try {
+  if (handle == nullptr || (value != nullptr && size == 0) ||
       QDMI_IS_INVALID_ENUM_VALUE(param, QDMI_DEVICE_SESSION_PARAMETER)) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
-  if (session->session_status_ != IQM_QDMI_DEVICE_SESSION_STATUS::ALLOCATED) {
+  auto &session = *handle->shared_state();
+  if (session.session_status_ != IQM_QDMI_DEVICE_SESSION_STATUS::ALLOCATED) {
     LOG_ERROR("Setting session parameter in wrong state");
     return QDMI_ERROR_BADSTATE;
   }
@@ -958,24 +989,22 @@ int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session session,
   switch (param) {
   case QDMI_DEVICE_SESSION_PARAMETER_BASEURL:
     if (value != nullptr) {
-      session->base_url_ =
+      session.base_url_ =
           std::string(static_cast<const char *>(value), size - 1);
     }
     return QDMI_SUCCESS;
   case QDMI_DEVICE_SESSION_PARAMETER_TOKEN:
-    value_str = &session->token_;
+    value_str = &session.token_;
     break;
   case QDMI_DEVICE_SESSION_PARAMETER_AUTHFILE:
-    value_str = &session->tokens_file_;
+    value_str = &session.tokens_file_;
     break;
   case IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ID:
-    value_str = &session->quantum_computer_id_;
+    value_str = &session.quantum_computer_id_;
     break;
   case IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS:
-    value_str = &session->quantum_computer_alias_;
+    value_str = &session.quantum_computer_alias_;
     break;
-  case IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID:
-    return Set_uuid(session->requested_calibration_set_id_, size, value);
   case IQM_QDMI_DEVICE_SESSION_PARAMETER_REQUEST_TIMEOUT: {
     if (value == nullptr) {
       return QDMI_SUCCESS;
@@ -990,10 +1019,13 @@ int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session session,
             static_cast<uint64_t>(std::chrono::milliseconds::max().count())) {
       return QDMI_ERROR_INVALIDARGUMENT;
     }
-    session->request_timeout_ = std::chrono::milliseconds{
+    session.request_timeout_ = std::chrono::milliseconds{
         static_cast<std::chrono::milliseconds::rep>(timeout_milliseconds)};
+    session.request_timeout_explicit_ = true;
     return QDMI_SUCCESS;
   }
+  case IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID:
+    return Set_uuid(session.requested_calibration_set_id_, size, value);
   default:
     return QDMI_ERROR_NOTSUPPORTED;
   }
@@ -1001,26 +1033,228 @@ int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session session,
     *value_str = std::string(static_cast<const char *>(value), size - 1);
   }
   return QDMI_SUCCESS;
+} catch (const std::bad_alloc &) {
+  return QDMI_ERROR_OUTOFMEM;
+} catch (...) {
+  return QDMI_ERROR_FATAL;
 }
 
-int IQM_QDMI_device_session_create_device_job(IQM_QDMI_Device_Session session,
+int IQM_QDMI_device_session_create_device_job(IQM_QDMI_Device_Session handle,
                                               IQM_QDMI_Device_Job *job) {
-  if (session == nullptr || job == nullptr) {
+  if (handle == nullptr || job == nullptr) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
-  if (session->session_status_ != IQM_QDMI_DEVICE_SESSION_STATUS::INITIALIZED) {
+  const auto &session = *handle->shared_state();
+  if (session.session_status_ != IQM_QDMI_DEVICE_SESSION_STATUS::INITIALIZED) {
     LOG_ERROR("Creating job in wrong state");
     return QDMI_ERROR_BADSTATE;
   }
 
   *job = new IQM_QDMI_Device_Job_impl_d;
-  (*job)->session_ = session;
+  (*job)->session_ = handle->shared_state();
   (*job)->status_ = QDMI_JOB_STATUS_CREATED;
   LOG_INFO("Created new device job");
   return QDMI_SUCCESS;
 }
 
 namespace {
+using Job_wait_clock = std::chrono::steady_clock;
+/// Client-side default for reservation control requests and upper bound for
+/// owner cleanup, independent of the reservation duration requested from IQM.
+constexpr std::chrono::milliseconds RESERVATION_REQUEST_TIMEOUT =
+    std::chrono::seconds{30};
+
+bool Is_reservation(IQM_QDMI_Device_Job job) {
+  return job->program_format_ == IQM_QDMI_PROGRAM_FORMAT_RESERVATION;
+}
+
+bool Is_circuit_job(IQM_QDMI_Device_Job job) {
+  return !job->calibration_ && !Is_reservation(job);
+}
+
+std::string_view Program_contents(const std::string &stored_program) {
+  auto program = std::string_view{stored_program};
+  if (program.ends_with('\0')) {
+    program.remove_suffix(1);
+  }
+  return program;
+}
+
+/// A reservation requires max_duration_seconds (1 to 2700) and accepts an
+/// optional idle_timeout_seconds (0 to the maximum duration).
+bool Valid_reservation_program(const nlohmann::json &program) {
+  const auto duration = program.find("max_duration_seconds");
+  if (duration == program.end() || !duration->is_number_unsigned() ||
+      *duration < 1 || *duration > 2700) {
+    return false;
+  }
+  const auto idle = program.find("idle_timeout_seconds");
+  if (idle == program.end()) {
+    return program.size() == 1;
+  }
+  return program.size() == 2 && idle->is_number_unsigned() &&
+         *idle <= *duration;
+}
+
+bool Is_job_done(IQM_QDMI_Device_Job job) {
+  assert(job != nullptr);
+  return job->status_ == QDMI_JOB_STATUS_DONE ||
+         job->status_ == QDMI_JOB_STATUS_CANCELED ||
+         job->status_ == QDMI_JOB_STATUS_FAILED;
+}
+
+/// Decode only verified reservation responses. Capture ownership before reading
+/// state.
+std::string Decode_iteration_response(IQM_QDMI_Device_Job job,
+                                      const iqm::API_ENDPOINT endpoint,
+                                      const cpr::Response &response) {
+  const bool end_accepted = endpoint == iqm::API_ENDPOINT::END_ITERATION &&
+                            response.status_code == 202;
+  if (end_accepted && response.text.empty()) {
+    // An acknowledgement carries no terminal state; check or wait to confirm.
+    return {};
+  }
+  auto json = nlohmann::json::parse(response.text, nullptr, false);
+  const auto id = json.find("id");
+  if (id == json.end() || !id->is_string()) {
+    return "Missing iteration ID";
+  }
+  auto &uuid = id->get_ref<std::string &>();
+  for (auto &c : uuid) {
+    if (c >= 'A' && c <= 'F') {
+      c = static_cast<char>(c - 'A' + 'a');
+    }
+  }
+  const bool create = endpoint == iqm::API_ENDPOINT::CREATE_ITERATION;
+  if (!Canonical_uuid(uuid) || (!create && uuid != job->job_id_)) {
+    return "Invalid or mismatching iteration ID";
+  }
+  if (create) {
+    job->job_id_ = std::move(uuid);
+    job->status_ = QDMI_JOB_STATUS_SUBMITTED;
+  }
+  if (response.status_code != 200 && !end_accepted) {
+    return "Unexpected HTTP success status";
+  }
+  // Even a partial transfer can carry a confirmed creation ID. Only a
+  // complete response can settle the reservation's state.
+  if (response.error) {
+    return "Incomplete iteration response";
+  }
+  const auto state = json.find("status");
+  if (state == json.end() || !state->is_string()) {
+    return "Missing iteration state";
+  }
+  const auto &text = state->get_ref<const std::string &>();
+  if (text == "waiting") {
+    job->status_ = QDMI_JOB_STATUS_QUEUED;
+  } else if (text == "active") {
+    job->status_ = QDMI_JOB_STATUS_RUNNING;
+  } else if (text == "completed") {
+    job->status_ = QDMI_JOB_STATUS_DONE;
+  } else if (text == "cancelled") {
+    job->status_ = QDMI_JOB_STATUS_CANCELED;
+  } else if (text == "failed") {
+    job->status_ = QDMI_JOB_STATUS_FAILED;
+  } else {
+    return "Unknown iteration state";
+  }
+  return {};
+}
+
+/// Start the reservation budget before resolving the URL and bearer token.
+Job_wait_clock::time_point
+Iteration_deadline(std::chrono::milliseconds timeout,
+                   std::optional<Job_wait_clock::time_point> deadline) {
+  const auto now = iqm::http::internal::Get_hooks().now();
+  const auto available = std::chrono::duration_cast<std::chrono::milliseconds>(
+      Job_wait_clock::time_point::max() - now);
+  const auto request_deadline = now + std::min(timeout, available);
+  return std::min(deadline.value_or(request_deadline), request_deadline);
+}
+
+int Handle_iteration_response(IQM_QDMI_Device_Job job,
+                              iqm::API_ENDPOINT endpoint,
+                              const cpr::Response &response) {
+  // Even a partial create response can identify the reservation that needs
+  // cleanup.
+  const auto error = response.status_code / 100 == 2
+                         ? Decode_iteration_response(job, endpoint, response)
+                         : std::string{};
+  auto status = iqm::http::Handle_response(response);
+  if (!error.empty()) {
+    LOG_ERROR(error);
+    if (status == QDMI_SUCCESS) {
+      status = QDMI_ERROR_FATAL;
+    }
+  }
+  if (status != QDMI_SUCCESS) {
+    const auto &id = job->job_id_;
+    if (endpoint == iqm::API_ENDPOINT::CREATE_ITERATION && id.empty() &&
+        (response.error || response.status_code / 100 != 4)) {
+      LOG_ERROR("No confirmed reservation ID (creation_uncertain=true)");
+    } else if (!id.empty()) {
+      LOG_ERROR("Reservation request failed for " + id);
+    }
+  }
+  return status;
+}
+
+std::chrono::milliseconds Reservation_timeout(const Session_state &session) {
+  return session.request_timeout_explicit_ ? session.request_timeout_
+                                           : RESERVATION_REQUEST_TIMEOUT;
+}
+
+int Check_iteration(
+    IQM_QDMI_Device_Job job,
+    std::optional<Job_wait_clock::time_point> deadline = std::nullopt) {
+  constexpr auto endpoint = iqm::API_ENDPOINT::GET_ITERATION;
+  auto &session = *job->session_;
+  const auto timeout = Reservation_timeout(session);
+  const auto limit = Iteration_deadline(timeout, deadline);
+  const auto url = session.api_config_->url(endpoint, job->job_id_);
+  const auto token = session.token_manager_->get_bearer_token();
+  const auto response = iqm::http::Get(url, token, *session.connection_pool_,
+                                       timeout, &session.rate_limit_, limit);
+  return Handle_iteration_response(job, endpoint, response);
+}
+
+int Post_iteration(IQM_QDMI_Device_Job job, iqm::API_ENDPOINT endpoint,
+                   const std::string &body, std::chrono::milliseconds timeout) {
+  auto &session = *job->session_;
+  const auto limit = Iteration_deadline(timeout, std::nullopt);
+  const auto url = session.api_config_->url(endpoint, job->job_id_);
+  const auto token = session.token_manager_->get_bearer_token();
+  // A lost create response must not allow a second submission.
+  if (endpoint == iqm::API_ENDPOINT::CREATE_ITERATION) {
+    job->status_ = QDMI_JOB_STATUS_FAILED;
+  }
+  const auto response =
+      iqm::http::Post(url, token, *session.connection_pool_, body, timeout,
+                      &session.rate_limit_, limit);
+  return Handle_iteration_response(job, endpoint, response);
+}
+
+int Create_iteration(IQM_QDMI_Device_Job job) {
+  auto program =
+      nlohmann::json::parse(Program_contents(job->programs_.front()));
+  if (program.contains("idle_timeout_seconds") &&
+      program["idle_timeout_seconds"] == 0) {
+    program.erase("idle_timeout_seconds");
+  }
+  program["qc"] = *job->session_->quantum_computer_id_;
+  return Post_iteration(job, iqm::API_ENDPOINT::CREATE_ITERATION,
+                        program.dump(), Reservation_timeout(*job->session_));
+}
+
+int End_iteration(
+    IQM_QDMI_Device_Job job,
+    std::chrono::milliseconds max_timeout = std::chrono::milliseconds::max()) {
+  const auto timeout =
+      std::min(Reservation_timeout(*job->session_), max_timeout);
+  return Post_iteration(job, iqm::API_ENDPOINT::END_ITERATION, "", timeout);
+}
+
 int Set_job_status(IQM_QDMI_Device_Job job, const nlohmann::json &response,
                    const std::optional<cpr::Bearer> &token) {
   const auto native_status = response.at("status").get<std::string>();
@@ -1116,24 +1350,44 @@ bool Set_output_layout(IQM_QDMI_Device_Job_impl_d::Program_results &result,
 } // namespace
 
 int IQM_QDMI_device_session_retrieve_device_job_by_id(
-    IQM_QDMI_Device_Session session, const char *job_id,
+    IQM_QDMI_Device_Session handle, const char *job_id,
     IQM_QDMI_Device_Job *job) {
-  if (session == nullptr || job_id == nullptr || job_id[0] == '\0' ||
+  if (handle == nullptr || job_id == nullptr || job_id[0] == '\0' ||
       job == nullptr) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
+  auto &session = *handle->shared_state();
   *job = nullptr;
-  if (session->session_status_ != IQM_QDMI_DEVICE_SESSION_STATUS::INITIALIZED) {
+  if (session.session_status_ != IQM_QDMI_DEVICE_SESSION_STATUS::INITIALIZED) {
     return QDMI_ERROR_BADSTATE;
   }
 
   try {
     const auto job_status_url =
-        session->api_config_->url(iqm::API_ENDPOINT::GET_JOB_STATUS, job_id);
-    const auto token = session->token_manager_->get_bearer_token();
-    const auto job_status_response =
-        iqm::http::Get(job_status_url, token, *session->connection_pool_,
-                       session->request_timeout_, &session->rate_limit_);
+        session.api_config_->url(iqm::API_ENDPOINT::GET_JOB_STATUS, job_id);
+    const auto token = session.token_manager_->get_bearer_token();
+    const bool could_be_reservation = Canonical_uuid(job_id);
+    using enum iqm::http::ERROR_LOG_POLICY;
+    const auto job_status_response = iqm::http::Get(
+        job_status_url, token, *session.connection_pool_,
+        session.request_timeout_, &session.rate_limit_, std::nullopt,
+        could_be_reservation ? LOG_NOTFOUND_AS_DEBUG : LOG_AS_ERROR);
+    auto retrieved_job = std::make_unique<IQM_QDMI_Device_Job_impl_d>();
+    retrieved_job->session_ = handle->shared_state();
+    retrieved_job->job_id_ = job_id;
+    retrieved_job->retrieved_ = true;
+    const bool circuit_not_found =
+        !job_status_response.error && job_status_response.status_code == 404;
+    if (circuit_not_found && could_be_reservation) {
+      retrieved_job->program_format_ = IQM_QDMI_PROGRAM_FORMAT_RESERVATION;
+      if (const auto status = Check_iteration(retrieved_job.get());
+          status != QDMI_SUCCESS) {
+        return status;
+      }
+      retrieved_job->results_.resize(1);
+      *job = retrieved_job.release();
+      return QDMI_SUCCESS;
+    }
     if (const auto status = iqm::http::Handle_response(job_status_response);
         status != QDMI_SUCCESS) {
       return status;
@@ -1145,19 +1399,16 @@ int IQM_QDMI_device_session_retrieve_device_job_by_id(
       return QDMI_ERROR_NOTSUPPORTED;
     }
 
-    auto retrieved_job = std::make_unique<IQM_QDMI_Device_Job_impl_d>();
-    retrieved_job->session_ = session;
-    retrieved_job->job_id_ = job_id;
-    retrieved_job->retrieved_ = true;
     if (const auto status =
             Set_job_status(retrieved_job.get(), job_status_json, token);
         status != QDMI_SUCCESS) {
       return status;
     }
+    const auto payload_token = session.token_manager_->get_bearer_token();
     const auto payload_response = iqm::http::Get(
-        session->api_config_->url(iqm::API_ENDPOINT::GET_JOB_PAYLOAD, job_id),
-        session->token_manager_->get_bearer_token(), *session->connection_pool_,
-        session->request_timeout_, &session->rate_limit_);
+        session.api_config_->url(iqm::API_ENDPOINT::GET_JOB_PAYLOAD, job_id),
+        payload_token, *session.connection_pool_, session.request_timeout_,
+        &session.rate_limit_);
     if (const auto status = iqm::http::Handle_response(payload_response);
         status != QDMI_SUCCESS) {
       return status;
@@ -1199,10 +1450,23 @@ int IQM_QDMI_device_session_retrieve_device_job_by_id(
   }
 }
 
-void IQM_QDMI_device_job_free(IQM_QDMI_Device_Job job) {
-  LOG_INFO("Freeing device job");
-  delete job;
+IQM_QDMI_Device_Job_impl_d::~IQM_QDMI_Device_Job_impl_d() noexcept {
+  try {
+    if (Is_reservation(this) && !retrieved_ && !job_id_.empty() &&
+        !Is_job_done(this)) {
+      try {
+        End_iteration(this, RESERVATION_REQUEST_TIMEOUT);
+      } catch (...) {
+        LOG_ERROR("Failed to end reservation " + job_id_);
+      }
+    }
+    LOG_INFO("Freeing device job");
+  } catch (...) {
+    // Logging can throw if the output stream fails during destruction.
+  }
 }
+
+void IQM_QDMI_device_job_free(IQM_QDMI_Device_Job job) { delete job; }
 
 namespace {
 /// Store optional run-request fields only after validating the whole object.
@@ -1234,7 +1498,8 @@ int Set_run_request_options(IQM_QDMI_Device_Job job, const size_t size,
 
 int IQM_QDMI_device_job_set_parameter(IQM_QDMI_Device_Job job,
                                       const QDMI_Device_Job_Parameter param,
-                                      const size_t size, const void *value) {
+                                      const size_t size,
+                                      const void *value) try {
   if (job == nullptr || (value != nullptr && size == 0) ||
       QDMI_IS_INVALID_ENUM_VALUE(param, QDMI_DEVICE_JOB_PARAMETER)) {
     return QDMI_ERROR_INVALIDARGUMENT;
@@ -1242,6 +1507,9 @@ int IQM_QDMI_device_job_set_parameter(IQM_QDMI_Device_Job job,
   if (job->status_ != QDMI_JOB_STATUS_CREATED) {
     LOG_ERROR("Setting job parameter in wrong state");
     return QDMI_ERROR_BADSTATE;
+  }
+  if (Is_reservation(job)) {
+    return QDMI_ERROR_NOTSUPPORTED;
   }
   switch (param) {
   case QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM:
@@ -1261,9 +1529,15 @@ int IQM_QDMI_device_job_set_parameter(IQM_QDMI_Device_Job job,
       return Set_run_request_options(job, size, value);
     }
     return QDMI_SUCCESS;
+  case IQM_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ID:
+    return Set_uuid(job->reservation_id_, size, value);
   default:
     return QDMI_ERROR_NOTSUPPORTED;
   }
+} catch (const std::bad_alloc &) {
+  return QDMI_ERROR_OUTOFMEM;
+} catch (...) {
+  return QDMI_ERROR_FATAL;
 }
 
 int IQM_QDMI_device_job_set_programs(IQM_QDMI_Device_Job job,
@@ -1281,8 +1555,18 @@ int IQM_QDMI_device_job_set_programs(IQM_QDMI_Device_Job job,
     return QDMI_ERROR_INVALIDARGUMENT;
   }
   if (format != QDMI_PROGRAM_FORMAT_IQMJSON &&
-      format != QDMI_PROGRAM_FORMAT_QIRBASESTRING) {
+      format != QDMI_PROGRAM_FORMAT_QIRBASESTRING &&
+      format != IQM_QDMI_PROGRAM_FORMAT_RESERVATION) {
     return QDMI_ERROR_NOTSUPPORTED;
+  }
+  if (format == IQM_QDMI_PROGRAM_FORMAT_RESERVATION) {
+    if (count != 1) {
+      return QDMI_ERROR_INVALIDARGUMENT;
+    }
+    if (job->reservation_id_.has_value() || job->num_shots_.has_value() ||
+        !job->run_request_options_.empty()) {
+      return QDMI_ERROR_NOTSUPPORTED;
+    }
   }
   if (programs == nullptr) {
     return QDMI_SUCCESS;
@@ -1299,6 +1583,13 @@ int IQM_QDMI_device_job_set_programs(IQM_QDMI_Device_Job job,
       return QDMI_ERROR_INVALIDARGUMENT;
     }
     copied_programs.emplace_back(text, sizes[i]);
+  }
+  if (format == IQM_QDMI_PROGRAM_FORMAT_RESERVATION) {
+    const auto program = Program_contents(copied_programs.front());
+    const auto json = nlohmann::json::parse(program, nullptr, false);
+    if (!Valid_reservation_program(json)) {
+      return QDMI_ERROR_INVALIDARGUMENT;
+    }
   }
   std::vector<IQM_QDMI_Device_Job_impl_d::Program_results> results(count);
   job->programs_ = std::move(copied_programs);
@@ -1392,10 +1683,10 @@ int IQM_QDMI_device_job_query_property(IQM_QDMI_Device_Job job,
       prop == QDMI_DEVICE_JOB_PROPERTY_PROGRAMFORMAT) {
     return QDMI_ERROR_NOTSUPPORTED;
   }
-  if (job->calibration_ && prop == QDMI_DEVICE_JOB_PROPERTY_SHOTSNUM) {
+  if (prop == QDMI_DEVICE_JOB_PROPERTY_SHOTSNUM && !Is_circuit_job(job)) {
     return QDMI_ERROR_NOTSUPPORTED;
   }
-  if (job->retrieved_ &&
+  if ((job->retrieved_ || Is_reservation(job)) &&
       prop == IQM_QDMI_DEVICE_JOB_PROPERTY_CALIBRATION_SET_ID) {
     // A retrieved job may have used a different calibration than this session.
     return QDMI_ERROR_NOTSUPPORTED;
@@ -1407,19 +1698,12 @@ int IQM_QDMI_device_job_query_property(IQM_QDMI_Device_Job job,
                             QDMI_Program_Format, job->program_format_, prop,
                             size, value, size_ret)
   ADD_SINGLE_VALUE_PROPERTY(QDMI_DEVICE_JOB_PROPERTY_SHOTSNUM, size_t,
-                            job->num_shots_, prop, size, value, size_ret)
+                            job->num_shots_.value_or(1), prop, size, value,
+                            size_ret)
   return QDMI_ERROR_NOTSUPPORTED;
 }
 
 namespace {
-std::string_view Program_contents(const std::string &stored_program) {
-  auto program = std::string_view{stored_program};
-  if (program.ends_with('\0')) {
-    program.remove_suffix(1);
-  }
-  return program;
-}
-
 int Submit_circuit(IQM_QDMI_Device_Job job) {
   LOG_INFO("Submitting circuit job");
   auto json_program = job->run_request_options_;
@@ -1437,11 +1721,15 @@ int Submit_circuit(IQM_QDMI_Device_Job job) {
     }
   }
   json_program["calibration_set_id"] = job->session_->calibration_set_id_;
-  json_program["shots"] = job->num_shots_;
+  json_program["shots"] = job->num_shots_.value_or(1);
 
-  const auto job_submission_url =
+  auto job_submission_url =
       job->session_->api_config_->url(iqm::API_ENDPOINT::SUBMIT_CIRCUIT_JOB,
                                       *job->session_->quantum_computer_alias_);
+  const auto &reservation_id = job->reservation_id_;
+  if (reservation_id.has_value()) {
+    job_submission_url.append("?iteration_id=").append(*reservation_id);
+  }
   const auto payload = json_program.dump();
   const auto token = job->session_->token_manager_->get_bearer_token();
   // A failed response can still represent an accepted remote job.
@@ -1451,8 +1739,7 @@ int Submit_circuit(IQM_QDMI_Device_Job job) {
       job->session_->request_timeout_, &job->session_->rate_limit_);
   const auto status = iqm::http::Handle_response(job_submission_response);
   if (status != QDMI_SUCCESS) {
-    job->status_ = QDMI_JOB_STATUS_FAILED;
-    return QDMI_ERROR_FATAL;
+    return reservation_id ? status : QDMI_ERROR_FATAL;
   }
   const auto job_submission_json_response =
       nlohmann::json::parse(job_submission_response.text, nullptr, false);
@@ -1484,6 +1771,9 @@ int IQM_QDMI_device_job_submit_calibration(IQM_QDMI_Device_Job job) try {
   }
   if (job->status_ != QDMI_JOB_STATUS_CREATED || job->session_ == nullptr) {
     return QDMI_ERROR_BADSTATE;
+  }
+  if (Is_reservation(job) || job->reservation_id_.has_value()) {
+    return QDMI_ERROR_NOTSUPPORTED;
   }
   if (!job->session_->supports_calibration_jobs_) {
     LOG_DEBUG("Calibration jobs are not supported by this device");
@@ -1553,6 +1843,9 @@ int IQM_QDMI_device_job_submit(IQM_QDMI_Device_Job job) try {
   if (job->programs_.empty()) {
     return QDMI_ERROR_BADSTATE;
   }
+  if (Is_reservation(job)) {
+    return Create_iteration(job);
+  }
   if (job->program_format_ == QDMI_PROGRAM_FORMAT_IQMJSON ||
       job->program_format_ == QDMI_PROGRAM_FORMAT_QIRBASESTRING) {
     return Submit_circuit(job);
@@ -1598,10 +1891,13 @@ bool Reports_illegal_job_status(const cpr::Response &response) {
 } // namespace
 
 int IQM_QDMI_device_job_cancel(IQM_QDMI_Device_Job job) try {
-  if (job == nullptr || job->status_ == QDMI_JOB_STATUS_DONE) {
+  if (job == nullptr || job->job_id_.empty()) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
-  if (job->job_id_.empty()) {
+  if (Is_reservation(job)) {
+    return Is_job_done(job) ? QDMI_ERROR_INVALIDARGUMENT : End_iteration(job);
+  }
+  if (job->status_ == QDMI_JOB_STATUS_DONE) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
   LOG_INFO("Canceling job with ID: " + job->job_id_);
@@ -1647,16 +1943,22 @@ int IQM_QDMI_device_job_cancel(IQM_QDMI_Device_Job job) try {
   return QDMI_ERROR_FATAL;
 }
 
-int IQM_QDMI_device_job_check(IQM_QDMI_Device_Job job,
-                              QDMI_Job_Status *status) try {
+namespace {
+int Check_job(IQM_QDMI_Device_Job job, QDMI_Job_Status *status,
+              const std::optional<Job_wait_clock::time_point> deadline) try {
   if (job == nullptr || status == nullptr) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
-  if (job->job_id_.empty() || job->status_ == QDMI_JOB_STATUS_DONE ||
-      job->status_ == QDMI_JOB_STATUS_CANCELED ||
-      job->status_ == QDMI_JOB_STATUS_FAILED) {
+  if (job->job_id_.empty() || Is_job_done(job)) {
     *status = job->status_;
     return QDMI_SUCCESS;
+  }
+  if (Is_reservation(job)) {
+    const auto result = Check_iteration(job, deadline);
+    if (result == QDMI_SUCCESS) {
+      *status = job->status_;
+    }
+    return result;
   }
   LOG_DEBUG("Checking status for job with ID: " + job->job_id_);
   const auto job_status_url =
@@ -1665,10 +1967,11 @@ int IQM_QDMI_device_job_check(IQM_QDMI_Device_Job job,
                 iqm::API_ENDPOINT::GET_CALIBRATION_JOB_STATUS, job->job_id_)
           : job->session_->api_config_->url(iqm::API_ENDPOINT::GET_JOB_STATUS,
                                             job->job_id_);
-  const auto token = job->session_->token_manager_->get_bearer_token();
-  const auto job_status_response = iqm::http::Get(
-      job_status_url, token, *job->session_->connection_pool_,
-      job->session_->request_timeout_, &job->session_->rate_limit_);
+  auto &session = *job->session_;
+  const auto token = session.token_manager_->get_bearer_token();
+  const auto job_status_response =
+      iqm::http::Get(job_status_url, token, *session.connection_pool_,
+                     session.request_timeout_, &session.rate_limit_, deadline);
   const auto status_code = iqm::http::Handle_response(job_status_response);
   if (status_code != QDMI_SUCCESS) {
     // A failed status query says nothing about the job itself, which keeps
@@ -1713,64 +2016,71 @@ int IQM_QDMI_device_job_check(IQM_QDMI_Device_Job job,
   return QDMI_ERROR_FATAL;
 }
 
-namespace {
-bool Is_job_done(IQM_QDMI_Device_Job job) {
-  assert(job != nullptr);
-  return job->status_ == QDMI_JOB_STATUS_DONE ||
-         job->status_ == QDMI_JOB_STATUS_CANCELED ||
-         job->status_ == QDMI_JOB_STATUS_FAILED;
-}
 } // namespace
 
-// All network access happens inside IQM_QDMI_device_job_check, which contains
-// its own exceptions, so no additional guard is needed here.
-int IQM_QDMI_device_job_wait(IQM_QDMI_Device_Job job, const size_t timeout) {
+int IQM_QDMI_device_job_check(IQM_QDMI_Device_Job job,
+                              QDMI_Job_Status *status) {
+  return Check_job(job, status, std::nullopt);
+}
+
+int IQM_QDMI_device_job_wait(IQM_QDMI_Device_Job job,
+                             const size_t timeout) try {
   if (job == nullptr) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
-  if (job->job_id_.empty()) {
+  const auto &id = job->job_id_;
+  if (id.empty()) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
-  LOG_INFO("Waiting for job " + job->job_id_ + " to complete");
-  QDMI_Job_Status status = job->status_;
-  size_t sleep_duration = 1; // Start with 1 second
-  constexpr size_t max_sleep_duration = 60;
-  if (timeout > 0) {
-    const auto start = std::chrono::steady_clock::now();
-    while (static_cast<size_t>(std::chrono::duration<double>(
-                                   std::chrono::steady_clock::now() - start)
-                                   .count()) < timeout) {
-      if (const auto ret = IQM_QDMI_device_job_check(job, &status);
-          ret != QDMI_SUCCESS) {
-        return ret;
-      }
-      if (Is_job_done(job)) {
-        LOG_INFO("Job " + job->job_id_ + " completed with status " +
-                 std::to_string(status));
-        return QDMI_SUCCESS;
-      }
-      std::this_thread::sleep_for(std::chrono::seconds(sleep_duration));
-      // Exponential backoff: double the sleep duration, but cap it
-      sleep_duration = (std::min)(sleep_duration * 2, max_sleep_duration);
-    }
-    LOG_ERROR("Job " + job->job_id_ + " timed out");
-    return QDMI_ERROR_TIMEOUT;
+  if (Is_job_done(job)) {
+    return QDMI_SUCCESS;
   }
-  while (!Is_job_done(job)) {
-    if (const auto ret = IQM_QDMI_device_job_check(job, &status);
-        ret != QDMI_SUCCESS) {
+  LOG_INFO("Waiting for job " + id + " to complete");
+  QDMI_Job_Status status = job->status_;
+  using std::chrono::milliseconds;
+  using std::chrono::seconds;
+  const auto &clock = iqm::http::internal::Get_hooks();
+  const bool iteration_job =
+      Is_reservation(job) || job->reservation_id_.has_value();
+  const auto max_delay = iteration_job ? seconds{5} : seconds{60};
+  auto delay = seconds{1};
+  std::optional<Job_wait_clock::time_point> deadline;
+  if (timeout > 0) {
+    const auto now = clock.now();
+    const auto available = std::chrono::duration_cast<seconds>(
+        Job_wait_clock::time_point::max() - now);
+    deadline = std::cmp_greater(timeout, available.count())
+                   ? Job_wait_clock::time_point::max()
+                   : now + seconds{static_cast<seconds::rep>(timeout)};
+  }
+  while (!deadline.has_value() || clock.now() < *deadline) {
+    const auto ret =
+        Check_job(job, &status, iteration_job ? deadline : std::nullopt);
+    if (ret != QDMI_SUCCESS) {
       return ret;
     }
     if (Is_job_done(job)) {
-      LOG_INFO("Job " + job->job_id_ + " completed with status " +
+      LOG_INFO("Job " + id + " completed with status " +
                std::to_string(status));
       return QDMI_SUCCESS;
     }
-    std::this_thread::sleep_for(std::chrono::seconds(sleep_duration));
-    // Exponential backoff: double the sleep duration, but cap it
-    sleep_duration = (std::min)(sleep_duration * 2, max_sleep_duration);
+    auto sleep = std::chrono::duration_cast<milliseconds>(delay);
+    if (iteration_job && deadline.has_value()) {
+      sleep = std::min(sleep, std::chrono::duration_cast<milliseconds>(
+                                  *deadline - clock.now()));
+      if (sleep <= milliseconds::zero()) {
+        break;
+      }
+    }
+    clock.sleep(sleep);
+    delay = std::min(delay * 2, max_delay);
   }
-  return QDMI_SUCCESS;
+  LOG_ERROR("Job " + id + " timed out");
+  return QDMI_ERROR_TIMEOUT;
+} catch (const std::bad_alloc &) {
+  return QDMI_ERROR_OUTOFMEM;
+} catch (...) {
+  return QDMI_ERROR_FATAL;
 }
 
 namespace {
@@ -1994,7 +2304,7 @@ int Get_shot_results(IQM_QDMI_Device_Job job, const size_t program_index,
       auto &shots = results[i];
       /// Retrieved IQM jobs may retain fewer shots after heralding.
       shots.resize(job->retrieved_ ? measurements.at(keys.front()).size()
-                                   : job->num_shots_);
+                                   : job->num_shots_.value_or(1));
       for (size_t key_index = 0; key_index < keys.size(); ++key_index) {
         const auto &key = keys[key_index];
         const auto &values = measurements.at(key);
@@ -2095,6 +2405,9 @@ int IQM_QDMI_device_job_get_results(IQM_QDMI_Device_Job job,
     return QDMI_ERROR_INVALIDARGUMENT;
   }
 
+  if (Is_reservation(job)) {
+    return QDMI_ERROR_NOTSUPPORTED;
+  }
   if (program_index >= job->results_.size()) {
     return QDMI_ERROR_OUTOFRANGE;
   }
@@ -2132,6 +2445,7 @@ namespace {
 constexpr std::array SUPPORTED_PROGRAM_FORMATS = {
     QDMI_PROGRAM_FORMAT_QIRBASESTRING,
     QDMI_PROGRAM_FORMAT_IQMJSON,
+    IQM_QDMI_PROGRAM_FORMAT_RESERVATION,
 };
 
 /// A device with at least this many queued jobs is reported as busy. The IQM
@@ -2167,18 +2481,19 @@ struct Queue_availability {
  *         is only meaningful for @c PROBE_OUTCOME::ANSWERED.
  */
 std::pair<PROBE_OUTCOME, nlohmann::json>
-Probe_quantum_computer(IQM_QDMI_Device_Session session,
+Probe_quantum_computer(Session_state &session,
                        const iqm::API_ENDPOINT endpoint) {
-  if (!session->quantum_computer_id_.has_value()) {
+  if (!session.quantum_computer_id_.has_value()) {
     return {PROBE_OUTCOME::UNSUPPORTED, {}};
   }
 
   const auto url =
-      session->api_config_->url(endpoint, *session->quantum_computer_id_);
-  const auto http_response = iqm::http::Get(
-      url, session->token_manager_->get_bearer_token(),
-      *session->connection_pool_, session->request_timeout_,
-      &session->rate_limit_, iqm::http::ERROR_LOG_POLICY::LOG_AS_DEBUG);
+      session.api_config_->url(endpoint, *session.quantum_computer_id_);
+  const auto token = session.token_manager_->get_bearer_token();
+  const auto http_response =
+      iqm::http::Get(url, token, *session.connection_pool_,
+                     session.request_timeout_, &session.rate_limit_,
+                     std::nullopt, iqm::http::ERROR_LOG_POLICY::LOG_AS_DEBUG);
   switch (iqm::http::Handle_response(http_response)) {
   case QDMI_SUCCESS:
     break;
@@ -2204,8 +2519,7 @@ Probe_quantum_computer(IQM_QDMI_Device_Session session,
  * @return Whether the quantum computer reported itself healthy, paired with the
  *         outcome of the probe.
  */
-std::pair<PROBE_OUTCOME, bool>
-Get_device_health(IQM_QDMI_Device_Session session) {
+std::pair<PROBE_OUTCOME, bool> Get_device_health(Session_state &session) {
   const auto [outcome, response] = Probe_quantum_computer(
       session, iqm::API_ENDPOINT::GET_QUANTUM_COMPUTER_HEALTH);
   if (outcome != PROBE_OUTCOME::ANSWERED) {
@@ -2225,7 +2539,7 @@ Get_device_health(IQM_QDMI_Device_Session session) {
  * @return The queue availability, paired with the outcome of the probe.
  */
 std::pair<PROBE_OUTCOME, Queue_availability>
-Get_queue_availability(IQM_QDMI_Device_Session session) {
+Get_queue_availability(Session_state &session) {
   const auto [outcome, response] = Probe_quantum_computer(
       session, iqm::API_ENDPOINT::GET_QUEUE_AVAILABILITY);
   if (outcome != PROBE_OUTCOME::ANSWERED) {
@@ -2247,7 +2561,7 @@ Get_queue_availability(IQM_QDMI_Device_Session session) {
   return {PROBE_OUTCOME::ANSWERED, availability};
 }
 
-std::optional<size_t> Get_queue_length(IQM_QDMI_Device_Session session) {
+std::optional<size_t> Get_queue_length(Session_state &session) {
   return Get_queue_availability(session).second.queue_length;
 }
 
@@ -2259,7 +2573,7 @@ std::optional<size_t> Get_queue_length(IQM_QDMI_Device_Session session) {
  * @param session Initialized device session
  * @return The status to report through @c QDMI_DEVICE_PROPERTY_STATUS
  */
-QDMI_Device_Status Get_device_status(IQM_QDMI_Device_Session session) {
+QDMI_Device_Status Get_device_status(Session_state &session) {
   const auto [health_outcome, healthy] = Get_device_health(session);
   if (health_outcome == PROBE_OUTCOME::ANSWERED && !healthy) {
     return QDMI_DEVICE_STATUS_MAINTENANCE;
@@ -2290,21 +2604,22 @@ QDMI_Device_Status Get_device_status(IQM_QDMI_Device_Session session) {
 } // namespace
 
 int IQM_QDMI_device_session_query_device_property(
-    IQM_QDMI_Device_Session session, const QDMI_Device_Property prop,
+    IQM_QDMI_Device_Session handle, const QDMI_Device_Property prop,
     const size_t size, void *value, size_t *size_ret) try {
-  if (session == nullptr || (value != nullptr && size == 0) ||
+  if (handle == nullptr || (value != nullptr && size == 0) ||
       QDMI_IS_INVALID_ENUM_VALUE(prop, QDMI_DEVICE_PROPERTY)) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
-  if (session->session_status_ != IQM_QDMI_DEVICE_SESSION_STATUS::INITIALIZED) {
+  auto &session = *handle->shared_state();
+  if (session.session_status_ != IQM_QDMI_DEVICE_SESSION_STATUS::INITIALIZED) {
     return QDMI_ERROR_BADSTATE;
   }
   if (prop == QDMI_DEVICE_PROPERTY_NAME) {
-    if (!session->quantum_computer_alias_.has_value()) {
+    if (!session.quantum_computer_alias_.has_value()) {
       return QDMI_ERROR_BADSTATE;
     }
     ADD_STRING_PROPERTY(QDMI_DEVICE_PROPERTY_NAME,
-                        session->quantum_computer_alias_->c_str(), prop, size,
+                        session.quantum_computer_alias_->c_str(), prop, size,
                         value, size_ret)
   }
   // NOLINTNEXTLINE(misc-include-cleaner)
@@ -2328,19 +2643,19 @@ int IQM_QDMI_device_session_query_device_property(
   }
   // The site list includes computational resonators, which are not qubits.
   ADD_SINGLE_VALUE_PROPERTY(QDMI_DEVICE_PROPERTY_QUBITSNUM, size_t,
-                            session->num_qubits_, prop, size, value, size_ret)
+                            session.num_qubits_, prop, size, value, size_ret)
   ADD_LIST_PROPERTY(QDMI_DEVICE_PROPERTY_SITES, IQM_QDMI_Site,
-                    session->sites_ptr_, prop, size, value, size_ret)
+                    session.sites_ptr_, prop, size, value, size_ret)
   ADD_LIST_PROPERTY(QDMI_DEVICE_PROPERTY_OPERATIONS, IQM_QDMI_Operation,
-                    session->operations_ptr_, prop, size, value, size_ret)
+                    session.operations_ptr_, prop, size, value, size_ret)
   if (prop == QDMI_DEVICE_PROPERTY_ISFULLYCONNECTED &&
-      Has_fewer_than_all_pairs(session->sites_ptr_.size(),
-                               session->connectivity_.size())) {
+      Has_fewer_than_all_pairs(session.sites_ptr_.size(),
+                               session.connectivity_.size())) {
     ADD_SINGLE_VALUE_PROPERTY(QDMI_DEVICE_PROPERTY_ISFULLYCONNECTED, bool,
                               false, prop, size, value, size_ret)
   }
   ADD_LIST_PROPERTY(QDMI_DEVICE_PROPERTY_COUPLINGMAP,
-                    (std::array<IQM_QDMI_Site, 2>{}), session->connectivity_,
+                    (std::array<IQM_QDMI_Site, 2>{}), session.connectivity_,
                     prop, size, value, size_ret)
   ADD_STRING_PROPERTY(QDMI_DEVICE_PROPERTY_DURATIONUNIT, "us", prop, size,
                       value, size_ret)
@@ -2350,7 +2665,7 @@ int IQM_QDMI_device_session_query_device_property(
                     QDMI_Program_Format, SUPPORTED_PROGRAM_FORMATS, prop, size,
                     value, size_ret)
   ADD_STRING_PROPERTY(IQM_QDMI_DEVICE_PROPERTY_CALIBRATION_SET_ID,
-                      session->calibration_set_id_.c_str(), prop, size, value,
+                      session.calibration_set_id_.c_str(), prop, size, value,
                       size_ret)
   return QDMI_ERROR_NOTSUPPORTED;
 } catch (const iqm::ClientAuthenticationError &) {
@@ -2387,19 +2702,20 @@ int IQM_QDMI_device_session_query_site_property(IQM_QDMI_Device_Session session,
 }
 
 int IQM_QDMI_device_session_query_operation_property(
-    IQM_QDMI_Device_Session session, IQM_QDMI_Operation operation,
+    IQM_QDMI_Device_Session handle, IQM_QDMI_Operation operation,
     const size_t num_sites, const IQM_QDMI_Site *sites, const size_t num_params,
     const double *params, const QDMI_Operation_Property prop, const size_t size,
     void *value, size_t *size_ret) {
-  if (session == nullptr || operation == nullptr ||
+  if (handle == nullptr || operation == nullptr ||
       (sites != nullptr && num_sites == 0) ||
       (params != nullptr && num_params == 0) ||
       (value != nullptr && size == 0) ||
       QDMI_IS_INVALID_ENUM_VALUE(prop, QDMI_OPERATION_PROPERTY)) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
-  const auto loci = session->operations_sites_map_.find(operation);
-  if (loci == session->operations_sites_map_.end()) {
+  const auto &session = *handle->shared_state();
+  const auto loci = session.operations_sites_map_.find(operation);
+  if (loci == session.operations_sites_map_.end()) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
   // General properties
@@ -2461,11 +2777,11 @@ int IQM_QDMI_device_session_query_operation_property(
 
   if (num_op_sites == 1) {
     const auto it =
-        session->operations_single_qubit_fidelity_map_.find(operation);
-    if (it == session->operations_single_qubit_fidelity_map_.end()) {
+        session.operations_single_qubit_fidelity_map_.find(operation);
+    if (it == session.operations_single_qubit_fidelity_map_.end()) {
       return QDMI_ERROR_NOTSUPPORTED;
     }
-    auto &single_qubit_fidelity_map = it->second;
+    const auto &single_qubit_fidelity_map = it->second;
     if (sites != nullptr) {
       const auto fid_it = single_qubit_fidelity_map.find(sites[0]);
       if (fid_it == single_qubit_fidelity_map.end()) {
@@ -2476,11 +2792,11 @@ int IQM_QDMI_device_session_query_operation_property(
     }
   }
   if (num_op_sites == 2) {
-    const auto it = session->operations_two_qubit_fidelity_map_.find(operation);
-    if (it == session->operations_two_qubit_fidelity_map_.end()) {
+    const auto it = session.operations_two_qubit_fidelity_map_.find(operation);
+    if (it == session.operations_two_qubit_fidelity_map_.end()) {
       return QDMI_ERROR_NOTSUPPORTED;
     }
-    auto &two_qubit_fidelity_map = it->second;
+    const auto &two_qubit_fidelity_map = it->second;
     if (sites != nullptr) {
       auto fid_it = two_qubit_fidelity_map.find({sites[0], sites[1]});
       if (fid_it == two_qubit_fidelity_map.end()) {

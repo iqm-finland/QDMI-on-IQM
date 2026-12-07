@@ -49,6 +49,8 @@ enum class ERROR_LOG_POLICY : uint8_t {
   LOG_AS_ERROR,
   /// Log errors at DEBUG level
   LOG_AS_DEBUG,
+  /// Log HTTP 404 at DEBUG level when probing for a job's type.
+  LOG_NOTFOUND_AS_DEBUG,
 };
 
 /**
@@ -79,15 +81,18 @@ struct Rate_limit_budget {
  * rate-limit retries.
  * @param rate_limit Quota the calling session last saw, updated in place.
  * A request belonging to no session passes nullptr and relies on Retry-After.
+ * @param deadline Optional earlier cutoff for all attempts and quota waits.
  * @param policy Severity for failed requests.
  * @return CPR response object.
  */
-cpr::Response Get(const cpr::Url &url,
-                  const std::optional<cpr::Bearer> &bearer_token,
-                  const cpr::ConnectionPool &connection_pool,
-                  std::chrono::milliseconds timeout = std::chrono::hours{1},
-                  Rate_limit_budget *rate_limit = nullptr,
-                  ERROR_LOG_POLICY policy = ERROR_LOG_POLICY::LOG_AS_ERROR);
+cpr::Response
+Get(const cpr::Url &url, const std::optional<cpr::Bearer> &bearer_token,
+    const cpr::ConnectionPool &connection_pool,
+    std::chrono::milliseconds timeout = std::chrono::hours{1},
+    Rate_limit_budget *rate_limit = nullptr,
+    std::optional<std::chrono::steady_clock::time_point> deadline =
+        std::nullopt,
+    ERROR_LOG_POLICY policy = ERROR_LOG_POLICY::LOG_AS_ERROR);
 
 /// @brief Perform an HTTP POST request with a JSON content type and body.
 ///
@@ -102,13 +107,15 @@ cpr::Response Get(const cpr::Url &url,
 /// rate-limit retries.
 /// @param rate_limit Quota the calling session last saw, updated in place.
 /// A request belonging to no session passes nullptr and relies on Retry-After.
+/// @param deadline Optional earlier cutoff for all attempts and quota waits.
 /// @return CPR response object.
-cpr::Response Post(const cpr::Url &url,
-                   const std::optional<cpr::Bearer> &bearer_token,
-                   const cpr::ConnectionPool &connection_pool,
-                   std::string_view data,
-                   std::chrono::milliseconds timeout = std::chrono::hours{1},
-                   Rate_limit_budget *rate_limit = nullptr);
+cpr::Response
+Post(const cpr::Url &url, const std::optional<cpr::Bearer> &bearer_token,
+     const cpr::ConnectionPool &connection_pool, std::string_view data,
+     std::chrono::milliseconds timeout = std::chrono::hours{1},
+     Rate_limit_budget *rate_limit = nullptr,
+     std::optional<std::chrono::steady_clock::time_point> deadline =
+         std::nullopt);
 
 /// Quote a diagnostic field for a single log line and redact the request's
 /// bearer.
@@ -171,8 +178,8 @@ struct Hooks {
       const cpr::ConnectionPool &connection_pool, const cpr::Header &headers,
       std::string_view body, std::chrono::milliseconds timeout)>
       post;
-  /// Hook for the retry backoff delay, given a delay in seconds.
-  std::function<void(int)> sleep;
+  /// Hook for retry and job-polling delays.
+  std::function<void(std::chrono::milliseconds)> sleep;
   /// Hook for the monotonic clock behind request deadlines and the rate-limit
   /// window. Tests replace it with one the stubbed sleep advances.
   std::function<std::chrono::steady_clock::time_point()> now;
