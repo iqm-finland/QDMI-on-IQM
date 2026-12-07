@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Reserve an IQM device with a Python context manager and attach Qiskit runs
+  or primitives to the reservation ([#357]) ([**@marcelwa**])
 - ✨ Run dependent circuits in an IQM reservation on Slurm and recover an
   interrupted reservation from a new allocation ([#347]) ([**@marcelwa**])
 - ✨ Add support for IQM Iteration Mode. Reserve a quantum computer and submit
@@ -423,6 +425,7 @@ Compatible with QDMI `v1.3.0`.
 [#379]: https://github.com/iqm-finland/QDMI-on-IQM/pull/379
 [#377]: https://github.com/iqm-finland/QDMI-on-IQM/pull/377
 [#368]: https://github.com/iqm-finland/QDMI-on-IQM/pull/368
+[#357]: https://github.com/iqm-finland/QDMI-on-IQM/pull/357
 [#355]: https://github.com/iqm-finland/QDMI-on-IQM/pull/355
 [#347]: https://github.com/iqm-finland/QDMI-on-IQM/pull/347
 [#341]: https://github.com/iqm-finland/QDMI-on-IQM/pull/341
