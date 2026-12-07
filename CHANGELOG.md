@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Add support for IQM Iteration Mode. Reserve a quantum computer and submit
+  circuits to it through QDMI jobs ([#326]) ([**@marcelwa**])
 - ✨ Name IQM-specific QDMI parameters, properties, and results in
   `iqm-qdmi-device/constants.h` ([#384]) ([**@marcelwa**])
 - ✨ Report full connectivity and operation applicability through standard QDMI
@@ -424,6 +426,7 @@ Compatible with QDMI `v1.3.0`.
 [#334]: https://github.com/iqm-finland/QDMI-on-IQM/pull/334
 [#333]: https://github.com/iqm-finland/QDMI-on-IQM/pull/333
 [#327]: https://github.com/iqm-finland/QDMI-on-IQM/pull/327
+[#326]: https://github.com/iqm-finland/QDMI-on-IQM/pull/326
 [#321]: https://github.com/iqm-finland/QDMI-on-IQM/pull/321
 [#313]: https://github.com/iqm-finland/QDMI-on-IQM/pull/313
 [#311]: https://github.com/iqm-finland/QDMI-on-IQM/pull/311

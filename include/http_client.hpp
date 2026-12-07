@@ -49,6 +49,8 @@ enum class ERROR_LOG_POLICY : uint8_t {
   LOG_AS_ERROR,
   /// Log errors at DEBUG level
   LOG_AS_DEBUG,
+  /// Log HTTP 404 at DEBUG level when probing for a job's type.
+  LOG_NOTFOUND_AS_DEBUG,
 };
 
 /**
@@ -171,8 +173,8 @@ struct Hooks {
       const cpr::ConnectionPool &connection_pool, const cpr::Header &headers,
       std::string_view body, std::chrono::milliseconds timeout)>
       post;
-  /// Hook for the retry backoff delay, given a delay in seconds.
-  std::function<void(int)> sleep;
+  /// Hook for retry and job-polling delays.
+  std::function<void(std::chrono::milliseconds)> sleep;
   /// Hook for the monotonic clock behind request deadlines and the rate-limit
   /// window. Tests replace it with one the stubbed sleep advances.
   std::function<std::chrono::steady_clock::time_point()> now;

@@ -130,8 +130,8 @@ cpr::Response Default_post(const cpr::Url &url,
   return session.Post();
 }
 
-void Default_sleep(const int seconds) {
-  std::this_thread::sleep_for(std::chrono::seconds(seconds));
+void Default_sleep(const std::chrono::milliseconds delay) {
+  std::this_thread::sleep_for(delay);
 }
 
 std::chrono::steady_clock::time_point Default_now() {
@@ -163,7 +163,7 @@ int Retry_after_seconds(const cpr::Response &http_response) {
   char *end = nullptr;
   if (const auto seconds = std::strtol(retry_after->second.c_str(), &end, 10);
       end != retry_after->second.c_str() && *end == '\0' && errno != ERANGE &&
-      seconds >= 0) {
+      seconds >= 0 && std::in_range<int>(seconds)) {
     return static_cast<int>(seconds);
   }
   return DEFAULT_RATE_LIMIT_RETRY_AFTER_SECONDS;
@@ -261,24 +261,27 @@ cpr::Response Perform_with_retries(const cpr::Url &url,
                                    const std::chrono::milliseconds timeout,
                                    Rate_limit_budget *budget,
                                    Perform_attempt perform_attempt) {
+  using std::chrono::milliseconds;
   const auto &hooks = Get_hooks();
   const auto start = hooks.now();
   const auto remaining_timeout = [&] {
-    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-        hooks.now() - start);
-    return elapsed >= timeout ? std::chrono::milliseconds::zero()
-                              : timeout - elapsed;
+    // Round up elapsed time so a retry needs a full millisecond to run.
+    const auto elapsed = std::chrono::ceil<milliseconds>(hooks.now() - start);
+    return timeout - std::min(timeout, elapsed);
   };
+  auto remaining = timeout;
 
   // Waiting out the window costs a fraction of the 30-second block it avoids,
   // but it comes out of this request's own timeout: a caller that cannot spare
   // the wait goes out unthrottled and falls back on Retry-After.
   if (budget != nullptr) {
     if (const auto wait = Rate_limit_wait_seconds(*budget); wait > 0) {
-      if (std::chrono::seconds{wait} < timeout) {
+      remaining = remaining_timeout();
+      if (std::chrono::seconds{wait} < remaining) {
         LOG_DEBUG("Request is holding back for " + std::to_string(wait) +
                   " second(s) to let the rate-limit window replenish");
-        hooks.sleep(wait);
+        hooks.sleep(std::chrono::seconds{wait});
+        remaining = remaining_timeout();
       } else {
         LOG_DEBUG(
             "Request would wait out the rate-limit window, but that exceeds "
@@ -287,14 +290,12 @@ cpr::Response Perform_with_retries(const cpr::Url &url,
     }
   }
 
-  for (uint8_t attempt = 0; attempt <= RATE_LIMIT_RETRY_COUNT; ++attempt) {
-    const auto remaining = remaining_timeout();
+  for (uint8_t attempt = 0;; ++attempt) {
     if (remaining <= std::chrono::milliseconds::zero()) {
       cpr::Response response;
       response.url = url;
-      response.error =
-          cpr::Error{static_cast<int>(cpr::ErrorCode::OPERATION_TIMEDOUT),
-                     "Request and rate-limit retry deadline exceeded"};
+      response.error.code = cpr::ErrorCode::OPERATION_TIMEDOUT;
+      response.error.message = "Request and rate-limit retry deadline exceeded";
       return response;
     }
 
@@ -327,14 +328,9 @@ cpr::Response Perform_with_retries(const cpr::Url &url,
               " second(s) from the Retry-After header (attempt " +
               std::to_string(attempt + 1) + "/" +
               std::to_string(RATE_LIMIT_RETRY_COUNT) + ")");
-    hooks.sleep(delay_seconds);
+    hooks.sleep(retry_delay);
+    remaining = remaining_timeout();
   }
-
-  cpr::Response response;
-  response.url = url;
-  response.error = cpr::Error{static_cast<int>(cpr::ErrorCode::UNKNOWN_ERROR),
-                              "Rate-limit retry loop ended without a response"};
-  return response;
 }
 
 } // namespace
@@ -372,7 +368,11 @@ std::string Diagnostic_text(const std::string &text,
 namespace {
 void Log_response(const cpr::Response &response,
                   const std::optional<cpr::Bearer> &bearer,
-                  const ERROR_LOG_POLICY policy) {
+                  ERROR_LOG_POLICY policy) {
+  if (policy == ERROR_LOG_POLICY::LOG_NOTFOUND_AS_DEBUG && !response.error &&
+      response.status_code == 404) {
+    policy = ERROR_LOG_POLICY::LOG_AS_DEBUG;
+  }
   const auto level = iqm::Logger::get_instance().get_level();
   if (Handle_response(response) == QDMI_SUCCESS) {
     LOG_INFO("Request successful (HTTP " +
