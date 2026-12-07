@@ -597,10 +597,11 @@ Attempting to retrieve these formats will return `QDMI_ERROR_NOTSUPPORTED`.
 
 ## Triggering Calibration Jobs
 
-<!-- rumdl-disable MD033 -->
-See the <a href="cpp/calibration_8h.html">calibration extension</a> for the C
+<!-- Doxygen creates this page in the HTML output directory. -->
+<!-- rumdl-disable MD057 -->
+See the [calibration extension](cpp/calibration_8h.html){.external} for the C
 API.
-<!-- rumdl-enable MD033 -->
+<!-- rumdl-enable MD057 -->
 
 Use `IQM_QDMI_device_job_submit_calibration` from `iqm_qdmi/calibration.h`. The
 extension returns `QDMI_ERROR_NOTSUPPORTED` if the server does not support

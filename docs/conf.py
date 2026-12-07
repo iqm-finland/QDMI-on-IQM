@@ -57,6 +57,7 @@ exclude_patterns = ["_build", "_static/README.md", ".ipynb_checkpoints", "**/.ip
 
 myst_enable_extensions = [
     "amsmath",
+    "attrs_inline",
     "colon_fence",
     "deflist",
     "dollarmath",
