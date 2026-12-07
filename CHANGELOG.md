@@ -27,6 +27,8 @@ releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Treat empty Python connection settings as unset so they do not override
+  device selection or prevent reuse of an open device ([#377]) ([**@marcelwa**])
 - 🔒 Redact bearer tokens in HTTP diagnostics and omit raw request URLs and
   bodies at every log level ([#383]) ([**@marcelwa**])
 - 🐛 Report HTTP transport timeouts during session initialization and job status
@@ -405,6 +407,7 @@ Compatible with QDMI `v1.3.0`.
 
 [#383]: https://github.com/iqm-finland/QDMI-on-IQM/pull/383
 [#380]: https://github.com/iqm-finland/QDMI-on-IQM/pull/380
+[#377]: https://github.com/iqm-finland/QDMI-on-IQM/pull/377
 [#368]: https://github.com/iqm-finland/QDMI-on-IQM/pull/368
 [#355]: https://github.com/iqm-finland/QDMI-on-IQM/pull/355
 [#341]: https://github.com/iqm-finland/QDMI-on-IQM/pull/341

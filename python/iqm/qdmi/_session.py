@@ -56,7 +56,7 @@ def session_parameters(
         "base_url": base_url or None,
         "token": token or os.getenv("IQM_TOKEN") or None,
         "auth_file": Path(tokens_file_value) if tokens_file_value is not None else None,
-        "custom1": qc_id,
-        "custom2": qc_alias,
+        "custom1": qc_id or None,
+        "custom2": qc_alias or None,
         "custom4": calibration_id,
     }

@@ -63,8 +63,8 @@ def _stub_backend_construction(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any
     return captured
 
 
-@pytest.mark.parametrize("selector", [None, ""])
-def test_iqm_backend_uses_environment_defaults(monkeypatch: pytest.MonkeyPatch, selector: str | None) -> None:
+@pytest.mark.parametrize("unset", [None, ""])
+def test_iqm_backend_uses_environment_defaults(monkeypatch: pytest.MonkeyPatch, unset: str | None) -> None:
     """The backend should forward the canonical IQM environment variables."""
     captured = _stub_backend_construction(monkeypatch)
     monkeypatch.setenv("IQM_SERVER_URL", "https://canonical.example")
@@ -76,7 +76,7 @@ def test_iqm_backend_uses_environment_defaults(monkeypatch: pytest.MonkeyPatch, 
     monkeypatch.setenv("IQM_QC_ALIAS", "legacy-qc-alias")
     environment_token = "environment-token"  # ruff:ignore[hardcoded-password-string]
 
-    IQMBackend(qc_id=selector, qc_alias=selector)
+    IQMBackend(base_url=unset, token=unset, tokens_file=unset, qc_id=unset, qc_alias=unset)
 
     assert captured["device"] is not None
     assert captured["opened_id"] == iqm_qiskit.IQM_QDMI_DEVICE_ID
@@ -93,8 +93,8 @@ def test_iqm_backend_uses_environment_defaults(monkeypatch: pytest.MonkeyPatch, 
 def test_iqm_backend_supports_legacy_environment_aliases(monkeypatch: pytest.MonkeyPatch) -> None:
     """The former routing variables should remain supported aliases."""
     captured = _stub_backend_construction(monkeypatch)
-    monkeypatch.delenv("IQM_SERVER_URL", raising=False)
-    monkeypatch.delenv("IQM_QUANTUM_COMPUTER", raising=False)
+    monkeypatch.setenv("IQM_SERVER_URL", "")
+    monkeypatch.setenv("IQM_QUANTUM_COMPUTER", "")
     monkeypatch.setenv("IQM_BASE_URL", "https://legacy.example")
     monkeypatch.setenv("IQM_QC_ALIAS", "legacy-qc-alias")
 
@@ -148,19 +148,24 @@ def test_iqm_backend_uses_configured_registration(monkeypatch: pytest.MonkeyPatc
     assert captured["session"]["base_url"] is None
 
 
-@pytest.mark.parametrize("device_id", ["iqm.default", "iqm.garnet.mock"])
-def test_iqm_backend_explicit_selection_ignores_environment(monkeypatch: pytest.MonkeyPatch, device_id: str) -> None:
+@pytest.mark.parametrize(
+    ("device_id", "qc_alias"),
+    [("iqm.default", "garnet:mock"), ("iqm.garnet.mock", "")],
+)
+def test_iqm_backend_explicit_selection_ignores_environment(
+    monkeypatch: pytest.MonkeyPatch, device_id: str, qc_alias: str
+) -> None:
     """A named preset or explicit alias must not inherit another device's ID."""
     captured = _stub_backend_construction(monkeypatch)
     monkeypatch.setenv("IQM_QC_ID", "other-device")
     monkeypatch.setenv("IQM_QUANTUM_COMPUTER", "other-alias")
     monkeypatch.setenv("IQM_SERVER_URL", "https://other.example")
 
-    IQMBackend(device_id=device_id, qc_alias="garnet:mock" if device_id == "iqm.default" else None)
+    IQMBackend(device_id=device_id, qc_id="", qc_alias=qc_alias)
 
     assert captured["opened_id"] == device_id
     assert captured["session"]["custom1"] is None
-    assert captured["session"]["custom2"] == ("garnet:mock" if device_id == "iqm.default" else None)
+    assert captured["session"]["custom2"] == (qc_alias or None)
     if device_id != "iqm.default":
         assert captured["session"]["base_url"] is None
 
@@ -176,6 +181,34 @@ def test_iqm_backend_selects_stable_id_by_keyword(monkeypatch: pytest.MonkeyPatc
     assert captured["metadata"]["device_id"] == "iqm.emerald.mock"
     with pytest.raises(ValueError, match="already-open device"):
         IQMBackend(device=captured["device"], qc_alias="garnet")
+
+
+@pytest.mark.parametrize("unset", [None, ""])
+def test_iqm_backend_reuses_open_device_with_unset_overrides(
+    monkeypatch: pytest.MonkeyPatch, unset: str | None
+) -> None:
+    """Empty connection options leave the already-open device in use."""
+    captured = _stub_backend_construction(monkeypatch)
+    device = Mock()
+
+    IQMBackend(device=device, base_url=unset, token=unset, tokens_file=unset, qc_id=unset, qc_alias=unset)
+
+    assert captured["device"] is device
+    assert "opened_id" not in captured
+
+
+def test_iqm_backend_leaves_empty_environment_values_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Empty settings leave manifest values available to the driver."""
+    captured = _stub_backend_construction(monkeypatch)
+    for name in ("IQM_TOKEN", "IQM_TOKENS_FILE", "IQM_QC_ID", "IQM_QUANTUM_COMPUTER", "IQM_QC_ALIAS"):
+        monkeypatch.setenv(name, "")
+
+    IQMBackend()
+
+    assert captured["session"]["token"] is None
+    assert captured["session"]["auth_file"] is None
+    assert captured["session"]["custom1"] is None
+    assert captured["session"]["custom2"] is None
 
 
 @pytest.mark.parametrize(
@@ -286,11 +319,12 @@ def test_iqm_backend_selects_calibration_before_target_creation(monkeypatch: pyt
     assert captured["session"]["custom4"] == calibration_id
 
 
-def test_iqm_backend_rejects_invalid_calibration(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("calibration_id", ["", "../default"])
+def test_iqm_backend_rejects_invalid_calibration(monkeypatch: pytest.MonkeyPatch, calibration_id: str) -> None:
     """Reject an invalid selector before opening a device."""
     captured = _stub_backend_construction(monkeypatch)
     with pytest.raises(ValueError, match="UUID"):
-        IQMBackend(calibration_set_id="../default")
+        IQMBackend(calibration_set_id=calibration_id)
     assert "opened_id" not in captured
 
 
