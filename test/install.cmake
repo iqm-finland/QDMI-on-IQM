@@ -56,12 +56,18 @@ if(NOT DEFINED installed_prefix)
 endif()
 
 file(
-  WRITE "${consumer}/check_constants.h"
+  WRITE "${consumer}/main.c"
   [=[
 #include "iqm-qdmi-device/constants.h"
 #include <assert.h>
 
+#ifdef __cplusplus
+template <class T>
+constexpr bool same_slot(T alias, T slot) { return alias == slot; }
+#define CHECK_ALIAS(alias, slot) static_assert(same_slot(alias, slot), #alias)
+#else
 #define CHECK_ALIAS(alias, slot) static_assert(alias == slot, #alias)
+#endif
 CHECK_ALIAS(IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ID,
             QDMI_DEVICE_SESSION_PARAMETER_CUSTOM1);
 CHECK_ALIAS(IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS,
@@ -78,12 +84,7 @@ CHECK_ALIAS(IQM_QDMI_DEVICE_JOB_PROPERTY_CALIBRATION_SET_ID,
             QDMI_DEVICE_JOB_PROPERTY_CUSTOM1);
 CHECK_ALIAS(IQM_QDMI_JOB_RESULT_CALIBRATION_SET_ID,
             QDMI_JOB_RESULT_CUSTOM1);
-]=])
-file(WRITE "${consumer}/constants.cpp" "#include \"check_constants.h\"\n")
-file(
-  WRITE "${consumer}/main.c"
-  [=[
-#include "check_constants.h"
+
 #include "iqm_qdmi/device.h"
 
 int main(void) {
@@ -100,9 +101,13 @@ file(
 cmake_minimum_required(VERSION 3.28)
 project(installed-consumer LANGUAGES C CXX)
 find_package(@package@ REQUIRED CONFIG PATHS "@installed_prefix@" NO_DEFAULT_PATH)
-add_executable(consumer main.c constants.cpp)
-target_compile_features(consumer PRIVATE c_std_11 cxx_std_11)
+add_executable(consumer main.c)
+target_compile_features(consumer PRIVATE c_std_11)
 target_link_libraries(consumer PRIVATE iqm-qdmi-device)
+configure_file(main.c main.cpp COPYONLY)
+add_library(constants-cxx OBJECT "${CMAKE_CURRENT_BINARY_DIR}/main.cpp")
+target_compile_features(constants-cxx PRIVATE cxx_std_11)
+target_link_libraries(constants-cxx PRIVATE iqm-qdmi-device)
 enable_testing()
 add_test(NAME installed-consumer COMMAND consumer)
 if(WIN32)

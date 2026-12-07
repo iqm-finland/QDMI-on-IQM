@@ -24,7 +24,7 @@
 
 #pragma once
 
-#include "iqm_qdmi/constants.h"
+#include "iqm_qdmi/constants.h" // IWYU pragma: export
 
 /** @defgroup iqm_constants IQM-specific constants
  * @{
@@ -54,7 +54,7 @@
 /// NUL-terminated UUID of the calibration set used by the session.
 #define IQM_QDMI_DEVICE_PROPERTY_CALIBRATION_SET_ID QDMI_DEVICE_PROPERTY_CUSTOM1
 
-/// NUL-terminated calibration set UUID used to submit a local circuit.
+/// NUL-terminated calibration set UUID of the session that created the job.
 #define IQM_QDMI_DEVICE_JOB_PROPERTY_CALIBRATION_SET_ID                        \
   QDMI_DEVICE_JOB_PROPERTY_CUSTOM1
 

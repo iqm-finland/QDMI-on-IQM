@@ -23,7 +23,6 @@
 #include "qdmi_client.hpp"
 
 #include "iqm-qdmi-device/constants.h"
-#include "iqm_qdmi/constants.h"
 #include "iqm_qdmi/device.h"
 
 #include <cstddef>

@@ -604,23 +604,21 @@ program format, shot count, and circuit-specific parameters. After submission,
 program-format and shot-count queries return `QDMI_ERROR_NOTSUPPORTED`. The
 usual job check, wait, cancel, and free functions remain available.
 
-The results can be retrieved via the `IQM_QDMI_JOB_RESULT_CALIBRATION_SET_ID`
-job result parameter on a calibration job, which returns the new calibration set
-ID.
-
-Querying the result of a calibration job returns its new calibration set ID. The
-session continues to use its original calibration and cached device properties.
-To use the new set, initialize a new session with its ID through
+After the calibration job completes, read its new calibration set ID with
+`IQM_QDMI_JOB_RESULT_CALIBRATION_SET_ID`. The session continues to use its
+original calibration and cached device properties. To use the new set,
+initialize a new session with its ID through
 `IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID`.
 
-Here's an example of submitting a calibration job:
+The caller supplies a buffer for the resulting UUID (37 bytes including the
+terminating NUL):
 
 ```cpp
 #include "iqm-qdmi-device/constants.h"
 #include "iqm_qdmi/calibration.h"
 
 int calibrate(IQM_QDMI_Device_Session session, const char *config,
-              size_t config_size) {
+              size_t config_size, char *calibration_id, size_t id_size) {
   IQM_QDMI_Device_Job job = nullptr;
   auto status = IQM_QDMI_device_session_create_device_job(session, &job);
   if (status != QDMI_SUCCESS) {
@@ -637,10 +635,9 @@ int calibrate(IQM_QDMI_Device_Session session, const char *config,
     status = IQM_QDMI_device_job_wait(job, 0);
   }
   if (status == QDMI_SUCCESS) {
-    /// Refresh the session's calibration data.
-    size_t size = 0;
     status = IQM_QDMI_device_job_get_results(
-        job, 0, IQM_QDMI_JOB_RESULT_CALIBRATION_SET_ID, 0, nullptr, &size);
+        job, 0, IQM_QDMI_JOB_RESULT_CALIBRATION_SET_ID, id_size, calibration_id,
+        nullptr);
   }
   IQM_QDMI_device_job_free(job);
   return status;
