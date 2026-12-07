@@ -175,7 +175,7 @@ cache-keys = [
 [tool.uv.sources]
 iqm-qdmi = { workspace = true }
 # Use the standard QDMI backend selector until MQT Core 4.3.0 is released.
-mqt-core = { git = "https://github.com/munich-quantum-toolkit/core.git", rev = "26d730781253ad0c174e7a5bdcc7518a4d42b228" }
+mqt-core = { git = "https://github.com/munich-quantum-toolkit/core.git", rev = "a36dc0a7f87adecfddc7c0c2cfc73cecbf040c56" }
 
 
 [tool.cibuildwheel]
