@@ -12,8 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
-- ✨ Select an IQM quantum computer by UUID or alias through the
-  standard QDMI backend parameter
+- ✨ Select an IQM quantum computer by UUID or alias through the standard QDMI
+  backend parameter
 - ✨ Name IQM-specific QDMI parameters, properties, and results in
   `iqm-qdmi-device/constants.h` ([#384]) ([**@marcelwa**])
 - ✨ Report full connectivity and operation applicability through standard QDMI
