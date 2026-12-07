@@ -1676,8 +1676,9 @@ TEST_F(DeviceJobMockTest, MultiProgramResultsPreserveInputOrderAndRetrieval) {
     std::array<size_t, 2> counts{};
     ASSERT_EQ(IQM_QDMI_device_job_get_results(
                   retrieved_job, index, QDMI_JOB_RESULT_HIST_VALUES,
-                  sizeof(counts), counts.data(), nullptr),
+                  sizeof(counts), counts.data(), &size),
               QDMI_SUCCESS);
+    EXPECT_EQ(size, index == 0 ? sizeof(counts) : sizeof(counts[0]));
     EXPECT_EQ(counts[0], index == 0 ? 1U : 2U);
     if (index == 0) {
       EXPECT_EQ(counts[1], 2U);
@@ -2697,11 +2698,18 @@ private:
   iqm::LOG_LEVEL previous_level_;
 };
 
-TEST_F(DeviceJobMockTest,
+TEST_F(DeviceIntegrationMockTest,
        BackendFailureMessagesAreLoggedWhenRetrievingOrPolling) {
+  constexpr auto token = std::to_array("mock-credential");
+  ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
+                session, QDMI_DEVICE_SESSION_PARAMETER_TOKEN, token.size(),
+                token.data()),
+            QDMI_SUCCESS);
+  queue_successful_initialization();
+  ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
   const auto *const failed_response = R"({"id":"job-123","status":"failed",
     "errors":[null,{}, {"message":42},
-      {"message":"Could not send job to the QC"}]})";
+      {"message":"Could not send job to the QC"},{"message":"Rejected mock-credential"}]})";
   for (const auto poll : {false, true}) {
     const ScopedLogCapture log_capture;
     http_stub.queue_get(200, poll ? R"({"id":"job-123","status":"waiting"})"
@@ -2720,13 +2728,15 @@ TEST_F(DeviceJobMockTest,
     EXPECT_EQ(IQM_QDMI_device_job_check(retrieved_job, &status), QDMI_SUCCESS);
     EXPECT_EQ(status, QDMI_JOB_STATUS_FAILED);
     EXPECT_NE(log_capture.str().find(
-                  "Job job-123 failed: Could not send job to the QC"),
+                  R"(Job job-123 failed: "Could not send job to the QC")"),
               std::string::npos);
+    EXPECT_NE(log_capture.str().find("[redacted]"), std::string::npos);
+    EXPECT_EQ(log_capture.str().find(token.data()), std::string::npos);
     IQM_QDMI_device_job_free(retrieved_job);
   }
 }
 
-TEST_F(DeviceIntegrationMockTest, DebugLogsPreserveResponseBodies) {
+TEST_F(DeviceIntegrationMockTest, DebugLogsOmitResponseBodies) {
   const ScopedLogCapture logs;
   iqm::Logger::get_instance().set_level(iqm::LOG_LEVEL::DEBUG);
   queue_successful_initialization();
@@ -2738,11 +2748,11 @@ TEST_F(DeviceIntegrationMockTest, DebugLogsPreserveResponseBodies) {
            get_dynamic_quantum_architectures_response,
            get_calibration_set_quality_metrics_response,
        }) {
-    EXPECT_NE(logs.str().find(body), std::string::npos);
+    EXPECT_EQ(logs.str().find(body), std::string::npos);
   }
 }
 
-TEST_F(DeviceIntegrationMockTest, InvalidUtf8ResponseIsLoggedOnlyAtDebug) {
+TEST_F(DeviceIntegrationMockTest, InvalidUtf8ResponseIsOmittedAtEveryLevel) {
   const std::string body = std::string{R"({"message":")"} + '\x96' + R"("})";
   for (const auto level : {iqm::LOG_LEVEL::ERROR, iqm::LOG_LEVEL::DEBUG}) {
     const ScopedLogCapture logs;
@@ -2750,8 +2760,7 @@ TEST_F(DeviceIntegrationMockTest, InvalidUtf8ResponseIsLoggedOnlyAtDebug) {
     http_stub.queue_get(200, body);
 
     EXPECT_EQ(IQM_QDMI_device_session_init(session), QDMI_ERROR_FATAL);
-    EXPECT_EQ(logs.str().find(body) != std::string::npos,
-              level == iqm::LOG_LEVEL::DEBUG);
+    EXPECT_EQ(logs.str().find(body), std::string::npos);
   }
 }
 
@@ -3488,6 +3497,7 @@ TEST_F(DeviceTest, CalibrationSelectorValidatesInput) {
   for (const auto *invalid_uuid : {
            "f0fb4be5/e913-4a04-8c94-18d1bd842def",
            "f0fb4be5-e913-4a04-8c94-18d1bd842dez",
+           "F0FB4BE5-E913-4A04-8C94-18D1BD842DEF",
        }) {
     EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
                   session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4,

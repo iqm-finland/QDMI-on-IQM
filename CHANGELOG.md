@@ -27,6 +27,10 @@ releases may include breaking changes.
 
 ### Fixed
 
+- 🔒 Redact bearer tokens in HTTP diagnostics and omit raw request URLs and
+  bodies at every log level ([#383]) ([**@marcelwa**])
+- 🐛 Report HTTP transport timeouts during session initialization and job status
+  checks as `QDMI_ERROR_TIMEOUT` ([#380]) ([**@marcelwa**])
 - 🐛 Return `QDMI_ERROR_BADSTATE` when submitting a job with no configured
   program ([#313]) ([**@marcelwa**], [**@burgholzer**])
 
@@ -399,6 +403,8 @@ Compatible with QDMI `v1.3.0`.
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#383]: https://github.com/iqm-finland/QDMI-on-IQM/pull/383
+[#380]: https://github.com/iqm-finland/QDMI-on-IQM/pull/380
 [#368]: https://github.com/iqm-finland/QDMI-on-IQM/pull/368
 [#355]: https://github.com/iqm-finland/QDMI-on-IQM/pull/355
 [#341]: https://github.com/iqm-finland/QDMI-on-IQM/pull/341
