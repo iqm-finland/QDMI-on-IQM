@@ -24,18 +24,18 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
-
-from iqm.qdmi.qiskit import IQMBackend
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+    from iqm.qdmi.qiskit import IQMBackend
+
 
 @pytest.fixture
-def offline_submissions() -> list[dict]:
+def offline_submissions() -> list[dict[str, Any]]:
     """Capture payloads received by the local IQM server.
 
     Returns:
@@ -46,13 +46,17 @@ def offline_submissions() -> list[dict]:
 
 @pytest.fixture
 def offline_backend(
-    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest, offline_submissions: list[dict]
+    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest, offline_submissions: list[dict[str, Any]]
 ) -> Iterator[IQMBackend]:
     """Open the installed native library without contacting an IQM service.
 
     Yields:
         A backend backed by the local HTTP server.
     """
+    from typing_extensions import override  # ruff: ignore[import-outside-top-level]
+
+    from iqm.qdmi.qiskit import IQMBackend  # ruff: ignore[import-outside-top-level]
+
     metadata = json.loads((Path(__file__).parent / "fixtures/initialization.json").read_text())
     variant = getattr(request, "param", None)
     if variant in {"missing_prx", "missing_measure"}:
@@ -62,12 +66,32 @@ def offline_backend(
                 implementation["loci"] = [locus for locus in implementation["loci"] if "QB1" not in locus]
     if variant == "extra_operations":
         metadata[2]["gates"]["measure_012"] = metadata[2]["gates"]["measure"]
+    if variant == "sparse_line":
+        metadata[1][0]["qubits"].append("QB3")
+        metadata[1][0]["connectivity"].append(["QB2", "QB3"])
+        metadata[2]["qubits"].append("QB3")
+        gates = metadata[2]["gates"]
+        for name, locus in (("prx", ["QB3"]), ("measure", ["QB3"]), ("cz", ["QB2", "QB3"])):
+            gate = gates[name]
+            gate["implementations"][gate["default_implementation"]]["loci"].append(locus)
     responses = deque(metadata)
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
             if responses:
                 response = responses.popleft()
+            elif self.path == "/api/v1/jobs/offline-job":
+                response = {"status": "ready"}
+            elif self.path == "/api/v1/jobs/offline-job/artifacts/measurement_counts":
+                submission = offline_submissions[-1]
+                response = []
+                for circuit in submission["circuits"]:
+                    keys = [
+                        instruction["args"]["key"]
+                        for instruction in circuit["instructions"]
+                        if instruction["name"] == "measure"
+                    ]
+                    response.append({"measurement_keys": keys, "counts": {"0" * len(keys): submission["shots"]}})
             else:
                 self.send_error(500, "Unexpected request")
                 return
@@ -87,7 +111,8 @@ def offline_backend(
             self.end_headers()
             self.wfile.write(body)
 
-        def log_message(self, format: str, *args: object) -> None:  # ruff:ignore[builtin-argument-shadowing] HTTP handler signature.
+        @override
+        def log_message(self, format: str, *args: object) -> None:
             pass
 
     monkeypatch.setenv("no_proxy", "127.0.0.1,localhost")

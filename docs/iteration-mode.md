@@ -1,8 +1,8 @@
-# Run a circuit loop with IQM iteration mode
+# Reserve exclusive access with IQM iteration mode
 
-Suppose an optimizer runs a circuit, reads the result, and uses it to choose the
-next circuit. IQM's *iteration mode* lets you reserve time on one quantum
-computer for that loop. You can submit each circuit as soon as it is ready.
+IQM's *iteration mode* gives you exclusive access to a quantum computer for a
+duration you choose. Submit independent circuits as they become ready, or use
+one circuit's results to choose the next, as in a variational algorithm.
 
 A QDMI **session** supplies your credentials and selects the computer. A
 **reservation job** requests time there and gives you a reservation ID. Each
@@ -69,7 +69,7 @@ the idle timeout or set it to zero for the server default. A positive idle
 timeout must fit within the maximum duration.
 
 ```c
-#include <iqm_qdmi/custom.h>
+#include <iqm-qdmi-device/constants.h>
 #include <iqm_qdmi/device.h>
 #include <string.h>
 
@@ -85,34 +85,37 @@ if (status == QDMI_SUCCESS)
 if (status == QDMI_SUCCESS)
     status = IQM_QDMI_device_job_submit(owner);
 
-char id[37];
+char iteration_id[37];
 if (status == QDMI_SUCCESS)
     status = IQM_QDMI_device_job_query_property(
-        owner, QDMI_DEVICE_JOB_PROPERTY_ID, sizeof(id), id, NULL);
+        owner, QDMI_DEVICE_JOB_PROPERTY_ID,
+        sizeof(iteration_id), iteration_id, NULL);
 ```
 
-Save the UUID if you may need to recover after a restart. Keep `owner` alive
-while you use the reservation.
+The reservation job's UUID is the iteration ID. Set it on each circuit job that
+should run in this reservation. Keep `owner` alive while you use the reservation
+and save the UUID if you may need to recover after a restart.
 
 ### Submit circuits
 
 Submit the first circuit as soon as you have the ID. The device forwards the
 request to IQM immediately.
 [Prepare an IQM JSON or QIR circuit job](usage.md#submitting-jobs), called
-`circuit` below, and attach the ID before submission.
+`circuit` below, and set its reservation ID before submission.
 
 ```c
 if (status == QDMI_SUCCESS)
     status = IQM_QDMI_device_job_set_parameter(
-        circuit, IQM_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ID, strlen(id) + 1, id);
+        circuit, IQM_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ID,
+        strlen(iteration_id) + 1, iteration_id);
 if (status == QDMI_SUCCESS)
     status = IQM_QDMI_device_job_submit(circuit);
 ```
 
-Wait on the **circuit job** and
-[read its results](usage.md#retrieving-job-results) to choose the next circuit.
-Attach the same ID to each new circuit. You can also use it from another session
-with access to the same target.
+Submit independent circuit jobs without waiting between submissions. If a
+circuit depends on a previous job, wait on that job and
+[read its results](usage.md#retrieving-job-results) first. Another session with
+access to the same target can also submit jobs with the iteration ID.
 
 To see whether the reservation is queued (`QUEUED`) or active (`RUNNING`), call
 `job_check`. Calling `job_wait` on the **reservation job** waits for the
@@ -120,12 +123,14 @@ reservation to end.
 
 ### End the reservation
 
-When the loop finishes, free the owning reservation job with
-`IQM_QDMI_device_job_free(owner)`. This requests a graceful end and gives
-running work time to finish. Cleanup is best effort, with a 30-second HTTP
-budget. To confirm that the reservation ended, call
-`IQM_QDMI_device_job_cancel(owner)` first, then `job_wait` with a finite timeout
-before freeing the handle.
+If you need confirmation, call `IQM_QDMI_device_job_cancel(owner)` to request a
+graceful end. The server may acknowledge the request while work is still
+running. Call `IQM_QDMI_device_job_wait(owner, timeout)` with a finite timeout
+to wait for a terminal state, then free the handle.
+
+If you only need to release the reservation, call
+`IQM_QDMI_device_job_free(owner)` directly. It requests a graceful end with a
+30-second HTTP budget and releases the handle.
 
 ## Handle failures
 

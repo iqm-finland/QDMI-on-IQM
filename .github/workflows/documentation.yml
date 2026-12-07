@@ -24,18 +24,13 @@ jobs:
           persist-credentials: false
 
       - name: Install build dependencies
-        run: sudo apt-get update && sudo apt-get install -y libssl-dev zlib1g-dev
+        run: sudo apt-get update && sudo apt-get install -y doxygen libcurl4-openssl-dev
 
       - name: Install uv
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
-
-      - name: Install Doxygen
-        uses: ssciwr/doxygen-install@fa3e94d34131d3990b6b8ba939ab982964aa3758 # v2.0.3
-        with:
-          version: "1.16.1"
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
 
       - name: Build documentation with nox
-        run: uvx nox -s docs
+        run: uvx nox --non-interactive -s docs
 
       - name: Configure GitHub Pages
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')

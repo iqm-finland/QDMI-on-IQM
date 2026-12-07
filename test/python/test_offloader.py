@@ -35,6 +35,7 @@ from qiskit.quantum_info import SparsePauliOp
 from qiskit_algorithms import VQEResult
 
 from iqm.qdmi import offloader
+from iqm.qdmi._backends import build_estimator, build_sampler  # ruff:ignore[import-private-name] Test simulator sizing.
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -551,6 +552,6 @@ def test_vqe_result_pickle_round_trip(monkeypatch: pytest.MonkeyPatch, tmp_path:
 @pytest.mark.parametrize("num_qubits", [0, 2])
 def test_simulator_backend_width(*, sampler: bool, num_qubits: int) -> None:
     """Size simulator targets to the circuit, or use the default for zero qubits."""
-    builder = offloader.build_sampler if sampler else offloader.build_estimator
+    builder = build_sampler if sampler else build_estimator
     primitive = builder(simulator=True, num_qubits=num_qubits)
     assert primitive.backend.num_qubits == (num_qubits or 65535)

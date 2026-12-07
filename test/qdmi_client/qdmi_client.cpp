@@ -22,12 +22,10 @@
 
 #include "qdmi_client.hpp"
 
-#include "iqm_qdmi/constants.h"
-#include "iqm_qdmi/custom.h"
+#include "iqm-qdmi-device/constants.h"
 #include "iqm_qdmi/device.h"
 
 #include <cstddef>
-#include <cstdint>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -139,40 +137,6 @@ auto QDMIClient::get_name() const -> std::string {
   return name;
 }
 
-auto QDMIClient::get_version() const -> std::string {
-  size_t size = 0;
-  const int ret = IQM_QDMI_device_session_query_device_property(
-      session_, QDMI_DEVICE_PROPERTY_VERSION, 0, nullptr, &size);
-  throw_if_error(ret, "Failed to query the device version size");
-  std::string version(size - 1, '\0');
-  const int ret2 = IQM_QDMI_device_session_query_device_property(
-      session_, QDMI_DEVICE_PROPERTY_VERSION, size, version.data(), nullptr);
-  throw_if_error(ret2, "Failed to query the device version");
-  return version;
-}
-
-auto QDMIClient::get_library_version() const -> std::string {
-  size_t size = 0;
-  const int ret = IQM_QDMI_device_session_query_device_property(
-      session_, QDMI_DEVICE_PROPERTY_LIBRARYVERSION, 0, nullptr, &size);
-  throw_if_error(ret, "Failed to query the library version size");
-  std::string version(size - 1, '\0');
-  const int ret2 = IQM_QDMI_device_session_query_device_property(
-      session_, QDMI_DEVICE_PROPERTY_LIBRARYVERSION, size, version.data(),
-      nullptr);
-  throw_if_error(ret2, "Failed to query the library version");
-  return version;
-}
-
-auto QDMIClient::get_qubits_num() const -> size_t {
-  size_t num_qubits = 0;
-  const int ret = IQM_QDMI_device_session_query_device_property(
-      session_, QDMI_DEVICE_PROPERTY_QUBITSNUM, sizeof(size_t), &num_qubits,
-      nullptr);
-  throw_if_error(ret, "Failed to query the number of qubits.");
-  return num_qubits;
-}
-
 auto QDMIClient::get_operation_map() const
     -> std::map<std::string, IQM_QDMI_Operation> {
   size_t ops_size = 0;
@@ -227,27 +191,6 @@ auto QDMIClient::get_sites() const -> std::vector<IQM_QDMI_Site> {
   return sites;
 }
 
-auto QDMIClient::get_duration_unit() const -> std::string {
-  size_t size = 0;
-  const int ret = IQM_QDMI_device_session_query_device_property(
-      session_, QDMI_DEVICE_PROPERTY_DURATIONUNIT, 0, nullptr, &size);
-  throw_if_error(ret, "Failed to query the duration unit size.");
-  std::string unit(size - 1, '\0');
-  const int ret2 = IQM_QDMI_device_session_query_device_property(
-      session_, QDMI_DEVICE_PROPERTY_DURATIONUNIT, size, unit.data(), nullptr);
-  throw_if_error(ret2, "Failed to query the duration unit.");
-  return unit;
-}
-
-auto QDMIClient::get_duration_scale_factor() const -> double {
-  double scale_factor = 0;
-  const int ret = IQM_QDMI_device_session_query_device_property(
-      session_, QDMI_DEVICE_PROPERTY_DURATIONSCALEFACTOR, sizeof(double),
-      &scale_factor, nullptr);
-  throw_if_error(ret, "Failed to query the duration scale factor.");
-  return scale_factor;
-}
-
 auto QDMIClient::get_calibration_set_id() const -> std::string {
   size_t size = 0;
   const int ret = IQM_QDMI_device_session_query_device_property(
@@ -259,31 +202,6 @@ auto QDMIClient::get_calibration_set_id() const -> std::string {
       calibration_set_id.data(), nullptr);
   throw_if_error(ret2, "Failed to query the calibration set ID");
   return calibration_set_id;
-}
-
-auto QDMIClient::get_site_index(IQM_QDMI_Site site) const -> size_t {
-  size_t site_id = 0;
-  const int ret = IQM_QDMI_device_session_query_site_property(
-      session_, site, QDMI_SITE_PROPERTY_INDEX, sizeof(site_id), &site_id,
-      nullptr);
-  throw_if_error(ret, "Failed to query the site ID");
-  return site_id;
-}
-
-auto QDMIClient::get_site_t1(IQM_QDMI_Site site) const -> uint64_t {
-  uint64_t t1 = 0;
-  const int ret = IQM_QDMI_device_session_query_site_property(
-      session_, site, QDMI_SITE_PROPERTY_T1, sizeof(uint64_t), &t1, nullptr);
-  throw_if_error(ret, "Failed to query the T1 time for " + get_site_name(site));
-  return t1;
-}
-
-auto QDMIClient::get_site_t2(IQM_QDMI_Site site) const -> uint64_t {
-  uint64_t t2 = 0;
-  const int ret = IQM_QDMI_device_session_query_site_property(
-      session_, site, QDMI_SITE_PROPERTY_T2, sizeof(uint64_t), &t2, nullptr);
-  throw_if_error(ret, "Failed to query the T2 time for " + get_site_name(site));
-  return t2;
 }
 
 auto QDMIClient::get_site_name(IQM_QDMI_Site site) const -> std::string {
@@ -322,44 +240,6 @@ auto QDMIClient::get_operation_operands_num(const IQM_QDMI_Operation &op) const
   throw_if_error(ret, "Failed to query the operand number for " +
                           get_operation_name(op));
   return operands_num;
-}
-
-auto QDMIClient::get_operation_parameters_num(
-    const IQM_QDMI_Operation &op) const -> size_t {
-  size_t parameters_num = 0;
-  const int ret = IQM_QDMI_device_session_query_operation_property(
-      session_, op, 0, nullptr, 0, nullptr,
-      QDMI_OPERATION_PROPERTY_PARAMETERSNUM, sizeof(size_t), &parameters_num,
-      nullptr);
-  throw_if_error(ret, "Failed to query the parameter number for " +
-                          get_operation_name(op));
-  return parameters_num;
-}
-
-auto QDMIClient::get_operation_fidelity(const IQM_QDMI_Operation &op,
-                                        const std::vector<IQM_QDMI_Site> &sites,
-                                        const std::vector<double> &params) const
-    -> double {
-  double fidelity = 0;
-  const int ret = IQM_QDMI_device_session_query_operation_property(
-      session_, op, sites.size(), sites.data(), params.size(), params.data(),
-      QDMI_OPERATION_PROPERTY_FIDELITY, sizeof(double), &fidelity, nullptr);
-  throw_if_error(ret, "Failed to query the operation fidelity for " +
-                          get_operation_name(op));
-  return fidelity;
-}
-
-auto QDMIClient::get_operation_duration(const IQM_QDMI_Operation &op,
-                                        const std::vector<IQM_QDMI_Site> &sites,
-                                        const std::vector<double> &params) const
-    -> double {
-  double duration = 0;
-  const int ret = IQM_QDMI_device_session_query_operation_property(
-      session_, op, sites.size(), sites.data(), params.size(), params.data(),
-      QDMI_OPERATION_PROPERTY_DURATION, sizeof(double), &duration, nullptr);
-  throw_if_error(ret, "Failed to query the operation duration for " +
-                          get_operation_name(op));
-  return duration;
 }
 
 auto QDMIClient::get_operation_sites(const IQM_QDMI_Operation &op) const

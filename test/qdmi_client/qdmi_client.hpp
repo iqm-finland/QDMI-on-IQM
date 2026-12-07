@@ -26,7 +26,6 @@
 
 #include <cassert>
 #include <cstddef>
-#include <cstdint>
 #include <map>
 #include <memory>
 #include <optional>
@@ -63,12 +62,6 @@ public:
 
   [[nodiscard]] auto get_name() const -> std::string;
 
-  [[nodiscard]] auto get_version() const -> std::string;
-
-  [[nodiscard]] auto get_library_version() const -> std::string;
-
-  [[nodiscard]] auto get_qubits_num() const -> size_t;
-
   [[nodiscard]] auto get_operation_map() const
       -> std::map<std::string, IQM_QDMI_Operation>;
 
@@ -77,17 +70,7 @@ public:
   [[nodiscard]] auto get_coupling_map() const
       -> std::vector<std::pair<IQM_QDMI_Site, IQM_QDMI_Site>>;
 
-  [[nodiscard]] auto get_duration_unit() const -> std::string;
-
-  [[nodiscard]] auto get_duration_scale_factor() const -> double;
-
   [[nodiscard]] auto get_calibration_set_id() const -> std::string;
-
-  [[nodiscard]] auto get_site_index(IQM_QDMI_Site site) const -> size_t;
-
-  [[nodiscard]] auto get_site_t1(IQM_QDMI_Site site) const -> uint64_t;
-
-  [[nodiscard]] auto get_site_t2(IQM_QDMI_Site site) const -> uint64_t;
 
   [[nodiscard]] auto get_site_name(IQM_QDMI_Site site) const -> std::string;
 
@@ -96,21 +79,6 @@ public:
 
   [[nodiscard]] auto
   get_operation_operands_num(const IQM_QDMI_Operation &op) const -> size_t;
-
-  [[nodiscard]] auto
-  get_operation_parameters_num(const IQM_QDMI_Operation &op) const -> size_t;
-
-  [[nodiscard]] auto
-  get_operation_fidelity(const IQM_QDMI_Operation &op,
-                         const std::vector<IQM_QDMI_Site> &sites = {},
-                         const std::vector<double> &params = {}) const
-      -> double;
-
-  [[nodiscard]] auto
-  get_operation_duration(const IQM_QDMI_Operation &op,
-                         const std::vector<IQM_QDMI_Site> &sites = {},
-                         const std::vector<double> &params = {}) const
-      -> double;
 
   [[nodiscard]] auto get_operation_sites(const IQM_QDMI_Operation &op) const
       -> std::vector<IQM_QDMI_Site>;

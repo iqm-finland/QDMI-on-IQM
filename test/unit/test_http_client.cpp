@@ -23,6 +23,7 @@
 #include "http_stub.hpp"
 #include "logging.hpp"
 
+#include "cpr/bearer.h"
 #include "cpr/connection_pool.h"
 #include "cpr/cprtypes.h"
 #include "cpr/error.h"
@@ -46,6 +47,15 @@
 
 namespace {
 
+/// Set a test environment variable, or clear it for a null value.
+int Set_env_var(const char *name, const char *value) {
+#ifdef _WIN32
+  return _putenv_s(name, value == nullptr ? "" : value);
+#else
+  return value == nullptr ? unsetenv(name) : setenv(name, value, 1);
+#endif
+}
+
 /// Restore the caller's CA configuration after each test.
 class CaBundleTest : public testing::Test {
 protected:
@@ -54,22 +64,18 @@ protected:
       if (const auto *value = std::getenv(VARIABLES[i]); value != nullptr) {
         previous_[i] = value;
       }
-      set(VARIABLES[i], nullptr);
+    }
+    for (const auto *name : VARIABLES) {
+      ASSERT_EQ(Set_env_var(name, nullptr), 0);
     }
   }
 
   void TearDown() override {
     for (std::size_t i = 0; i < VARIABLES.size(); ++i) {
-      set(VARIABLES[i], previous_[i] ? previous_[i]->c_str() : nullptr);
+      EXPECT_EQ(Set_env_var(VARIABLES[i],
+                            previous_[i] ? previous_[i]->c_str() : nullptr),
+                0);
     }
-  }
-
-  static void set(const char *name, const char *value) {
-#ifdef _WIN32
-    ASSERT_EQ(_putenv_s(name, value == nullptr ? "" : value), 0);
-#else
-    ASSERT_EQ(value == nullptr ? unsetenv(name) : setenv(name, value, 1), 0);
-#endif
   }
 
 private:
@@ -78,15 +84,15 @@ private:
 };
 
 TEST_F(CaBundleTest, ExplicitBundleTakesPrecedenceEvenWhenMissing) {
-  set("SSL_CERT_FILE", "/ssl-ca.pem");
-  set("CURL_CA_BUNDLE", "/missing-curl-ca.pem");
+  ASSERT_EQ(Set_env_var("SSL_CERT_FILE", "/ssl-ca.pem"), 0);
+  ASSERT_EQ(Set_env_var("CURL_CA_BUNDLE", "/missing-curl-ca.pem"), 0);
   EXPECT_EQ(iqm::http::internal::Resolve_ca_bundle(), "/missing-curl-ca.pem");
 }
 
 TEST_F(CaBundleTest, UsesSslCertFileWhenCurlBundleIsUnsetOrEmpty) {
-  set("SSL_CERT_FILE", "/ssl-ca.pem");
+  ASSERT_EQ(Set_env_var("SSL_CERT_FILE", "/ssl-ca.pem"), 0);
   EXPECT_EQ(iqm::http::internal::Resolve_ca_bundle(), "/ssl-ca.pem");
-  set("CURL_CA_BUNDLE", "");
+  ASSERT_EQ(Set_env_var("CURL_CA_BUNDLE", ""), 0);
   EXPECT_EQ(iqm::http::internal::Resolve_ca_bundle(), "/ssl-ca.pem");
 }
 
@@ -98,8 +104,8 @@ TEST_F(CaBundleTest, UsesPlatformTrustWhenOverridesAreUnsetOrEmpty) {
 #else
   EXPECT_TRUE(bundle.empty());
 #endif
-  set("CURL_CA_BUNDLE", "");
-  set("SSL_CERT_FILE", "");
+  ASSERT_EQ(Set_env_var("CURL_CA_BUNDLE", ""), 0);
+  ASSERT_EQ(Set_env_var("SSL_CERT_FILE", ""), 0);
   EXPECT_EQ(iqm::http::internal::Resolve_ca_bundle(), bundle);
 }
 
@@ -160,18 +166,8 @@ cpr::Header Quota_headers(const std::string &remaining) {
 /// threshold, so a value the developer exports cannot change what a test means.
 class RateLimitTest : public testing::Test {
 protected:
-  void SetUp() override { set_threshold(nullptr); }
-
-  /// Set the threshold to @p percent, or unset it for the built-in default.
-  static void set_threshold(const char *percent) {
-#ifdef _WIN32
-    static_cast<void>(
-        _putenv_s(THRESHOLD_VARIABLE, percent == nullptr ? "" : percent));
-#else
-    static_cast<void>(percent == nullptr
-                          ? unsetenv(THRESHOLD_VARIABLE)
-                          : setenv(THRESHOLD_VARIABLE, percent, 1));
-#endif
+  void SetUp() override {
+    ASSERT_EQ(Set_env_var(THRESHOLD_VARIABLE, nullptr), 0);
   }
 
   /// Issue @p count requests on this session, spending its quota.
@@ -189,138 +185,91 @@ protected:
   iqm::http::Rate_limit_budget budget_;
 };
 
-cpr::Response Make_response(const int64_t status_code, std::string url,
-                            std::string body,
-                            const std::string &content_type = "") {
-  cpr::Response response;
-  response.status_code = status_code;
-  response.url = cpr::Url{std::move(url)};
-  response.text = std::move(body);
-  if (!content_type.empty()) {
-    response.header["Content-Type"] = content_type;
+TEST(HttpClientTest, SuccessMessagesAreEscapedAndRedacted) {
+  const LoggerCapture capture;
+  iqm::test_support::HttpStub http;
+  http.queue_get(
+      200, R"({"messages":[{"message":"one\ntwo"},{"message":"credential"}]})");
+  const auto response =
+      iqm::http::Get("https://example.test/jobs", cpr::Bearer{"credential"},
+                     cpr::ConnectionPool{});
+  const auto status = iqm::http::Handle_response(response);
+  EXPECT_EQ(status, QDMI_SUCCESS);
+  const auto logs = capture.str();
+  EXPECT_NE(logs.find(R"(one\ntwo)"), std::string::npos);
+  EXPECT_NE(logs.find("[redacted]"), std::string::npos);
+  EXPECT_EQ(logs.find("credential"), std::string::npos);
+}
+
+TEST(HttpClientTest, FailedRequestsLogOnlySelectedFieldsAtEitherSeverity) {
+  using enum iqm::http::ERROR_LOG_POLICY;
+  for (const auto &[policy, level] : std::array{
+           std::pair{LOG_AS_ERROR, iqm::LOG_LEVEL::ERROR},
+           std::pair{LOG_AS_ERROR, iqm::LOG_LEVEL::DEBUG},
+           std::pair{LOG_AS_DEBUG, iqm::LOG_LEVEL::DEBUG},
+           std::pair{LOG_AS_DEBUG, iqm::LOG_LEVEL::ERROR},
+       }) {
+    const LoggerCapture capture{level};
+    iqm::test_support::HttpStub http;
+    const cpr::ConnectionPool pool;
+    const cpr::Bearer token{"test-credential"};
+    http.queue_get(429, R"({"message":"retry-only"})", {{"Retry-After", "1"}})
+        .queue_get(
+            401,
+            R"({"errors":[{"error_code":"E401","message":"Rejected test-credential"},{"message":"one\ntwo"}],"request_id":"request-17","messages":[{"message":"private detail"}]})");
+    const auto response =
+        iqm::http::Get("https://example.test/?url-secret", token, pool,
+                       std::chrono::hours{1}, nullptr, std::nullopt, policy);
+    EXPECT_EQ(iqm::http::Handle_response(response),
+              QDMI_ERROR_PERMISSIONDENIED);
+    const auto logs = capture.str();
+    if (policy == LOG_AS_DEBUG && level == iqm::LOG_LEVEL::ERROR) {
+      EXPECT_TRUE(logs.empty());
+      continue;
+    }
+    EXPECT_NE(logs.find(policy == LOG_AS_ERROR
+                            ? "ERROR Request failed with HTTP"
+                            : "DEBUG Request failed with HTTP"),
+              std::string::npos);
+    for (const auto *expected : {
+             R"(error_code: "E401", message: [redacted])",
+             "request-17",
+             R"(one\ntwo)",
+         }) {
+      EXPECT_NE(logs.find(expected), std::string::npos) << expected;
+    }
+    for (const auto *hidden : {
+             "Response body:",
+             "test-credential",
+             "url-secret",
+             "private detail",
+             "retry-only",
+             "one\ntwo",
+         }) {
+      EXPECT_EQ(logs.find(hidden), std::string::npos) << hidden;
+    }
   }
-  return response;
 }
 
-TEST(HttpClientTest, SuccessMessagesAreLogged) {
-  const LoggerCapture logger_capture;
-
-  const auto ret = iqm::http::Handle_response(
-      Make_response(
-          200, "https://example.test/jobs",
-          R"({"messages":[{"message":"alpha"},{"message":7},{"ignored":true}]})"),
-      iqm::http::ERROR_LOG_POLICY::LOG_AS_ERROR);
-
-  EXPECT_EQ(ret, QDMI_SUCCESS);
-
-  const auto logs = logger_capture.str();
-  EXPECT_NE(logs.find("Response contains 3 message(s):"), std::string::npos);
-  EXPECT_NE(logs.find("  - alpha"), std::string::npos);
-  EXPECT_NE(logs.find("Request successful (HTTP 200)"), std::string::npos);
+TEST(HttpClientTest, OpaqueErrorsLogOnlyResponseMetadata) {
+  const LoggerCapture capture;
+  iqm::test_support::HttpStub http;
+  http.queue_post(502, "private body", {{"Content-Type", "text/html"}});
+  const auto response =
+      iqm::http::Post("https://example.test/?private-query", std::nullopt,
+                      cpr::ConnectionPool{}, "private payload");
+  EXPECT_EQ(iqm::http::Handle_response(response), QDMI_ERROR_FATAL);
+  const auto logs = capture.str();
+  EXPECT_NE(logs.find("failed with HTTP 502"), std::string::npos);
+  EXPECT_NE(logs.find(R"(12 byte(s) of "text/html")"), std::string::npos);
+  EXPECT_EQ(logs.find("private"), std::string::npos);
 }
 
-TEST(HttpClientTest, InvalidJsonServerErrorFallsBackToRawResponse) {
-  const LoggerCapture logger_capture;
-
-  const auto ret = iqm::http::Handle_response(
-      Make_response(503, "https://example.test/jobs", "not-json"),
-      iqm::http::ERROR_LOG_POLICY::LOG_AS_ERROR);
-
-  EXPECT_EQ(ret, QDMI_ERROR_FATAL);
-
-  const auto logs = logger_capture.str();
-  EXPECT_NE(logs.find("Response is not valid JSON"), std::string::npos);
-  EXPECT_NE(logs.find("failed with HTTP 503 (Server Error)"),
-            std::string::npos);
-  EXPECT_NE(logs.find("Response: not-json"), std::string::npos);
-}
-
-TEST(HttpClientTest, RawResponseBodyStaysOutOfErrorLevelLogs) {
-  const LoggerCapture logger_capture{iqm::LOG_LEVEL::ERROR};
-  constexpr auto body = R"({"access_token":"do-not-log-me"})";
-
-  const auto ret = iqm::http::Handle_response(
-      Make_response(500, "https://example.test/jobs", body, "application/json"),
-      iqm::http::ERROR_LOG_POLICY::LOG_AS_ERROR);
-
-  EXPECT_EQ(ret, QDMI_ERROR_FATAL);
-
-  const auto logs = logger_capture.str();
-  EXPECT_NE(logs.find("failed with HTTP 500 (Server Error)"),
-            std::string::npos);
-  EXPECT_EQ(logs.find("do-not-log-me"), std::string::npos);
-
-  // The shape of the body still reaches the default log level, so an opaque
-  // upstream failure remains diagnosable without raising verbosity.
-  EXPECT_NE(logs.find("Response carries no structured error: " +
-                      std::to_string(std::string_view{body}.size()) +
-                      " byte(s) of application/json"),
-            std::string::npos);
-}
-
-TEST(HttpClientTest, UntypedResponseBodyIsReportedWithoutAContentType) {
-  const LoggerCapture logger_capture{iqm::LOG_LEVEL::ERROR};
-
-  const auto ret = iqm::http::Handle_response(
-      Make_response(502, "https://example.test/jobs", "<html>gateway</html>"),
-      iqm::http::ERROR_LOG_POLICY::LOG_AS_ERROR);
-
-  EXPECT_EQ(ret, QDMI_ERROR_FATAL);
-  EXPECT_NE(logger_capture.str().find("20 byte(s) of an unnamed content type"),
-            std::string::npos);
-}
-
-TEST(HttpClientTest, RawResponseBodyReachesDebugLevelLogs) {
-  const LoggerCapture logger_capture{iqm::LOG_LEVEL::DEBUG};
-
-  const auto ret = iqm::http::Handle_response(
-      Make_response(500, "https://example.test/jobs", "opaque-upstream-detail"),
-      iqm::http::ERROR_LOG_POLICY::LOG_AS_ERROR);
-
-  EXPECT_EQ(ret, QDMI_ERROR_FATAL);
-  EXPECT_NE(logger_capture.str().find("Response: opaque-upstream-detail"),
-            std::string::npos);
-}
-
-TEST(HttpClientTest, RedirectResponseLogsAdditionalMessages) {
-  const LoggerCapture logger_capture;
-
-  const auto ret = iqm::http::Handle_response(
-      Make_response(302, "https://example.test/jobs",
-                    R"({"messages":[{"message":"follow redirect"}]})"),
-      iqm::http::ERROR_LOG_POLICY::LOG_AS_ERROR);
-
-  EXPECT_EQ(ret, QDMI_ERROR_FATAL);
-
-  const auto logs = logger_capture.str();
-  EXPECT_NE(logs.find("failed with HTTP 302 (Unexpected Redirect)"),
-            std::string::npos);
-  EXPECT_NE(logs.find("Response contains 1 additional message(s):"),
-            std::string::npos);
-  EXPECT_NE(logs.find("  - follow redirect"), std::string::npos);
-  EXPECT_NE(
-      logs.find("Response: {\"messages\":[{\"message\":\"follow redirect\"}]}"),
-      std::string::npos);
-}
-
-TEST(HttpClientTest, StructuredErrorsSuppressRawFallback) {
-  const LoggerCapture logger_capture;
-
-  const auto ret = iqm::http::Handle_response(
-      Make_response(
-          600, "https://example.test/jobs",
-          R"({"errors":[{"error_code":"E1","message":"boom"},{"message":"detail"},{"error_code":7},{"ignored":true}]})"),
-      iqm::http::ERROR_LOG_POLICY::LOG_AS_ERROR);
-
-  EXPECT_EQ(ret, QDMI_ERROR_FATAL);
-
-  const auto logs = logger_capture.str();
-  EXPECT_NE(logs.find("failed with HTTP 600 (Unexpected Response Code)"),
-            std::string::npos);
-  EXPECT_NE(logs.find("Response contains 4 error(s):"), std::string::npos);
-  EXPECT_NE(logs.find("  - [E1] boom"), std::string::npos);
-  EXPECT_NE(logs.find("  - detail"), std::string::npos);
-  EXPECT_EQ(logs.find("Response: {\"errors\":"), std::string::npos);
+TEST(HttpClientTest, ReportsTransportTimeoutEvenAfterReceivingHeaders) {
+  cpr::Response response;
+  response.status_code = 200;
+  response.error.code = cpr::ErrorCode::OPERATION_TIMEDOUT;
+  EXPECT_EQ(iqm::http::Handle_response(response), QDMI_ERROR_TIMEOUT);
 }
 
 TEST(HttpClientTest, GetReturnsFatalWhenRequestFails) {
@@ -330,11 +279,12 @@ TEST(HttpClientTest, GetReturnsFatalWhenRequestFails) {
   http_stub.queue_get_connection_error();
   const auto response = iqm::http::Get("https://example.test/jobs",
                                        std::nullopt, connection_pool);
-
   EXPECT_EQ(iqm::http::Handle_response(response), QDMI_ERROR_FATAL);
-  EXPECT_NE(
-      logger_capture.str().find("Request failed: Failed to connect to host"),
-      std::string::npos);
+  EXPECT_EQ(logger_capture.str().find("Failed to connect to host"),
+            std::string::npos);
+  EXPECT_NE(logger_capture.str().find(
+                "Request failed with transport error COULDNT_CONNECT"),
+            std::string::npos);
 }
 
 TEST(HttpClientTest, PostReturnsFatalWhenRequestFails) {
@@ -346,9 +296,9 @@ TEST(HttpClientTest, PostReturnsFatalWhenRequestFails) {
                                         std::nullopt, connection_pool, "{}");
 
   EXPECT_EQ(iqm::http::Handle_response(response), QDMI_ERROR_FATAL);
-  EXPECT_NE(
-      logger_capture.str().find("Request failed: Failed to connect to host"),
-      std::string::npos);
+  EXPECT_NE(logger_capture.str().find(
+                "Request failed with transport error COULDNT_CONNECT"),
+            std::string::npos);
 }
 
 TEST(HttpClientTest, BearerTokenIsPassedToHooks) {
@@ -566,8 +516,7 @@ TEST(HttpClientTest, RetriesExhaustedForHttp429ReturnsInvalidArgument) {
   EXPECT_EQ(http_stub.sleep_call_count(), 10U);
 
   const auto logs = logger_capture.str();
-  EXPECT_NE(logs.find("failed with HTTP 429 (Client Error)"),
-            std::string::npos);
+  EXPECT_NE(logs.find("failed with HTTP 429"), std::string::npos);
 }
 
 TEST_F(RateLimitTest, WaitsForTheWindowWhenTheQuotaRunsLow) {
@@ -581,6 +530,7 @@ TEST_F(RateLimitTest, WaitsForTheWindowWhenTheQuotaRunsLow) {
   EXPECT_EQ(http_stub_.get_urls().size(), 2U);
   EXPECT_EQ(http_stub_.sleep_durations(), std::vector<int>{10});
   // The wait comes out of the request's own timeout.
+  ASSERT_FALSE(http_stub_.get_timeouts().empty());
   EXPECT_EQ(http_stub_.get_timeouts().back(),
             std::chrono::hours{1} - std::chrono::seconds{10});
   EXPECT_NE(logger_capture.str().find("is holding back for 10 second(s) to let "
@@ -647,7 +597,7 @@ TEST_F(RateLimitTest, DoesNotWaitLongerThanTheRequestTimeout) {
 }
 
 TEST_F(RateLimitTest, AZeroThresholdTurnsTheWaitingOff) {
-  set_threshold("0");
+  ASSERT_EQ(Set_env_var(THRESHOLD_VARIABLE, "0"), 0);
   // An overdrawn quota is the extreme the knob still has to let through.
   http_stub_.queue_get(200, "", Quota_headers("-5")).queue_get(200);
 
@@ -658,7 +608,7 @@ TEST_F(RateLimitTest, AZeroThresholdTurnsTheWaitingOff) {
 }
 
 TEST_F(RateLimitTest, AConfiguredThresholdMovesThePoint) {
-  set_threshold("50");
+  ASSERT_EQ(Set_env_var(THRESHOLD_VARIABLE, "50"), 0);
   // Healthy at the default threshold of ten percent, low at fifty.
   http_stub_.queue_get(200, "", Quota_headers("900")).queue_get(200);
 
@@ -669,7 +619,7 @@ TEST_F(RateLimitTest, AConfiguredThresholdMovesThePoint) {
 
 TEST_F(RateLimitTest, AMalformedThresholdFallsBackToTheDefault) {
   const LoggerCapture logger_capture;
-  set_threshold("101");
+  ASSERT_EQ(Set_env_var(THRESHOLD_VARIABLE, "101"), 0);
   http_stub_.queue_get(200, "", Quota_headers("50")).queue_get(200);
 
   get(2);
@@ -677,6 +627,24 @@ TEST_F(RateLimitTest, AMalformedThresholdFallsBackToTheDefault) {
   EXPECT_EQ(http_stub_.sleep_durations(), std::vector<int>{10});
   EXPECT_NE(logger_capture.str().find(
                 "must be a whole percentage between 0 and 100; using 10"),
+            std::string::npos);
+}
+
+TEST(HttpClientTest, LookupLogsNotFoundAtDebugAndTransportFailuresAtError) {
+  const LoggerCapture capture{iqm::LOG_LEVEL::ERROR};
+  iqm::test_support::HttpStub http;
+  http.queue_get(404).queue_get_connection_error();
+  const cpr::ConnectionPool pool;
+  const auto get = [&] {
+    return iqm::http::Get("https://example.test/jobs/id", std::nullopt, pool,
+                          std::chrono::seconds{1}, nullptr, std::nullopt,
+                          iqm::http::ERROR_LOG_POLICY::LOG_NOTFOUND_AS_DEBUG);
+  };
+  EXPECT_EQ(iqm::http::Handle_response(get()), QDMI_ERROR_NOTFOUND);
+  EXPECT_EQ(capture.str().find("Request failed with HTTP 404"),
+            std::string::npos);
+  EXPECT_EQ(iqm::http::Handle_response(get()), QDMI_ERROR_FATAL);
+  EXPECT_NE(capture.str().find("Request failed with transport error"),
             std::string::npos);
 }
 
