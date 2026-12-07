@@ -365,7 +365,9 @@ QDMI_STATUS Handle_response(const cpr::Response &response,
   if (response.error) {
     internal::Log_error(error_log_policy,
                         "Request failed: " + response.error.message);
-    return QDMI_ERROR_FATAL;
+    return response.error.code == cpr::ErrorCode::OPERATION_TIMEDOUT
+               ? QDMI_ERROR_TIMEOUT
+               : QDMI_ERROR_FATAL;
   }
 
   const auto response_code = response.status_code;

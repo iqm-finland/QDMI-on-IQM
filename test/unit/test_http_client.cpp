@@ -25,6 +25,7 @@
 
 #include "cpr/connection_pool.h"
 #include "cpr/cprtypes.h"
+#include "cpr/error.h"
 #include "cpr/response.h"
 #include "gtest/gtest.h"
 
@@ -315,6 +316,13 @@ TEST(HttpClientTest, StructuredErrorsSuppressRawFallback) {
   EXPECT_NE(logs.find("  - [E1] boom"), std::string::npos);
   EXPECT_NE(logs.find("  - detail"), std::string::npos);
   EXPECT_EQ(logs.find("Response: {\"errors\":"), std::string::npos);
+}
+
+TEST(HttpClientTest, ReportsTransportTimeoutEvenAfterReceivingHeaders) {
+  cpr::Response response;
+  response.status_code = 200;
+  response.error.code = cpr::ErrorCode::OPERATION_TIMEDOUT;
+  EXPECT_EQ(iqm::http::Handle_response(response), QDMI_ERROR_TIMEOUT);
 }
 
 TEST(HttpClientTest, GetReturnsFatalWhenRequestFails) {
