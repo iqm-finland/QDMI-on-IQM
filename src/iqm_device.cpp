@@ -967,6 +967,8 @@ int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session session,
       return QDMI_ERROR_INVALIDARGUMENT;
     }
     session->backend_.emplace(text, end);
+    session->quantum_computer_id_.reset();
+    session->quantum_computer_alias_.reset();
     return QDMI_SUCCESS;
   }
   case IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ID:

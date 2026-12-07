@@ -2603,6 +2603,11 @@ TEST_F(DeviceIntegrationMockTest,
                 session_by_id, QDMI_DEVICE_SESSION_PARAMETER_BASEURL,
                 base_url.size() + 1, base_url.c_str()),
             QDMI_SUCCESS);
+  constexpr char legacy_alias[] = "missing";
+  ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
+                session_by_id, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM2,
+                sizeof(legacy_alias), legacy_alias),
+            QDMI_SUCCESS);
   const std::string qc_id = "01966208-f3ec-73b7-890d-100000000000";
   ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
                 session_by_id, QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
