@@ -107,11 +107,11 @@ parameters for the session:
   (`IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS`): Optional alias
   of the specific quantum computer to use. If not set, falls back to
   `IQM_QUANTUM_COMPUTER`, then the legacy `IQM_QC_ALIAS` alias.
-- **HTTP Request Timeout**
-  (`IQM_QDMI_DEVICE_SESSION_PARAMETER_REQUEST_TIMEOUT`): Optional positive
-  `uint64_t` duration in milliseconds applied to every HTTP request made by the
-  session. If not set, the timeout is one hour for ordinary requests and 30
-  seconds for requests to create, inspect, or end a reservation.
+- **HTTP Request Timeout** (`QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT`):
+  Optional positive `uint64_t` duration in milliseconds applied to every HTTP
+  request made by the session. The default is one hour for ordinary requests and
+  30 seconds for requests to create, inspect, or end a reservation. The Python
+  adapters accept the same duration as `request_timeout_ms`.
 - **Calibration Set ID**
   (`IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID`): Optional
   null-terminated canonical UUID string (lowercase hexadecimal). Set it before

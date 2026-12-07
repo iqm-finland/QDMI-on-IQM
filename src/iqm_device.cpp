@@ -35,6 +35,7 @@
 #include "cpr/bearer.h"
 #include "cpr/connection_pool.h"
 #include "cpr/response.h"
+#include "cpr/timeout.h"
 #include "nlohmann/json.hpp"
 #include "nlohmann/json_fwd.hpp"
 
@@ -1005,7 +1006,7 @@ int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session handle,
   case IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS:
     value_str = &session.quantum_computer_alias_;
     break;
-  case IQM_QDMI_DEVICE_SESSION_PARAMETER_REQUEST_TIMEOUT: {
+  case QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT: {
     if (value == nullptr) {
       return QDMI_SUCCESS;
     }
@@ -1014,9 +1015,9 @@ int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session handle,
     }
     uint64_t timeout_milliseconds = 0;
     std::memcpy(&timeout_milliseconds, value, sizeof(timeout_milliseconds));
+    using TransportMillis = decltype(cpr::Timeout{0}.Milliseconds());
     if (timeout_milliseconds == 0 ||
-        timeout_milliseconds >
-            static_cast<uint64_t>(std::chrono::milliseconds::max().count())) {
+        !std::in_range<TransportMillis>(timeout_milliseconds)) {
       return QDMI_ERROR_INVALIDARGUMENT;
     }
     session.request_timeout_ = std::chrono::milliseconds{
@@ -2065,8 +2066,7 @@ int IQM_QDMI_device_job_wait(IQM_QDMI_Device_Job job,
                    : now + seconds{static_cast<seconds::rep>(timeout)};
   }
   while (!deadline.has_value() || clock.now() < *deadline) {
-    const auto ret =
-        Check_job(job, &status, iteration_job ? deadline : std::nullopt);
+    const auto ret = Check_job(job, &status, deadline);
     if (ret != QDMI_SUCCESS) {
       return ret;
     }
@@ -2076,7 +2076,7 @@ int IQM_QDMI_device_job_wait(IQM_QDMI_Device_Job job,
       return QDMI_SUCCESS;
     }
     auto sleep = std::chrono::duration_cast<milliseconds>(delay);
-    if (iteration_job && deadline.has_value()) {
+    if (deadline.has_value()) {
       sleep = std::min(sleep, Time_left(*deadline));
       if (sleep <= milliseconds::zero()) {
         break;
