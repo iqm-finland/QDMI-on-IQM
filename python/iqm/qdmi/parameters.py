@@ -33,7 +33,7 @@ SESSION_PARAMETER_QUANTUM_COMPUTER_ID: Final = "custom1"
 #: Quantum computer alias for the session.
 SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS: Final = "custom2"
 
-#: HTTP request timeout in milliseconds.
+#: Native ``uint64_t`` HTTP request timeout in milliseconds.
 SESSION_PARAMETER_REQUEST_TIMEOUT: Final = "custom3"
 
 #: Calibration set UUID for the session.

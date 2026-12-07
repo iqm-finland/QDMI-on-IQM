@@ -245,6 +245,11 @@ Use `iqm.qdmi.parameters` for session and job keyword names without importing
 MQT Core. The `iqm.qdmi.constants` module also exposes property and result
 aliases.
 
+`SESSION_PARAMETER_REQUEST_TIMEOUT` names the native `uint64_t` timeout in
+milliseconds. Set it through the
+[C session API](usage.md#session-configuration). MQT Core's Python session API
+accepts string parameters.
+
 ### Queue Length and Queue Position
 
 The device reports how busy the quantum computer is, so a client can decide
