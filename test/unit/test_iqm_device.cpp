@@ -960,6 +960,13 @@ TEST_F(DeviceIntegrationMockTest, QubitCountExcludesComputationalResonators) {
                 session, QDMI_DEVICE_PROPERTY_SITES, 0, nullptr, &sites_size),
             QDMI_SUCCESS);
   EXPECT_EQ(sites_size / sizeof(IQM_QDMI_Site), 4U);
+
+  bool fully_connected = true;
+  EXPECT_EQ(IQM_QDMI_device_session_query_device_property(
+                session, QDMI_DEVICE_PROPERTY_ISFULLYCONNECTED,
+                sizeof(fully_connected), &fully_connected, nullptr),
+            QDMI_SUCCESS);
+  EXPECT_FALSE(fully_connected);
 }
 
 TEST_F(DeviceIntegrationMockTest, QubitCountMatchesSiteCountWithoutResonators) {
@@ -2999,6 +3006,16 @@ Operation_sites Query_operation_sites(IQM_QDMI_Device_Session session,
 TEST_F(DeviceIntegrationMockTest, TwoQubitFidelityIsFoundInEitherSiteOrder) {
   queue_successful_initialization();
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
+
+  auto *const cz = Query_operation(session, "cz");
+  ASSERT_NE(cz, nullptr);
+  bool applicable_everywhere = true;
+  EXPECT_EQ(IQM_QDMI_device_session_query_operation_property(
+                session, cz, 0, nullptr, 0, nullptr,
+                QDMI_OPERATION_PROPERTY_ISAPPLICABLEEVERYWHERE,
+                sizeof(applicable_everywhere), &applicable_everywhere, nullptr),
+            QDMI_SUCCESS);
+  EXPECT_FALSE(applicable_everywhere);
 
   const auto sites = Query_sites(session);
   ASSERT_GE(sites.size(), 2U);

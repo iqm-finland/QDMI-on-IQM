@@ -14,6 +14,8 @@ releases may include breaking changes.
 
 - ✨ Name IQM-specific QDMI parameters, properties, and results in
   `iqm-qdmi-device/constants.h` ([#384]) ([**@marcelwa**])
+- ✨ Report full connectivity and operation applicability through standard QDMI
+  properties ([#379]) ([**@burgholzer**])
 - ✨ Expose the installed device catalogue path with `iqm-qdmi --catalog_path`
   and `iqm.qdmi.IQM_QDMI_CATALOG_PATH` ([#368]) ([**@burgholzer**])
 - 📦 Ship installable C++ archives for Linux, macOS, and Windows with GitHub
@@ -410,6 +412,7 @@ Compatible with QDMI `v1.3.0`.
 [#384]: https://github.com/iqm-finland/QDMI-on-IQM/pull/384
 [#383]: https://github.com/iqm-finland/QDMI-on-IQM/pull/383
 [#380]: https://github.com/iqm-finland/QDMI-on-IQM/pull/380
+[#379]: https://github.com/iqm-finland/QDMI-on-IQM/pull/379
 [#377]: https://github.com/iqm-finland/QDMI-on-IQM/pull/377
 [#368]: https://github.com/iqm-finland/QDMI-on-IQM/pull/368
 [#355]: https://github.com/iqm-finland/QDMI-on-IQM/pull/355
