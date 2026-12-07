@@ -24,7 +24,6 @@ __all__ = [
     "SESSION_PARAMETER_CALIBRATION_SET_ID",
     "SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS",
     "SESSION_PARAMETER_QUANTUM_COMPUTER_ID",
-    "SESSION_PARAMETER_REQUEST_TIMEOUT",
 ]
 
 #: Quantum computer ID for the session.
@@ -32,9 +31,6 @@ SESSION_PARAMETER_QUANTUM_COMPUTER_ID: Final = "custom1"
 
 #: Quantum computer alias for the session.
 SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS: Final = "custom2"
-
-#: Native ``uint64_t`` HTTP request timeout in milliseconds.
-SESSION_PARAMETER_REQUEST_TIMEOUT: Final = "custom3"
 
 #: Calibration set UUID for the session.
 SESSION_PARAMETER_CALIBRATION_SET_ID: Final = "custom4"

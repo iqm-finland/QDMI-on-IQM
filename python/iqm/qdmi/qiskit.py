@@ -76,6 +76,7 @@ class IQMBackend(QDMIBackend):
             `IQM_QUANTUM_COMPUTER`, then its `IQM_QC_ALIAS` alias.
         calibration_set_id: Calibration UUID to use for target construction and
             execution. Use `None` to resolve the server default at initialization.
+        request_timeout_ms: Timeout in milliseconds for each transport request.
 
     Environment defaults for the endpoint and quantum computer apply only to
     `iqm.default`. An explicit ID or alias takes precedence over either selector
@@ -137,6 +138,7 @@ class IQMBackend(QDMIBackend):
         qc_id: str | None = None,
         qc_alias: str | None = None,
         calibration_set_id: str | UUID | None = None,
+        request_timeout_ms: int | None = None,
     ) -> None:
         """Initialize the IQM Qiskit backend.
 
@@ -144,7 +146,11 @@ class IQMBackend(QDMIBackend):
             ValueError: If an already-open device is combined with session overrides.
         """
         if device is not None:
-            if any((base_url, token, tokens_file, qc_id, qc_alias)) or calibration_set_id is not None:
+            if (
+                any((base_url, token, tokens_file, qc_id, qc_alias))
+                or calibration_set_id is not None
+                or request_timeout_ms is not None
+            ):
                 msg = "An already-open device cannot be combined with session overrides."
                 raise ValueError(msg)
         else:
@@ -159,6 +165,7 @@ class IQMBackend(QDMIBackend):
                     qc_id=qc_id,
                     qc_alias=qc_alias,
                     calibration_set_id=calibration_set_id,
+                    request_timeout_ms=request_timeout_ms,
                 ),
             )
         super().__init__(device=device, provider=provider, device_id=device_id)

@@ -25,6 +25,9 @@ releases may include breaking changes.
 
 ### Changed
 
+- ♻️ Replace the custom HTTP request timeout with the standard QDMI device
+  session parameter. The Python adapters require MQT Core 4.3 ([#386])
+  ([**@burgholzer**])
 - 🧪 Run shared QDMI device conformance tests with the offline fixture ([#313])
   ([**@marcelwa**], [**@burgholzer**])
 - ⬆️ Update [munich-quantum-toolkit/workflows] to `v3.0.0` ([#270])
@@ -412,6 +415,7 @@ Compatible with QDMI `v1.3.0`.
 <!-- PR links (sorted by PR number in descending order) -->
 
 [#388]: https://github.com/iqm-finland/QDMI-on-IQM/pull/388
+[#386]: https://github.com/iqm-finland/QDMI-on-IQM/pull/386
 [#384]: https://github.com/iqm-finland/QDMI-on-IQM/pull/384
 [#383]: https://github.com/iqm-finland/QDMI-on-IQM/pull/383
 [#380]: https://github.com/iqm-finland/QDMI-on-IQM/pull/380

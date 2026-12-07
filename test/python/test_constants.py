@@ -26,7 +26,6 @@ def test_custom_aliases() -> None:
     """Keep the original keyword keys and enum members behind the names."""
     assert constants.SESSION_PARAMETER_QUANTUM_COMPUTER_ID == "custom1"
     assert constants.SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS == "custom2"
-    assert constants.SESSION_PARAMETER_REQUEST_TIMEOUT == "custom3"
     assert constants.SESSION_PARAMETER_CALIBRATION_SET_ID == "custom4"
     assert constants.JOB_PARAMETER_RUN_REQUEST_OPTIONS == "custom1"
     assert constants.DEVICE_PROPERTY_CALIBRATION_SET_ID is CustomProperty.CUSTOM1

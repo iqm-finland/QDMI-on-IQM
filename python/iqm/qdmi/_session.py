@@ -44,6 +44,7 @@ def session_parameters(
     qc_id: str | None = None,
     qc_alias: str | None = None,
     calibration_set_id: str | UUID | None = None,
+    request_timeout_ms: int | None = None,
 ) -> QDMISessionParameters:
     """Resolve IQM environment defaults and explicit session settings.
 
@@ -64,4 +65,5 @@ def session_parameters(
         SESSION_PARAMETER_QUANTUM_COMPUTER_ID: qc_id or None,
         SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS: qc_alias or None,
         SESSION_PARAMETER_CALIBRATION_SET_ID: calibration_id,
+        "request_timeout_ms": request_timeout_ms,
     }

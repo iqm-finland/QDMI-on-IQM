@@ -29,6 +29,7 @@
 
 #include "cpr/cprtypes.h"
 #include "cpr/response.h"
+#include "cpr/timeout.h"
 #include "gtest/gtest.h"
 #include "nlohmann/json.hpp"
 #include "nlohmann/json_fwd.hpp"
@@ -42,6 +43,7 @@
 #include <cstring>
 #include <exception>
 #include <iostream>
+#include <limits>
 #include <new>
 #include <optional>
 #include <span>
@@ -1015,13 +1017,13 @@ TEST_F(DeviceTest, SessionParameterValidation) {
             QDMI_SUCCESS);
   const uint64_t timeout_milliseconds = 1'234;
   EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3,
+                session, QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT,
                 sizeof(timeout_milliseconds), &timeout_milliseconds),
             QDMI_SUCCESS);
-  const uint64_t maximum_timeout =
-      static_cast<uint64_t>(std::chrono::milliseconds::max().count());
+  const auto maximum_timeout = static_cast<uint64_t>(
+      std::numeric_limits<decltype(cpr::Timeout{0}.Milliseconds())>::max());
   EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3,
+                session, QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT,
                 sizeof(maximum_timeout), &maximum_timeout),
             QDMI_SUCCESS);
 }
@@ -1044,20 +1046,21 @@ TEST_F(DeviceTest, SessionParameterNullValueSupport) {
   EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
                 session, QDMI_DEVICE_SESSION_PARAMETER_AUTHFILE, 0, nullptr),
             QDMI_SUCCESS);
-  EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3, 0, nullptr),
-            QDMI_SUCCESS);
+  EXPECT_EQ(
+      IQM_QDMI_device_session_set_parameter(
+          session, QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT, 0, nullptr),
+      QDMI_SUCCESS);
 }
 
 TEST_F(DeviceTest, SessionRequestTimeoutRejectsInvalidValues) {
   const uint64_t zero_timeout = 0;
   EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3,
+                session, QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT,
                 sizeof(zero_timeout), &zero_timeout),
             QDMI_ERROR_INVALIDARGUMENT);
   const uint32_t wrong_size = 10;
   EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3,
+                session, QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT,
                 sizeof(wrong_size), &wrong_size),
             QDMI_ERROR_INVALIDARGUMENT);
 }
@@ -1518,7 +1521,8 @@ TEST_F(DeviceJobMockTest, JobCancelPreservesStatusOnServerError) {
   IQM_QDMI_device_job_free(retrieved_job);
 }
 
-TEST_F(DeviceJobMockTest, JobWaitRemainsRetryableAfterTransportFailure) {
+TEST_F(DeviceJobMockTest,
+       JobWaitRemainsRetryableAfterTransportFailureAndTimeout) {
   http_stub.queue_post(200, R"({"id": "job-flaky"})");
   ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
   ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
@@ -1526,10 +1530,17 @@ TEST_F(DeviceJobMockTest, JobWaitRemainsRetryableAfterTransportFailure) {
   http_stub.queue_get_connection_error();
   EXPECT_EQ(IQM_QDMI_device_job_wait(job, 0), QDMI_ERROR_FATAL);
 
+  const auto requests_before_timeout = http_stub.get_urls().size();
+  http_stub.queue_get(200, R"({"status": "running"})");
+  EXPECT_EQ(IQM_QDMI_device_job_wait(job, 1), QDMI_ERROR_TIMEOUT);
+  EXPECT_EQ(http_stub.get_urls().size(), requests_before_timeout + 1);
+
   // Waiting again has to resume polling the still-running job.
   const auto requests_before_second_wait = http_stub.get_urls().size();
   http_stub.queue_get(200, R"({"status": "ready"})");
-  EXPECT_EQ(IQM_QDMI_device_job_wait(job, 0), QDMI_SUCCESS);
+  EXPECT_EQ(IQM_QDMI_device_job_wait(job, 1), QDMI_SUCCESS);
+  EXPECT_GT(http_stub.get_timeouts().back().count(), 0);
+  EXPECT_LE(http_stub.get_timeouts().back(), std::chrono::seconds{1});
   EXPECT_EQ(http_stub.get_urls().size(), requests_before_second_wait + 1);
 
   QDMI_Job_Status status = QDMI_JOB_STATUS_CREATED;
@@ -2370,7 +2381,7 @@ TEST_F(DeviceIntegrationMockTest,
        SessionRequestTimeoutAppliesToInitialization) {
   const uint64_t timeout_milliseconds = 1'234;
   ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3,
+                session, QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT,
                 sizeof(timeout_milliseconds), &timeout_milliseconds),
             QDMI_SUCCESS);
   queue_successful_initialization();
