@@ -107,4 +107,4 @@ def test_installed_manifest() -> None:
         assert device["prefix"] == IQM_QDMI_PREFIX
         assert (manifest.parent / device["library"]).resolve() == IQM_QDMI_LIBRARY_PATH.resolve()
         assert device["session"]["base-url"] == "https://resonance.iqm.tech"
-        assert device["session"].get("custom2") == aliases[device["id"]]
+        assert device["session"].get("backend") == aliases[device["id"]]

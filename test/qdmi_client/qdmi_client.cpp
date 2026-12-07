@@ -102,21 +102,12 @@ auto QDMIClient::get_iqm_session(const std::string &base_url,
                    "Failed to set the tokens file for the device session.");
   }
 
-  if (qc_id.has_value()) {
+  const auto &backend = qc_id.has_value() ? qc_id : qc_alias;
+  if (backend.has_value()) {
     ret = IQM_QDMI_device_session_set_parameter(
-        session.get(), IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ID,
-        qc_id->size() + 1, qc_id->c_str());
-    throw_if_error(
-        ret, "Failed to set the quantum computer ID for the device session.");
-  }
-
-  if (qc_alias.has_value()) {
-    ret = IQM_QDMI_device_session_set_parameter(
-        session.get(), IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS,
-        qc_alias->size() + 1, qc_alias->c_str());
-    throw_if_error(
-        ret,
-        "Failed to set the quantum computer alias for the device session.");
+        session.get(), QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
+        backend->size() + 1, backend->c_str());
+    throw_if_error(ret, "Failed to select the backend for the device session.");
   }
 
   ret = IQM_QDMI_device_session_init(session.get());

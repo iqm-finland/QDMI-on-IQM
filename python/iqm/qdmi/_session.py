@@ -36,6 +36,7 @@ def session_parameters(
     base_url: str | None = None,
     token: str | None = None,
     tokens_file: str | os.PathLike[str] | None = None,
+    backend: str | None = None,
     qc_id: str | None = None,
     qc_alias: str | None = None,
     calibration_set_id: str | UUID | None = None,
@@ -47,18 +48,16 @@ def session_parameters(
         QDMI parameters; named devices retain their manifest endpoint and selector.
     """
     calibration_id = str(UUID(str(calibration_set_id))) if calibration_set_id is not None else None
+    backend = backend or qc_id or qc_alias
     if device_id == IQM_QDMI_DEVICE_ID:
         base_url = base_url or os.getenv("IQM_SERVER_URL") or os.getenv("IQM_BASE_URL")
-        if not any((qc_id, qc_alias)):
-            qc_id = os.getenv("IQM_QC_ID")
-            qc_alias = os.getenv("IQM_QUANTUM_COMPUTER") or os.getenv("IQM_QC_ALIAS")
+        backend = backend or os.getenv("IQM_QC_ID") or os.getenv("IQM_QUANTUM_COMPUTER") or os.getenv("IQM_QC_ALIAS")
     tokens_file_value = tokens_file or os.getenv("IQM_TOKENS_FILE") or None
     return {
         "base_url": base_url or None,
         "token": token or os.getenv("IQM_TOKEN") or None,
         "auth_file": Path(tokens_file_value) if tokens_file_value is not None else None,
-        "custom1": qc_id or None,
-        "custom2": qc_alias or None,
+        "backend": backend or None,
         "custom4": calibration_id,
         "request_timeout_ms": request_timeout_ms,
     }
