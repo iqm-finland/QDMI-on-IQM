@@ -32,6 +32,7 @@ import pytest
 from mqt.core.plugins.qiskit import CircuitValidationError
 from mqt.core.qdmi import Device, Job, ProgramFormat
 from qiskit import QuantumCircuit
+from typing_extensions import override
 
 from iqm.qdmi.iteration import reservation
 from iqm.qdmi.qiskit import IQMBackend
@@ -119,7 +120,8 @@ def iteration_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[str, lis
             else:
                 self.send_error(404)
 
-        def log_message(self, format: str, *args: object) -> None:  # ruff:ignore[builtin-argument-shadowing] HTTP handler signature.
+        @override
+        def log_message(self, format: str, *args: object) -> None:
             """Suppress loopback test logs."""
 
     monkeypatch.setenv("no_proxy", "127.0.0.1,localhost")
@@ -165,7 +167,9 @@ def test_reserved_runs_and_primitives(iteration_server: tuple[str, list[str]]) -
 
 
 @pytest.mark.parametrize("value", ["invalid", 17])
-def test_invalid_reservation_id(offline_backend: IQMBackend, offline_submissions: list[dict], value: object) -> None:
+def test_invalid_reservation_id(
+    offline_backend: IQMBackend, offline_submissions: list[dict[str, object]], value: object
+) -> None:
     """Reject an invalid per-run reservation ID before circuit submission."""
     with pytest.raises(CircuitValidationError, match="reservation_id"):
         offline_backend.run(QuantumCircuit(1), reservation_id=value)
