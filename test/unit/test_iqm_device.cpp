@@ -2700,11 +2700,11 @@ private:
 
 TEST_F(DeviceIntegrationMockTest,
        BackendFailureMessagesAreLoggedWhenRetrievingOrPolling) {
-  constexpr char token[] = "mock-credential";
-  ASSERT_EQ(
-      IQM_QDMI_device_session_set_parameter(
-          session, QDMI_DEVICE_SESSION_PARAMETER_TOKEN, sizeof(token), token),
-      QDMI_SUCCESS);
+  constexpr auto token = std::to_array("mock-credential");
+  ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
+                session, QDMI_DEVICE_SESSION_PARAMETER_TOKEN, token.size(),
+                token.data()),
+            QDMI_SUCCESS);
   queue_successful_initialization();
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
   const auto *const failed_response = R"({"id":"job-123","status":"failed",
@@ -2731,7 +2731,7 @@ TEST_F(DeviceIntegrationMockTest,
                   R"(Job job-123 failed: "Could not send job to the QC")"),
               std::string::npos);
     EXPECT_NE(log_capture.str().find("[redacted]"), std::string::npos);
-    EXPECT_EQ(log_capture.str().find(token), std::string::npos);
+    EXPECT_EQ(log_capture.str().find(token.data()), std::string::npos);
     IQM_QDMI_device_job_free(retrieved_job);
   }
 }
