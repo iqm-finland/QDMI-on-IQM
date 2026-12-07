@@ -40,11 +40,11 @@ def test_pennylane_session_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
         IQMDevice(wires=2)
         parameters = init.call_args.kwargs["session_parameters"]
         assert parameters["base_url"] == "http://localhost:1234"
-        assert parameters["custom2"] == "emerald:mock"
+        assert parameters["backend"] == "emerald:mock"
         assert parameters["token"] == "test-token"  # ruff:ignore[hardcoded-password-string] Fake session token.
         IQMDevice(device_id="iqm.sirius.mock", wires=2)
         assert init.call_args.kwargs["session_parameters"]["base_url"] is None
-        assert init.call_args.kwargs["session_parameters"]["custom2"] is None
+        assert init.call_args.kwargs["session_parameters"]["backend"] is None
 
 
 def test_pennylane_entrypoint() -> None:

@@ -101,7 +101,7 @@ def test_iqm_backend_supports_legacy_environment_aliases(monkeypatch: pytest.Mon
     IQMBackend()
 
     assert captured["session"]["base_url"] == "https://legacy.example"
-    assert captured["session"]["custom2"] == "legacy-qc-alias"
+    assert captured["session"]["backend"] == "legacy-qc-alias"
 
 
 def test_iqm_backend_prefers_explicit_arguments_over_environment(
@@ -165,8 +165,7 @@ def test_iqm_backend_explicit_selection_ignores_environment(
     IQMBackend(device_id=device_id, qc_id="", qc_alias=qc_alias)
 
     assert captured["opened_id"] == device_id
-    assert captured["session"]["custom1"] is None
-    assert captured["session"]["custom2"] == (qc_alias or None)
+    assert captured["session"]["backend"] == (qc_alias or None)
     if device_id != "iqm.default":
         assert captured["session"]["base_url"] is None
 
@@ -208,8 +207,7 @@ def test_iqm_backend_leaves_empty_environment_values_unset(monkeypatch: pytest.M
 
     assert captured["session"]["token"] is None
     assert captured["session"]["auth_file"] is None
-    assert captured["session"]["custom1"] is None
-    assert captured["session"]["custom2"] is None
+    assert captured["session"]["backend"] is None
 
 
 @pytest.mark.parametrize(
