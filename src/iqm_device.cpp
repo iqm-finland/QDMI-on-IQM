@@ -35,6 +35,7 @@
 #include "cpr/bearer.h"
 #include "cpr/connection_pool.h"
 #include "cpr/response.h"
+#include "cpr/timeout.h"
 #include "nlohmann/json.hpp"
 #include "nlohmann/json_fwd.hpp"
 
@@ -976,7 +977,7 @@ int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session session,
     break;
   case IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID:
     return Set_uuid(session->requested_calibration_set_id_, size, value);
-  case IQM_QDMI_DEVICE_SESSION_PARAMETER_REQUEST_TIMEOUT: {
+  case QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT: {
     if (value == nullptr) {
       return QDMI_SUCCESS;
     }
@@ -985,9 +986,9 @@ int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session session,
     }
     uint64_t timeout_milliseconds = 0;
     std::memcpy(&timeout_milliseconds, value, sizeof(timeout_milliseconds));
+    using TransportMillis = decltype(cpr::Timeout{0}.Milliseconds());
     if (timeout_milliseconds == 0 ||
-        timeout_milliseconds >
-            static_cast<uint64_t>(std::chrono::milliseconds::max().count())) {
+        !std::in_range<TransportMillis>(timeout_milliseconds)) {
       return QDMI_ERROR_INVALIDARGUMENT;
     }
     session->request_timeout_ = std::chrono::milliseconds{
@@ -1647,8 +1648,11 @@ int IQM_QDMI_device_job_cancel(IQM_QDMI_Device_Job job) try {
   return QDMI_ERROR_FATAL;
 }
 
-int IQM_QDMI_device_job_check(IQM_QDMI_Device_Job job,
-                              QDMI_Job_Status *status) try {
+namespace {
+using Wait_clock = std::chrono::steady_clock;
+
+int Check_job(IQM_QDMI_Device_Job job, QDMI_Job_Status *status,
+              const std::optional<Wait_clock::time_point> deadline) try {
   if (job == nullptr || status == nullptr) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
@@ -1666,9 +1670,18 @@ int IQM_QDMI_device_job_check(IQM_QDMI_Device_Job job,
           : job->session_->api_config_->url(iqm::API_ENDPOINT::GET_JOB_STATUS,
                                             job->job_id_);
   const auto token = job->session_->token_manager_->get_bearer_token();
-  const auto job_status_response = iqm::http::Get(
-      job_status_url, token, *job->session_->connection_pool_,
-      job->session_->request_timeout_, &job->session_->rate_limit_);
+  auto timeout = job->session_->request_timeout_;
+  if (deadline) {
+    const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(
+        *deadline - Wait_clock::now());
+    if (remaining <= std::chrono::milliseconds::zero()) {
+      return QDMI_ERROR_TIMEOUT;
+    }
+    timeout = std::min(timeout, remaining);
+  }
+  const auto job_status_response =
+      iqm::http::Get(job_status_url, token, *job->session_->connection_pool_,
+                     timeout, &job->session_->rate_limit_);
   const auto status_code = iqm::http::Handle_response(job_status_response);
   if (status_code != QDMI_SUCCESS) {
     // A failed status query says nothing about the job itself, which keeps
@@ -1713,7 +1726,6 @@ int IQM_QDMI_device_job_check(IQM_QDMI_Device_Job job,
   return QDMI_ERROR_FATAL;
 }
 
-namespace {
 bool Is_job_done(IQM_QDMI_Device_Job job) {
   assert(job != nullptr);
   return job->status_ == QDMI_JOB_STATUS_DONE ||
@@ -1722,53 +1734,37 @@ bool Is_job_done(IQM_QDMI_Device_Job job) {
 }
 } // namespace
 
-// All network access happens inside IQM_QDMI_device_job_check, which contains
-// its own exceptions, so no additional guard is needed here.
+int IQM_QDMI_device_job_check(IQM_QDMI_Device_Job job,
+                              QDMI_Job_Status *status) {
+  return Check_job(job, status, std::nullopt);
+}
+
 int IQM_QDMI_device_job_wait(IQM_QDMI_Device_Job job, const size_t timeout) {
-  if (job == nullptr) {
+  if (job == nullptr || job->job_id_.empty()) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
-  if (job->job_id_.empty()) {
-    return QDMI_ERROR_INVALIDARGUMENT;
+  std::optional<Wait_clock::time_point> deadline;
+  if (timeout != 0) {
+    const auto now = Wait_clock::now();
+    const auto maximum = std::chrono::duration_cast<std::chrono::seconds>(
+                             Wait_clock::time_point::max() - now)
+                             .count();
+    deadline = now + std::chrono::seconds{
+                         std::min(timeout, static_cast<size_t>(maximum))};
   }
-  LOG_INFO("Waiting for job " + job->job_id_ + " to complete");
-  QDMI_Job_Status status = job->status_;
-  size_t sleep_duration = 1; // Start with 1 second
-  constexpr size_t max_sleep_duration = 60;
-  if (timeout > 0) {
-    const auto start = std::chrono::steady_clock::now();
-    while (static_cast<size_t>(std::chrono::duration<double>(
-                                   std::chrono::steady_clock::now() - start)
-                                   .count()) < timeout) {
-      if (const auto ret = IQM_QDMI_device_job_check(job, &status);
-          ret != QDMI_SUCCESS) {
-        return ret;
-      }
-      if (Is_job_done(job)) {
-        LOG_INFO("Job " + job->job_id_ + " completed with status " +
-                 std::to_string(status));
-        return QDMI_SUCCESS;
-      }
-      std::this_thread::sleep_for(std::chrono::seconds(sleep_duration));
-      // Exponential backoff: double the sleep duration, but cap it
-      sleep_duration = (std::min)(sleep_duration * 2, max_sleep_duration);
-    }
-    LOG_ERROR("Job " + job->job_id_ + " timed out");
-    return QDMI_ERROR_TIMEOUT;
-  }
+  auto delay = std::chrono::seconds{1};
   while (!Is_job_done(job)) {
-    if (const auto ret = IQM_QDMI_device_job_check(job, &status);
-        ret != QDMI_SUCCESS) {
-      return ret;
+    QDMI_Job_Status status{};
+    if (const auto result = Check_job(job, &status, deadline);
+        result != QDMI_SUCCESS) {
+      return result;
     }
-    if (Is_job_done(job)) {
-      LOG_INFO("Job " + job->job_id_ + " completed with status " +
-               std::to_string(status));
-      return QDMI_SUCCESS;
+    if (!Is_job_done(job)) {
+      const auto now = Wait_clock::now();
+      std::this_thread::sleep_until(deadline ? std::min(now + delay, *deadline)
+                                             : now + delay);
+      delay = std::min(delay * 2, std::chrono::seconds{60});
     }
-    std::this_thread::sleep_for(std::chrono::seconds(sleep_duration));
-    // Exponential backoff: double the sleep duration, but cap it
-    sleep_duration = (std::min)(sleep_duration * 2, max_sleep_duration);
   }
   return QDMI_SUCCESS;
 }
