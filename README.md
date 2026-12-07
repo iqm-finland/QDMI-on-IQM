@@ -1,11 +1,11 @@
-<div align="center">
-
-[<picture>
-<source media="(prefers-color-scheme: dark)" srcset="https://github.com/iqm-finland/QDMI-on-IQM/raw/refs/heads/main/docs/_static/iqm_logo_dark.svg">
-<img src="https://github.com/iqm-finland/QDMI-on-IQM/raw/refs/heads/main/docs/_static/iqm_logo.svg" alt="IQM Logo" width="40%">
-</picture>](https://www.iqm.tech)
-
-</div>
+<p align="center">
+  <a href="https://www.iqm.tech">
+   <picture>
+     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/iqm-finland/QDMI-on-IQM/raw/refs/heads/main/docs/_static/iqm_logo_dark.svg">
+     <img src="https://github.com/iqm-finland/QDMI-on-IQM/raw/refs/heads/main/docs/_static/iqm_logo.svg" alt="IQM Logo" width="40%">
+   </picture>
+  </a>
+</p>
 
 # QDMI on IQM
 
@@ -23,11 +23,11 @@ middleware, and Python toolchains to IQM processors through a single, stable
 interface, handling session management, calibration queries, and job lifecycle
 transparently.
 
-<div align="center">
-
-[<img width="30%" src="https://img.shields.io/badge/documentation-blue?style=for-the-badge&logo=read%20the%20docs" alt="Documentation" />](https://iqm-finland.github.io/QDMI-on-IQM/)
-
-</div>
+<p align="center">
+  <a href="https://iqm-finland.github.io/QDMI-on-IQM/">
+  <img width=30% src="https://img.shields.io/badge/documentation-blue?style=for-the-badge&logo=read%20the%20docs" alt="Documentation" />
+  </a>
+</p>
 
 ## Installation
 
