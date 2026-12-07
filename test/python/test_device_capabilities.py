@@ -34,11 +34,12 @@ from qiskit.compiler import transpile
 
 from iqm.qdmi import IQM_QDMI_DEVICE_ID
 from iqm.qdmi._session import session_parameters  # ruff:ignore[import-private-name] Match the backend's session settings.
+from iqm.qdmi.iteration import PROGRAM_FORMAT_RESERVATION
 from iqm.qdmi.qiskit import IQMBackend
 
 pytestmark = pytest.mark.live
 
-BASE_PROGRAM_FORMATS = {ProgramFormat.QIR_BASE_STRING, ProgramFormat.IQM_JSON, ProgramFormat.CUSTOM1}
+BASE_PROGRAM_FORMATS = {ProgramFormat.QIR_BASE_STRING, ProgramFormat.IQM_JSON, PROGRAM_FORMAT_RESERVATION}
 
 
 def _skip_without_iqm_access() -> None:

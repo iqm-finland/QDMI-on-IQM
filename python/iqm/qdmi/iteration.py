@@ -22,16 +22,21 @@ from __future__ import annotations
 import json
 import logging
 from contextlib import contextmanager
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from mqt.core.qdmi import Job, ProgramFormat
+
+from . import JOB_PARAMETER_RESERVATION_ID
 
 if TYPE_CHECKING:
     from collections.abc import Generator
 
     from mqt.core.qdmi import Device
 
-__all__ = ["reservation"]
+__all__ = ["JOB_PARAMETER_RESERVATION_ID", "PROGRAM_FORMAT_RESERVATION", "reservation"]
+
+#: JSON request to create an IQM reservation.
+PROGRAM_FORMAT_RESERVATION: Final = ProgramFormat.CUSTOM1
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -61,13 +66,13 @@ def reservation(
         idle_timeout_seconds: Idle limit in seconds, or zero or None for the server default.
 
     Yields:
-        Reservation UUID to pass as the circuit job parameter ``custom2``.
+        Reservation UUID to pass as the circuit job parameter ``JOB_PARAMETER_RESERVATION_ID``.
         You can submit circuits as soon as the server assigns this ID.
     """
     request = {"max_duration_seconds": max_duration_seconds}
     if idle_timeout_seconds is not None:
         request["idle_timeout_seconds"] = idle_timeout_seconds
-    job = device.submit_job(json.dumps(request), ProgramFormat.CUSTOM1)
+    job = device.submit_job(json.dumps(request), PROGRAM_FORMAT_RESERVATION)
     reservation_id = job.id
     workload_error = None
     try:

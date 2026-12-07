@@ -34,7 +34,8 @@ from mqt.core.qdmi import Device, Job, ProgramFormat
 from qiskit import QuantumCircuit
 from typing_extensions import override
 
-from iqm.qdmi.iteration import reservation
+from iqm.qdmi import JOB_PARAMETER_RESERVATION_ID
+from iqm.qdmi.iteration import PROGRAM_FORMAT_RESERVATION, reservation
 from iqm.qdmi.qiskit import IQMBackend
 
 if TYPE_CHECKING:
@@ -44,6 +45,12 @@ ITERATION_ID = "12345678-1234-1234-1234-123456789abc"
 ITERATIONS = "/api/v1/iterations"
 ITERATION = f"{ITERATIONS}/{ITERATION_ID}"
 CIRCUIT_JOBS = "/api/v1/jobs/default/circuit"
+
+
+def test_reservation_aliases() -> None:
+    """Keep the named reservation format and job key compatible with MQT Core."""
+    assert JOB_PARAMETER_RESERVATION_ID == "custom2"
+    assert PROGRAM_FORMAT_RESERVATION is ProgramFormat.CUSTOM1
 
 
 @pytest.fixture

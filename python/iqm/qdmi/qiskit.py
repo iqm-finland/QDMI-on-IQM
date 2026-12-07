@@ -41,7 +41,7 @@ except ImportError as e:
 
 from . import IQM_QDMI_DEVICE_ID
 from ._session import session_parameters
-from .iteration import reservation
+from .iteration import JOB_PARAMETER_RESERVATION_ID, reservation
 
 if TYPE_CHECKING:
     import os
@@ -110,7 +110,7 @@ class IQMBackend(QDMIBackend):
         parameters: QDMIJobParameters = {}
         if (reservation_id := options.get("reservation_id")) is not None:
             try:
-                parameters["custom2"] = str(UUID(str(reservation_id)))
+                parameters[JOB_PARAMETER_RESERVATION_ID] = str(UUID(str(reservation_id)))
             except ValueError as exc:
                 msg = "'reservation_id' must be a UUID"
                 raise CircuitValidationError(msg) from exc
