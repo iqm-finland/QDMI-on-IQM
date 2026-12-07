@@ -100,9 +100,10 @@ parameters for the session:
 
 - **Base URL** (`QDMI_DEVICE_SESSION_PARAMETER_BASEURL`): The URL of the IQM
   server.
-- **Backend** (`QDMI_DEVICE_SESSION_PARAMETER_BACKEND`): Optional quantum
-  computer UUID or alias. In Python, pass `backend`. The two legacy selectors
-  remain accepted. An explicit standard backend takes precedence.
+- **Backend** (`QDMI_DEVICE_SESSION_PARAMETER_BACKEND`): Optional nonempty
+  quantum computer UUID or alias. The device checks UUIDs before aliases. In
+  Python, pass `backend`. A legacy C selector overrides the standard backend
+  during migration.
 - **HTTP Request Timeout** (`QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT`):
   Optional positive `uint64_t` duration in milliseconds applied to every HTTP
   request made by the session. If not set, each request uses the default

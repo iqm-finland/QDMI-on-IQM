@@ -393,15 +393,15 @@ int Process_static_quantum_architecture(IQM_QDMI_Device_Session session) {
         json_qc_list, [&](const auto &qc) { return qc.at(key) == backend; });
   };
   auto selected = json_qc_list.begin();
-  if (session->backend_) {
+  if (session->quantum_computer_id_) {
+    selected = find_backend("id", *session->quantum_computer_id_);
+  } else if (session->quantum_computer_alias_) {
+    selected = find_backend("alias", *session->quantum_computer_alias_);
+  } else if (session->backend_) {
     selected = find_backend("id", *session->backend_);
     if (selected == json_qc_list.end()) {
       selected = find_backend("alias", *session->backend_);
     }
-  } else if (session->quantum_computer_id_) {
-    selected = find_backend("id", *session->quantum_computer_id_);
-  } else if (session->quantum_computer_alias_) {
-    selected = find_backend("alias", *session->quantum_computer_alias_);
   }
   if (selected == json_qc_list.end()) {
     LOG_ERROR("Requested quantum computer not found");
@@ -963,7 +963,7 @@ int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session session,
     }
     const auto *text = static_cast<const char *>(value);
     const auto *end = static_cast<const char *>(std::memchr(text, '\0', size));
-    if (end == nullptr) {
+    if (end == nullptr || end == text) {
       return QDMI_ERROR_INVALIDARGUMENT;
     }
     session->backend_.emplace(text, end);

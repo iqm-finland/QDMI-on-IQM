@@ -656,6 +656,11 @@ TEST_F(DeviceIntegrationMockTest,
   const ScopedEnvVar quantum_computer_env("IQM_QUANTUM_COMPUTER");
   ASSERT_EQ(Set_env_var_raw("IQM_QC_ID", "missing"), 0);
   ASSERT_EQ(Set_env_var_raw("IQM_QUANTUM_COMPUTER", "missing"), 0);
+  constexpr char configured_backend[] = "missing";
+  ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
+                session, QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
+                sizeof(configured_backend), configured_backend),
+            QDMI_SUCCESS);
   const std::string alias = "default";
   ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
                 session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM2,
