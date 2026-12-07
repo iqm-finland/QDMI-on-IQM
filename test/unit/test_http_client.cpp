@@ -185,26 +185,15 @@ protected:
   iqm::http::Rate_limit_budget budget_;
 };
 
-cpr::Response Make_response(const int64_t status_code, std::string url,
-                            std::string body,
-                            const std::string &content_type = "") {
-  cpr::Response response;
-  response.status_code = status_code;
-  response.url = cpr::Url{std::move(url)};
-  response.text = std::move(body);
-  if (!content_type.empty()) {
-    response.header["Content-Type"] = content_type;
-  }
-  return response;
-}
-
 TEST(HttpClientTest, SuccessMessagesAreEscapedAndRedacted) {
   const LoggerCapture capture;
-  const auto status = iqm::http::Handle_response(
-      Make_response(
-          200, "https://example.test/jobs",
-          R"({"messages":[{"message":"one\ntwo"},{"message":"credential"}]})"),
-      cpr::Bearer{"credential"});
+  iqm::test_support::HttpStub http;
+  http.queue_get(
+      200, R"({"messages":[{"message":"one\ntwo"},{"message":"credential"}]})");
+  const auto response =
+      iqm::http::Get("https://example.test/jobs", cpr::Bearer{"credential"},
+                     cpr::ConnectionPool{});
+  const auto status = iqm::http::Handle_response(response);
   EXPECT_EQ(status, QDMI_SUCCESS);
   const auto logs = capture.str();
   EXPECT_NE(logs.find(R"(one\ntwo)"), std::string::npos);
@@ -218,20 +207,26 @@ TEST(HttpClientTest, FailedRequestsLogOnlySelectedFieldsAtEitherSeverity) {
            std::pair{LOG_AS_ERROR, iqm::LOG_LEVEL::ERROR},
            std::pair{LOG_AS_ERROR, iqm::LOG_LEVEL::DEBUG},
            std::pair{LOG_AS_DEBUG, iqm::LOG_LEVEL::DEBUG},
+           std::pair{LOG_AS_DEBUG, iqm::LOG_LEVEL::ERROR},
        }) {
     const LoggerCapture capture{level};
     iqm::test_support::HttpStub http;
     const cpr::ConnectionPool pool;
     const cpr::Bearer token{"test-credential"};
-    http.queue_post(429, "", {{"Retry-After", "1"}})
-        .queue_post(
+    http.queue_get(429, R"({"message":"retry-only"})", {{"Retry-After", "1"}})
+        .queue_get(
             401,
             R"({"errors":[{"error_code":"E401","message":"Rejected test-credential"},{"message":"one\ntwo"}],"request_id":"request-17","messages":[{"message":"private detail"}]})");
-    const auto response = iqm::http::Post("https://example.test/?url-secret",
-                                          token, pool, "private payload");
-    EXPECT_EQ(iqm::http::Handle_response(response, token, policy),
+    const auto response =
+        iqm::http::Get("https://example.test/?url-secret", token, pool,
+                       std::chrono::hours{1}, nullptr, policy);
+    EXPECT_EQ(iqm::http::Handle_response(response),
               QDMI_ERROR_PERMISSIONDENIED);
     const auto logs = capture.str();
+    if (policy == LOG_AS_DEBUG && level == iqm::LOG_LEVEL::ERROR) {
+      EXPECT_TRUE(logs.empty());
+      continue;
+    }
     EXPECT_NE(logs.find(policy == LOG_AS_ERROR
                             ? "ERROR Request failed with HTTP"
                             : "DEBUG Request failed with HTTP"),
@@ -248,7 +243,7 @@ TEST(HttpClientTest, FailedRequestsLogOnlySelectedFieldsAtEitherSeverity) {
              "test-credential",
              "url-secret",
              "private detail",
-             "private payload",
+             "retry-only",
              "one\ntwo",
          }) {
       EXPECT_EQ(logs.find(hidden), std::string::npos) << hidden;
@@ -258,21 +253,23 @@ TEST(HttpClientTest, FailedRequestsLogOnlySelectedFieldsAtEitherSeverity) {
 
 TEST(HttpClientTest, OpaqueErrorsLogOnlyResponseMetadata) {
   const LoggerCapture capture;
-  const auto response = Make_response(502, "https://example.test/jobs",
-                                      "private body", "text/html");
-  EXPECT_EQ(iqm::http::Handle_response(response, std::nullopt),
-            QDMI_ERROR_FATAL);
+  iqm::test_support::HttpStub http;
+  http.queue_post(502, "private body", {{"Content-Type", "text/html"}});
+  const auto response =
+      iqm::http::Post("https://example.test/?private-query", std::nullopt,
+                      cpr::ConnectionPool{}, "private payload");
+  EXPECT_EQ(iqm::http::Handle_response(response), QDMI_ERROR_FATAL);
   const auto logs = capture.str();
   EXPECT_NE(logs.find("failed with HTTP 502"), std::string::npos);
   EXPECT_NE(logs.find(R"(12 byte(s) of "text/html")"), std::string::npos);
-  EXPECT_EQ(logs.find("private body"), std::string::npos);
+  EXPECT_EQ(logs.find("private"), std::string::npos);
 }
 
 TEST(HttpClientTest, ReportsTransportTimeoutEvenAfterReceivingHeaders) {
   cpr::Response response;
   response.status_code = 200;
   response.error.code = cpr::ErrorCode::OPERATION_TIMEDOUT;
-  EXPECT_EQ(iqm::http::Handle_response(response, std::nullopt), QDMI_ERROR_TIMEOUT);
+  EXPECT_EQ(iqm::http::Handle_response(response), QDMI_ERROR_TIMEOUT);
 }
 
 TEST(HttpClientTest, GetReturnsFatalWhenRequestFails) {
@@ -280,12 +277,10 @@ TEST(HttpClientTest, GetReturnsFatalWhenRequestFails) {
   iqm::test_support::HttpStub http_stub;
   const cpr::ConnectionPool connection_pool;
   http_stub.queue_get_connection_error();
-  auto response = iqm::http::Get("https://example.test/jobs", std::nullopt,
-                                 connection_pool);
-  response.error.message = "private transport detail";
-  EXPECT_EQ(iqm::http::Handle_response(response, std::nullopt),
-            QDMI_ERROR_FATAL);
-  EXPECT_EQ(logger_capture.str().find("private transport detail"),
+  const auto response = iqm::http::Get("https://example.test/jobs",
+                                       std::nullopt, connection_pool);
+  EXPECT_EQ(iqm::http::Handle_response(response), QDMI_ERROR_FATAL);
+  EXPECT_EQ(logger_capture.str().find("Failed to connect to host"),
             std::string::npos);
   EXPECT_NE(logger_capture.str().find(
                 "Request failed with transport error COULDNT_CONNECT"),
@@ -300,8 +295,7 @@ TEST(HttpClientTest, PostReturnsFatalWhenRequestFails) {
   const auto response = iqm::http::Post("https://example.test/jobs",
                                         std::nullopt, connection_pool, "{}");
 
-  EXPECT_EQ(iqm::http::Handle_response(response, std::nullopt),
-            QDMI_ERROR_FATAL);
+  EXPECT_EQ(iqm::http::Handle_response(response), QDMI_ERROR_FATAL);
   EXPECT_NE(logger_capture.str().find(
                 "Request failed with transport error COULDNT_CONNECT"),
             std::string::npos);
@@ -320,12 +314,9 @@ TEST(HttpClientTest, BearerTokenIsPassedToHooks) {
   const auto post_response = iqm::http::Post(
       "https://example.test/jobs", bearer_token, connection_pool, "{}");
 
-  EXPECT_EQ(iqm::http::Handle_response(get_response, bearer_token),
-            QDMI_SUCCESS);
-  EXPECT_EQ(iqm::http::Handle_response(probe_get_response, bearer_token),
-            QDMI_SUCCESS);
-  EXPECT_EQ(iqm::http::Handle_response(post_response, bearer_token),
-            QDMI_SUCCESS);
+  EXPECT_EQ(iqm::http::Handle_response(get_response), QDMI_SUCCESS);
+  EXPECT_EQ(iqm::http::Handle_response(probe_get_response), QDMI_SUCCESS);
+  EXPECT_EQ(iqm::http::Handle_response(post_response), QDMI_SUCCESS);
 
   ASSERT_EQ(http_stub.get_bearer_tokens().size(), 2U);
   ASSERT_TRUE(http_stub.get_bearer_tokens()[0].has_value());
@@ -384,10 +375,8 @@ TEST(HttpClientTest, ExplicitTimeoutIsPassedToHooks) {
       iqm::http::Post("https://example.test/jobs", std::nullopt,
                       connection_pool, "{}", timeout);
 
-  EXPECT_EQ(iqm::http::Handle_response(get_response, std::nullopt),
-            QDMI_SUCCESS);
-  EXPECT_EQ(iqm::http::Handle_response(post_response, std::nullopt),
-            QDMI_SUCCESS);
+  EXPECT_EQ(iqm::http::Handle_response(get_response), QDMI_SUCCESS);
+  EXPECT_EQ(iqm::http::Handle_response(post_response), QDMI_SUCCESS);
   EXPECT_EQ(http_stub.get_timeouts(),
             std::vector<std::chrono::milliseconds>{timeout});
   EXPECT_EQ(http_stub.post_timeouts(),
@@ -412,7 +401,7 @@ TEST(HttpClientTest, RetriesHttp429UsingRetryAfterUntilSuccess) {
 
   const auto response = iqm::http::Get("https://example.test/jobs",
                                        std::nullopt, connection_pool);
-  const auto status = iqm::http::Handle_response(response, std::nullopt);
+  const auto status = iqm::http::Handle_response(response);
 
   EXPECT_EQ(status, QDMI_SUCCESS);
   EXPECT_EQ(response.status_code, 200);
@@ -436,7 +425,7 @@ TEST(HttpClientTest, RetriesHttp429UsingCaseInsensitiveRetryAfterHeader) {
 
   const auto response = iqm::http::Get("https://example.test/jobs",
                                        std::nullopt, connection_pool);
-  const auto status = iqm::http::Handle_response(response, std::nullopt);
+  const auto status = iqm::http::Handle_response(response);
 
   EXPECT_EQ(status, QDMI_SUCCESS);
   EXPECT_EQ(http_stub.sleep_durations(), std::vector<int>{7});
@@ -451,7 +440,7 @@ TEST(HttpClientTest, RateLimitRetryDoesNotOutliveRequestTimeout) {
   const auto response =
       iqm::http::Get("https://example.test/jobs", std::nullopt, connection_pool,
                      std::chrono::milliseconds{1'000});
-  const auto status = iqm::http::Handle_response(response, std::nullopt);
+  const auto status = iqm::http::Handle_response(response);
 
   EXPECT_EQ(status, QDMI_ERROR_INVALIDARGUMENT);
   EXPECT_EQ(response.status_code, 429);
@@ -471,7 +460,7 @@ TEST(HttpClientTest, MaximumRequestTimeoutDoesNotOverflowRetryBudget) {
 
   const auto response = iqm::http::Get("https://example.test/jobs",
                                        std::nullopt, connection_pool, timeout);
-  const auto status = iqm::http::Handle_response(response, std::nullopt);
+  const auto status = iqm::http::Handle_response(response);
 
   EXPECT_EQ(status, QDMI_SUCCESS);
   ASSERT_EQ(http_stub.get_timeouts().size(), 2U);
@@ -489,7 +478,7 @@ TEST(HttpClientTest,
 
   const auto response = iqm::http::Get("https://example.test/jobs",
                                        std::nullopt, connection_pool);
-  const auto status = iqm::http::Handle_response(response, std::nullopt);
+  const auto status = iqm::http::Handle_response(response);
 
   EXPECT_EQ(status, QDMI_SUCCESS);
   EXPECT_EQ(http_stub.sleep_durations(), std::vector<int>{30});
@@ -503,7 +492,7 @@ TEST(HttpClientTest,
 
   const auto response = iqm::http::Get("https://example.test/jobs",
                                        std::nullopt, connection_pool);
-  const auto status = iqm::http::Handle_response(response, std::nullopt);
+  const auto status = iqm::http::Handle_response(response);
 
   EXPECT_EQ(status, QDMI_SUCCESS);
   EXPECT_EQ(http_stub.sleep_durations(), std::vector<int>{30});
@@ -519,15 +508,14 @@ TEST(HttpClientTest, RetriesExhaustedForHttp429ReturnsInvalidArgument) {
 
   const auto response = iqm::http::Get("https://example.test/jobs",
                                        std::nullopt, connection_pool);
-  const auto status = iqm::http::Handle_response(response, std::nullopt);
+  const auto status = iqm::http::Handle_response(response);
 
   EXPECT_EQ(status, QDMI_ERROR_INVALIDARGUMENT);
   EXPECT_EQ(response.status_code, 429);
   EXPECT_EQ(http_stub.sleep_call_count(), 10U);
 
   const auto logs = logger_capture.str();
-  EXPECT_NE(logs.find("failed with HTTP 429 (Client Error)"),
-            std::string::npos);
+  EXPECT_NE(logs.find("failed with HTTP 429"), std::string::npos);
 }
 
 TEST_F(RateLimitTest, WaitsForTheWindowWhenTheQuotaRunsLow) {

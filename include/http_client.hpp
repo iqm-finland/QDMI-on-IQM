@@ -79,13 +79,15 @@ struct Rate_limit_budget {
  * rate-limit retries.
  * @param rate_limit Quota the calling session last saw, updated in place.
  * A request belonging to no session passes nullptr and relies on Retry-After.
+ * @param policy Severity for failed requests.
  * @return CPR response object.
  */
 cpr::Response Get(const cpr::Url &url,
                   const std::optional<cpr::Bearer> &bearer_token,
                   const cpr::ConnectionPool &connection_pool,
                   std::chrono::milliseconds timeout = std::chrono::hours{1},
-                  Rate_limit_budget *rate_limit = nullptr);
+                  Rate_limit_budget *rate_limit = nullptr,
+                  ERROR_LOG_POLICY policy = ERROR_LOG_POLICY::LOG_AS_ERROR);
 
 /// @brief Perform an HTTP POST request with a JSON content type and body.
 ///
@@ -113,16 +115,8 @@ cpr::Response Post(const cpr::Url &url,
 std::string Diagnostic_text(const std::string &text,
                             const std::optional<cpr::Bearer> &bearer);
 
-/**
- * @brief Classify an HTTP response and log diagnostic fields.
- * @param response The complete HTTP response.
- * @param bearer The credential used for this request, if any.
- * @param error_log_policy Severity for failed requests.
- * @return The mapped QDMI status code.
- */
-QDMI_STATUS Handle_response(
-    const cpr::Response &response, const std::optional<cpr::Bearer> &bearer,
-    ERROR_LOG_POLICY error_log_policy = ERROR_LOG_POLICY::LOG_AS_ERROR);
+/// Map the transport error or HTTP status to a QDMI status.
+QDMI_STATUS Handle_response(const cpr::Response &response);
 
 namespace internal {
 /// Resolve CURL_CA_BUNDLE, then SSL_CERT_FILE, then a readable Linux system

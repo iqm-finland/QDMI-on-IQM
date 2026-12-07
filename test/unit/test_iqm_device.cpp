@@ -2698,11 +2698,18 @@ private:
   iqm::LOG_LEVEL previous_level_;
 };
 
-TEST_F(DeviceJobMockTest,
+TEST_F(DeviceIntegrationMockTest,
        BackendFailureMessagesAreLoggedWhenRetrievingOrPolling) {
+  constexpr char token[] = "mock-credential";
+  ASSERT_EQ(
+      IQM_QDMI_device_session_set_parameter(
+          session, QDMI_DEVICE_SESSION_PARAMETER_TOKEN, sizeof(token), token),
+      QDMI_SUCCESS);
+  queue_successful_initialization();
+  ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
   const auto *const failed_response = R"({"id":"job-123","status":"failed",
     "errors":[null,{}, {"message":42},
-      {"message":"Could not send job to the QC"}]})";
+      {"message":"Could not send job to the QC"},{"message":"Rejected mock-credential"}]})";
   for (const auto poll : {false, true}) {
     const ScopedLogCapture log_capture;
     http_stub.queue_get(200, poll ? R"({"id":"job-123","status":"waiting"})"
@@ -2723,6 +2730,8 @@ TEST_F(DeviceJobMockTest,
     EXPECT_NE(log_capture.str().find(
                   R"(Job job-123 failed: "Could not send job to the QC")"),
               std::string::npos);
+    EXPECT_NE(log_capture.str().find("[redacted]"), std::string::npos);
+    EXPECT_EQ(log_capture.str().find(token), std::string::npos);
     IQM_QDMI_device_job_free(retrieved_job);
   }
 }
