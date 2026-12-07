@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Run dependent circuits in an IQM reservation on Slurm and recover an
+  interrupted reservation from a new allocation ([#347]) ([**@marcelwa**])
 - ✨ Add support for IQM Iteration Mode. Reserve a quantum computer and submit
   circuits to it through QDMI jobs ([#326]) ([**@marcelwa**])
 - ✨ Name IQM-specific QDMI parameters, properties, and results in
@@ -422,6 +424,7 @@ Compatible with QDMI `v1.3.0`.
 [#377]: https://github.com/iqm-finland/QDMI-on-IQM/pull/377
 [#368]: https://github.com/iqm-finland/QDMI-on-IQM/pull/368
 [#355]: https://github.com/iqm-finland/QDMI-on-IQM/pull/355
+[#347]: https://github.com/iqm-finland/QDMI-on-IQM/pull/347
 [#341]: https://github.com/iqm-finland/QDMI-on-IQM/pull/341
 [#334]: https://github.com/iqm-finland/QDMI-on-IQM/pull/334
 [#333]: https://github.com/iqm-finland/QDMI-on-IQM/pull/333

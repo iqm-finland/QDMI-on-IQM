@@ -85,3 +85,7 @@ if(BUILD_IQM_QDMI_TESTS)
   include(GoogleTest)
   add_subdirectory(test)
 endif()
+
+if(PROJECT_IS_TOP_LEVEL)
+  add_subdirectory(examples/slurm)
+endif()
