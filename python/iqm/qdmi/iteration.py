@@ -26,15 +26,14 @@ from typing import TYPE_CHECKING, Final
 
 from mqt.core.qdmi import Job, ProgramFormat
 
+from . import JOB_PARAMETER_RESERVATION_ID
+
 if TYPE_CHECKING:
     from collections.abc import Generator
 
     from mqt.core.qdmi import Device
 
 __all__ = ["JOB_PARAMETER_RESERVATION_ID", "PROGRAM_FORMAT_RESERVATION", "reservation"]
-
-#: Reservation UUID passed to a circuit job.
-JOB_PARAMETER_RESERVATION_ID: Final = "custom2"
 
 #: JSON request to create an IQM reservation.
 PROGRAM_FORMAT_RESERVATION: Final = ProgramFormat.CUSTOM1

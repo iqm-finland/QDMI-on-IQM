@@ -52,8 +52,8 @@ To join an existing reservation, pass its UUID to
 [MQT Core directly](python_package.md#querying-the-device-directly), import
 `reservation` and `JOB_PARAMETER_RESERVATION_ID` from `iqm.qdmi.iteration`. The
 context `with reservation(device, max_duration_seconds=60) as reservation_id:`
-yields the UUID to pass as `**{JOB_PARAMETER_RESERVATION_ID: reservation_id}` on
-each circuit submission.
+yields the UUID for each circuit submission. Pass it under the keyword key
+`JOB_PARAMETER_RESERVATION_ID`, which is also available from `iqm.qdmi`.
 
 If cleanup fails, keep the UUID from the error for [recovery](#handle-failures).
 If the workload also raised an exception, its cleanup details appear in a note

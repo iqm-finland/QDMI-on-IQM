@@ -17,6 +17,8 @@
 
 """Python wrapper for exposing the IQM QDMI device library."""
 
+from typing import Final
+
 from ._paths import IQM_QDMI_CATALOG_PATH, IQM_QDMI_CMAKE_DIR, IQM_QDMI_INCLUDE_DIR, IQM_QDMI_LIBRARY_PATH
 
 __all__ = [
@@ -26,10 +28,14 @@ __all__ = [
     "IQM_QDMI_INCLUDE_DIR",
     "IQM_QDMI_LIBRARY_PATH",
     "IQM_QDMI_PREFIX",
+    "JOB_PARAMETER_RESERVATION_ID",
 ]
 
 IQM_QDMI_DEVICE_ID = "iqm.default"
 IQM_QDMI_PREFIX = "IQM"
+
+#: Reservation UUID passed to a circuit job.
+JOB_PARAMETER_RESERVATION_ID: Final = "custom2"
 
 
 def __dir__() -> list[str]:
