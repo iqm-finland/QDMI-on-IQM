@@ -38,9 +38,10 @@ Authentication defaults to `IQM_TOKEN` or `IQM_TOKENS_FILE`. Pass `token`,
 listed in the [Qiskit guide](qiskit.md); named devices use their manifest
 settings.
 
-Use `job_parameters={"custom1": json.dumps(options)}` for IQM run-request
-fields. The native device validates these fields and rejects shot-discarding
-heralding; see [IQM run-request options](qiskit.md#iqm-run-request-options).
+Use `JOB_PARAMETER_RUN_REQUEST_OPTIONS` from `iqm.qdmi.constants` as the key in
+`job_parameters` and pass `json.dumps(options)` as its value. The native device
+validates these fields and rejects shot-discarding heralding. See the
+[IQM run-request options](qiskit.md#iqm-run-request-options).
 
 ## Run a QNode
 

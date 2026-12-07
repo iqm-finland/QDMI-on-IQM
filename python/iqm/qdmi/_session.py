@@ -25,6 +25,11 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from . import IQM_QDMI_DEVICE_ID
+from .constants import (
+    SESSION_PARAMETER_CALIBRATION_SET_ID,
+    SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS,
+    SESSION_PARAMETER_QUANTUM_COMPUTER_ID,
+)
 
 if TYPE_CHECKING:
     from mqt.core.typing import QDMISessionParameters
@@ -56,7 +61,7 @@ def session_parameters(
         "base_url": base_url or None,
         "token": token or os.getenv("IQM_TOKEN") or None,
         "auth_file": Path(tokens_file_value) if tokens_file_value is not None else None,
-        "custom1": qc_id or None,
-        "custom2": qc_alias or None,
-        "custom4": calibration_id,
+        SESSION_PARAMETER_QUANTUM_COMPUTER_ID: qc_id or None,
+        SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS: qc_alias or None,
+        SESSION_PARAMETER_CALIBRATION_SET_ID: calibration_id,
     }
