@@ -1676,8 +1676,9 @@ TEST_F(DeviceJobMockTest, MultiProgramResultsPreserveInputOrderAndRetrieval) {
     std::array<size_t, 2> counts{};
     ASSERT_EQ(IQM_QDMI_device_job_get_results(
                   retrieved_job, index, QDMI_JOB_RESULT_HIST_VALUES,
-                  sizeof(counts), counts.data(), nullptr),
+                  sizeof(counts), counts.data(), &size),
               QDMI_SUCCESS);
+    EXPECT_EQ(size, index == 0 ? sizeof(counts) : sizeof(counts[0]));
     EXPECT_EQ(counts[0], index == 0 ? 1U : 2U);
     if (index == 0) {
       EXPECT_EQ(counts[1], 2U);
@@ -3487,6 +3488,7 @@ TEST_F(DeviceTest, CalibrationSelectorValidatesInput) {
   for (const auto *invalid_uuid : {
            "f0fb4be5/e913-4a04-8c94-18d1bd842def",
            "f0fb4be5-e913-4a04-8c94-18d1bd842dez",
+           "F0FB4BE5-E913-4A04-8C94-18D1BD842DEF",
        }) {
     EXPECT_EQ(IQM_QDMI_device_session_set_parameter(
                   session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4,

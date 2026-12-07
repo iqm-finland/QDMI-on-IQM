@@ -268,6 +268,13 @@ TEST(HttpClientTest, OpaqueErrorsLogOnlyResponseMetadata) {
   EXPECT_EQ(logs.find("private body"), std::string::npos);
 }
 
+TEST(HttpClientTest, ReportsTransportTimeoutEvenAfterReceivingHeaders) {
+  cpr::Response response;
+  response.status_code = 200;
+  response.error.code = cpr::ErrorCode::OPERATION_TIMEDOUT;
+  EXPECT_EQ(iqm::http::Handle_response(response, std::nullopt), QDMI_ERROR_TIMEOUT);
+}
+
 TEST(HttpClientTest, GetReturnsFatalWhenRequestFails) {
   const LoggerCapture logger_capture;
   iqm::test_support::HttpStub http_stub;
