@@ -26,8 +26,6 @@ from typing import TYPE_CHECKING
 try:
     from mqt.core.plugins.qiskit.backend import QDMIBackend
     from mqt.core.plugins.qiskit.exceptions import CircuitValidationError
-    from mqt.core.qdmi import CustomProperty  # ruff: ignore[unused-import] - compatibility with direct imports
-    from mqt.core.qdmi.builtin_driver import open_device
     from typing_extensions import override
 except ImportError as e:
     msg = (
@@ -36,10 +34,9 @@ except ImportError as e:
     )
     raise ImportError(msg) from e
 
-from . import IQM_QDMI_DEVICE_ID
-from ._session import session_parameters
-from .constants import DEVICE_PROPERTY_CALIBRATION_SET_ID
-from .parameters import JOB_PARAMETER_RUN_REQUEST_OPTIONS
+from . import IQM_QDMI_DEVICE_ID, open_device
+from .constants import DeviceProperty
+from .parameters import JobParameter
 
 if TYPE_CHECKING:
     import os
@@ -124,7 +121,7 @@ class IQMBackend(QDMIBackend):
         if request_options.get("heralding_mode") == "zeros":
             msg = "IQM heralding_mode='zeros' is unsupported because it may discard shots."
             raise CircuitValidationError(msg)
-        return {JOB_PARAMETER_RUN_REQUEST_OPTIONS: payload}
+        return {JobParameter.RUN_REQUEST_OPTIONS: payload}
 
     def __init__(
         self,
@@ -157,16 +154,13 @@ class IQMBackend(QDMIBackend):
             device_id = device_id or IQM_QDMI_DEVICE_ID
             device = open_device(
                 device_id,
-                **session_parameters(
-                    device_id,
-                    base_url=base_url,
-                    token=token,
-                    tokens_file=tokens_file,
-                    qc_id=qc_id,
-                    qc_alias=qc_alias,
-                    calibration_set_id=calibration_set_id,
-                    request_timeout_ms=request_timeout_ms,
-                ),
+                base_url=base_url,
+                token=token,
+                tokens_file=tokens_file,
+                qc_id=qc_id,
+                qc_alias=qc_alias,
+                calibration_set_id=calibration_set_id,
+                request_timeout_ms=request_timeout_ms,
             )
         super().__init__(device=device, provider=provider, device_id=device_id)
 
@@ -177,7 +171,7 @@ class IQMBackend(QDMIBackend):
         Raises:
             RuntimeError: If the device does not report a calibration UUID.
         """
-        calibration_id = self.device.query_custom_property(DEVICE_PROPERTY_CALIBRATION_SET_ID, str)
+        calibration_id = self.device.query_custom_property(DeviceProperty.CALIBRATION_SET_ID, str)
         if calibration_id is None:
             msg = "The IQM device did not report its calibration set ID."
             raise RuntimeError(msg)

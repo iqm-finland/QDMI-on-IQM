@@ -12,8 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
-- ✨ Name IQM-specific QDMI values in `iqm.qdmi.constants` ([#388])
-  ([**@marcelwa**])
+- ✨ Name IQM-specific QDMI values and open IQM sessions with named Python
+  arguments ([#388]) ([**@marcelwa**])
 - ✨ Name IQM-specific QDMI parameters, properties, and results in
   `iqm-qdmi-device/constants.h` ([#384]) ([**@marcelwa**])
 - ✨ Report full connectivity and operation applicability through standard QDMI

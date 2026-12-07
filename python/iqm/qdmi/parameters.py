@@ -19,21 +19,24 @@
 
 from typing import Final
 
-__all__ = [
-    "JOB_PARAMETER_RUN_REQUEST_OPTIONS",
-    "SESSION_PARAMETER_CALIBRATION_SET_ID",
-    "SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS",
-    "SESSION_PARAMETER_QUANTUM_COMPUTER_ID",
-]
+__all__ = ["JobParameter", "SessionParameter"]
 
-#: Quantum computer ID for the session.
-SESSION_PARAMETER_QUANTUM_COMPUTER_ID: Final = "custom1"
 
-#: Quantum computer alias for the session.
-SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS: Final = "custom2"
+class SessionParameter:
+    """IQM-specific QDMI session keywords."""
 
-#: Calibration set UUID for the session.
-SESSION_PARAMETER_CALIBRATION_SET_ID: Final = "custom4"
+    #: Quantum computer ID for the session.
+    QUANTUM_COMPUTER_ID: Final = "custom1"
 
-#: JSON-encoded circuit run options.
-JOB_PARAMETER_RUN_REQUEST_OPTIONS: Final = "custom1"
+    #: Quantum computer alias for the session.
+    QUANTUM_COMPUTER_ALIAS: Final = "custom2"
+
+    #: Calibration set UUID for the session.
+    CALIBRATION_SET_ID: Final = "custom4"
+
+
+class JobParameter:
+    """IQM-specific QDMI job keywords."""
+
+    #: JSON-encoded circuit run options.
+    RUN_REQUEST_OPTIONS: Final = "custom1"

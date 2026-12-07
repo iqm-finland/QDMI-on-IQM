@@ -24,15 +24,59 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from . import IQM_QDMI_DEVICE_ID
-from .parameters import (
-    SESSION_PARAMETER_CALIBRATION_SET_ID,
-    SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS,
-    SESSION_PARAMETER_QUANTUM_COMPUTER_ID,
-)
+from .parameters import SessionParameter
 
 if TYPE_CHECKING:
+    from mqt.core.qdmi import Device
     from mqt.core.typing import QDMISessionParameters
+
+IQM_QDMI_DEVICE_ID = "iqm.default"
+
+
+def open_device(
+    device_id: str = IQM_QDMI_DEVICE_ID,
+    *,
+    base_url: str | None = None,
+    token: str | None = None,
+    tokens_file: str | os.PathLike[str] | None = None,
+    qc_id: str | None = None,
+    qc_alias: str | None = None,
+    calibration_set_id: str | UUID | None = None,
+    request_timeout_ms: int | None = None,
+) -> Device:
+    """Open an IQM device session through MQT Core.
+
+    The default device reads IQM environment settings for its endpoint and
+    quantum computer. Named devices use their manifest settings by default.
+
+    Args:
+        device_id: Stable ID from the installed IQM catalogue.
+        base_url: IQM service endpoint.
+        token: Authentication token. Defaults to ``IQM_TOKEN``.
+        tokens_file: Authentication file. Defaults to ``IQM_TOKENS_FILE``.
+        qc_id: Quantum computer ID.
+        qc_alias: Quantum computer alias.
+        calibration_set_id: Calibration UUID used by the session.
+        request_timeout_ms: Timeout in milliseconds for each transport request.
+
+    Returns:
+        The opened QDMI device.
+    """
+    from mqt.core.qdmi import builtin_driver  # ruff:ignore[import-outside-top-level] MQT Core is optional.
+
+    return builtin_driver.open_device(
+        device_id,
+        **session_parameters(
+            device_id,
+            base_url=base_url,
+            token=token,
+            tokens_file=tokens_file,
+            qc_id=qc_id,
+            qc_alias=qc_alias,
+            calibration_set_id=calibration_set_id,
+            request_timeout_ms=request_timeout_ms,
+        ),
+    )
 
 
 def session_parameters(
@@ -62,8 +106,8 @@ def session_parameters(
         "base_url": base_url or None,
         "token": token or os.getenv("IQM_TOKEN") or None,
         "auth_file": Path(tokens_file_value) if tokens_file_value is not None else None,
-        SESSION_PARAMETER_QUANTUM_COMPUTER_ID: qc_id or None,
-        SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS: qc_alias or None,
-        SESSION_PARAMETER_CALIBRATION_SET_ID: calibration_id,
+        SessionParameter.QUANTUM_COMPUTER_ID: qc_id or None,
+        SessionParameter.QUANTUM_COMPUTER_ALIAS: qc_alias or None,
+        SessionParameter.CALIBRATION_SET_ID: calibration_id,
         "request_timeout_ms": request_timeout_ms,
     }

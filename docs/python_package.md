@@ -218,32 +218,25 @@ print("Counts:", counts)
 ## Querying the Device Directly
 
 The Qiskit backend covers circuit execution, but a QDMI device also answers
-questions about itself. MQT Core discovers the installed device manifest without
-importing device implementation code or loading the device library. Open its
-stable ID {py:data}`~iqm.qdmi.IQM_QDMI_DEVICE_ID` through the MQT Core QDMI
-driver:
+questions about itself. Use {py:func}`iqm.qdmi.open_device` to open a session
+through MQT Core with IQM keyword arguments:
 
 ```{code-cell} ipython3
 :tags: [skip-execution]
 
-from mqt.core.qdmi import builtin_driver as qdmi_driver
+from iqm.qdmi import open_device
 
-from iqm.qdmi import IQM_QDMI_DEVICE_ID
-from iqm.qdmi.parameters import SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS
-
-device = qdmi_driver.open_device(
-    IQM_QDMI_DEVICE_ID,
-    token="…",
-    **{SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS: "emerald"},
-)
-
+device = open_device(token="…", qc_alias="emerald")
 print(device.status())
 print(device.supported_program_formats())
 ```
 
-Use `iqm.qdmi.parameters` for session and job keyword names without importing
-MQT Core. The `iqm.qdmi.constants` module also exposes property and result
-aliases.
+Pass a catalogue ID as the first argument to use a named device. When building
+parameter dictionaries for the generic QDMI driver, use `SessionParameter` and
+`JobParameter` from `iqm.qdmi.parameters`. Import `DeviceProperty`,
+`JobProperty`, and `JobResult` from `iqm.qdmi.constants` to query IQM-specific
+values. For example, use `DeviceProperty.CALIBRATION_SET_ID` with
+`device.query_custom_property(..., str)`.
 
 Set the standard HTTP timeout in milliseconds with `request_timeout_ms`. See
 [session configuration](usage.md#session-configuration).

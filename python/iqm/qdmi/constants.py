@@ -17,36 +17,35 @@
 
 """Aliases for IQM-specific QDMI values.
 
-Parameter aliases name keyword arguments for MQT Core. Format, property, and
-result aliases are MQT Core enum members.
+Parameter aliases name keyword arguments for MQT Core. Property and result
+aliases are MQT Core enum members.
 """
 
 from typing import Final
 
 from mqt.core.qdmi import CustomProperty
 
-from .parameters import (
-    JOB_PARAMETER_RUN_REQUEST_OPTIONS,
-    SESSION_PARAMETER_CALIBRATION_SET_ID,
-    SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS,
-    SESSION_PARAMETER_QUANTUM_COMPUTER_ID,
-)
+from .parameters import JobParameter, SessionParameter
 
-__all__ = [
-    "DEVICE_PROPERTY_CALIBRATION_SET_ID",
-    "JOB_PARAMETER_RUN_REQUEST_OPTIONS",
-    "JOB_PROPERTY_CALIBRATION_SET_ID",
-    "JOB_RESULT_CALIBRATION_SET_ID",
-    "SESSION_PARAMETER_CALIBRATION_SET_ID",
-    "SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS",
-    "SESSION_PARAMETER_QUANTUM_COMPUTER_ID",
-]
+__all__ = ["DeviceProperty", "JobParameter", "JobProperty", "JobResult", "SessionParameter"]
 
-#: Calibration set UUID used by the session.
-DEVICE_PROPERTY_CALIBRATION_SET_ID: Final = CustomProperty.CUSTOM1
 
-#: Calibration set UUID used by the job.
-JOB_PROPERTY_CALIBRATION_SET_ID: Final = CustomProperty.CUSTOM1
+class DeviceProperty:
+    """IQM-specific QDMI device properties."""
 
-#: New calibration set UUID returned by a calibration job.
-JOB_RESULT_CALIBRATION_SET_ID: Final = CustomProperty.CUSTOM1
+    #: Calibration set UUID used by the session.
+    CALIBRATION_SET_ID: Final = CustomProperty.CUSTOM1
+
+
+class JobProperty:
+    """IQM-specific QDMI job properties."""
+
+    #: Calibration set UUID used by the job.
+    CALIBRATION_SET_ID: Final = CustomProperty.CUSTOM1
+
+
+class JobResult:
+    """IQM-specific QDMI job results."""
+
+    #: New calibration set UUID returned by a calibration job.
+    CALIBRATION_SET_ID: Final = CustomProperty.CUSTOM1

@@ -15,19 +15,46 @@
 #
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-"""Check the published aliases against the MQT Core values they name."""
+"""Test IQM's named parameters and values against MQT Core."""
 
-from mqt.core.qdmi import CustomProperty
+from __future__ import annotations
 
-from iqm.qdmi import constants
+from typing import TYPE_CHECKING
+from unittest.mock import Mock
+from uuid import UUID
+
+from mqt.core.qdmi import CustomProperty, builtin_driver
+
+from iqm.qdmi import IQM_QDMI_DEVICE_ID, constants, open_device
+from iqm.qdmi.parameters import JobParameter, SessionParameter
+
+if TYPE_CHECKING:
+    import pytest
+
+
+def test_open_device_accepts_named_iqm_keywords(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The IQM opener forwards named selectors and the standard timeout to the driver."""
+    driver = Mock()
+    monkeypatch.setattr(builtin_driver, "open_device", driver)
+    monkeypatch.setenv("IQM_QC_ID", "environment-id")
+    calibration_set_id = UUID("00000000-0000-0000-0000-000000000001")
+
+    device = open_device(qc_alias="emerald", calibration_set_id=calibration_set_id, request_timeout_ms=250)
+
+    assert device is driver.return_value
+    assert driver.call_args.args == (IQM_QDMI_DEVICE_ID,)
+    assert driver.call_args.kwargs["custom1"] is None
+    assert driver.call_args.kwargs["custom2"] == "emerald"
+    assert driver.call_args.kwargs["custom4"] == str(calibration_set_id)
+    assert driver.call_args.kwargs["request_timeout_ms"] == 250
 
 
 def test_custom_aliases() -> None:
     """Keep the original keyword keys and enum members behind the names."""
-    assert constants.SESSION_PARAMETER_QUANTUM_COMPUTER_ID == "custom1"
-    assert constants.SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS == "custom2"
-    assert constants.SESSION_PARAMETER_CALIBRATION_SET_ID == "custom4"
-    assert constants.JOB_PARAMETER_RUN_REQUEST_OPTIONS == "custom1"
-    assert constants.DEVICE_PROPERTY_CALIBRATION_SET_ID is CustomProperty.CUSTOM1
-    assert constants.JOB_PROPERTY_CALIBRATION_SET_ID is CustomProperty.CUSTOM1
-    assert constants.JOB_RESULT_CALIBRATION_SET_ID is CustomProperty.CUSTOM1
+    assert SessionParameter.QUANTUM_COMPUTER_ID == "custom1"
+    assert SessionParameter.QUANTUM_COMPUTER_ALIAS == "custom2"
+    assert SessionParameter.CALIBRATION_SET_ID == "custom4"
+    assert JobParameter.RUN_REQUEST_OPTIONS == "custom1"
+    assert constants.DeviceProperty.CALIBRATION_SET_ID is CustomProperty.CUSTOM1
+    assert constants.JobProperty.CALIBRATION_SET_ID is CustomProperty.CUSTOM1
+    assert constants.JobResult.CALIBRATION_SET_ID is CustomProperty.CUSTOM1
