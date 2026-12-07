@@ -19,6 +19,8 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
 from uuid import UUID
@@ -30,6 +32,22 @@ from iqm.qdmi.parameters import JobParameter, SessionParameter
 
 if TYPE_CHECKING:
     import pytest
+
+
+def test_parameter_aliases_import_without_mqt_core() -> None:
+    """Keep the package and its parameter names available without MQT Core."""
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import sys; sys.modules['mqt'] = None; "
+                "from iqm.qdmi import open_device; "
+                "from iqm.qdmi.parameters import JobParameter, SessionParameter"
+            ),
+        ],
+        check=True,
+    )
 
 
 def test_open_device_accepts_named_iqm_keywords(monkeypatch: pytest.MonkeyPatch) -> None:
