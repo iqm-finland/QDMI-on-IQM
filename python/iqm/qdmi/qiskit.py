@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING
 try:
     from mqt.core.plugins.qiskit.backend import QDMIBackend
     from mqt.core.plugins.qiskit.exceptions import CircuitValidationError
+    from mqt.core.qdmi import CustomProperty  # ruff: ignore[unused-import] - compatibility with direct imports
     from mqt.core.qdmi.builtin_driver import open_device
     from typing_extensions import override
 except ImportError as e:
@@ -37,7 +38,8 @@ except ImportError as e:
 
 from . import IQM_QDMI_DEVICE_ID
 from ._session import session_parameters
-from .constants import DEVICE_PROPERTY_CALIBRATION_SET_ID, JOB_PARAMETER_RUN_REQUEST_OPTIONS
+from .constants import DEVICE_PROPERTY_CALIBRATION_SET_ID
+from .parameters import JOB_PARAMETER_RUN_REQUEST_OPTIONS
 
 if TYPE_CHECKING:
     import os

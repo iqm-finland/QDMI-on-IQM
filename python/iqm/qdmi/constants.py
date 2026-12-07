@@ -25,6 +25,14 @@ from typing import Final
 
 from mqt.core.qdmi import CustomProperty
 
+from .parameters import (
+    JOB_PARAMETER_RUN_REQUEST_OPTIONS,
+    SESSION_PARAMETER_CALIBRATION_SET_ID,
+    SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS,
+    SESSION_PARAMETER_QUANTUM_COMPUTER_ID,
+    SESSION_PARAMETER_REQUEST_TIMEOUT,
+)
+
 __all__ = [
     "DEVICE_PROPERTY_CALIBRATION_SET_ID",
     "JOB_PARAMETER_RUN_REQUEST_OPTIONS",
@@ -35,21 +43,6 @@ __all__ = [
     "SESSION_PARAMETER_QUANTUM_COMPUTER_ID",
     "SESSION_PARAMETER_REQUEST_TIMEOUT",
 ]
-
-#: Quantum computer ID for the session.
-SESSION_PARAMETER_QUANTUM_COMPUTER_ID: Final = "custom1"
-
-#: Quantum computer alias for the session.
-SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS: Final = "custom2"
-
-#: HTTP request timeout in milliseconds.
-SESSION_PARAMETER_REQUEST_TIMEOUT: Final = "custom3"
-
-#: Calibration set UUID for the session.
-SESSION_PARAMETER_CALIBRATION_SET_ID: Final = "custom4"
-
-#: JSON-encoded circuit run options.
-JOB_PARAMETER_RUN_REQUEST_OPTIONS: Final = "custom1"
 
 #: Calibration set UUID used by the session.
 DEVICE_PROPERTY_CALIBRATION_SET_ID: Final = CustomProperty.CUSTOM1

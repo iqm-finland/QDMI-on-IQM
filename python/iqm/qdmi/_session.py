@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from . import IQM_QDMI_DEVICE_ID
-from .constants import (
+from .parameters import (
     SESSION_PARAMETER_CALIBRATION_SET_ID,
     SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS,
     SESSION_PARAMETER_QUANTUM_COMPUTER_ID,

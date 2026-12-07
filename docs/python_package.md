@@ -229,7 +229,7 @@ driver:
 from mqt.core.qdmi import builtin_driver as qdmi_driver
 
 from iqm.qdmi import IQM_QDMI_DEVICE_ID
-from iqm.qdmi.constants import SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS
+from iqm.qdmi.parameters import SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS
 
 device = qdmi_driver.open_device(
     IQM_QDMI_DEVICE_ID,
@@ -241,8 +241,9 @@ print(device.status())
 print(device.supported_program_formats())
 ```
 
-The `iqm.qdmi.constants` module provides names for IQM-specific session and job
-parameters, properties, and results.
+Use `iqm.qdmi.parameters` for session and job keyword names without importing
+MQT Core. The `iqm.qdmi.constants` module also exposes property and result
+aliases.
 
 ### Queue Length and Queue Position
 

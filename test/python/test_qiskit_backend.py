@@ -28,7 +28,6 @@ from uuid import UUID
 
 import pytest
 from mqt.core.mlir import CompiledProgram
-from mqt.core.qdmi import CustomProperty
 from qiskit.circuit import QuantumCircuit
 from qiskit.compiler import transpile
 from qiskit.quantum_info import SparsePauliOp
@@ -337,7 +336,7 @@ def test_iqm_backend_reports_effective_calibration(monkeypatch: pytest.MonkeyPat
     device.query_custom_property.return_value = "f0fb4be5-e913-4a04-8c94-18d1bd842def"
     monkeypatch.setattr(IQMBackend, "device", property(lambda _: device))
     assert backend.calibration_set_id == "f0fb4be5-e913-4a04-8c94-18d1bd842def"
-    device.query_custom_property.assert_called_once_with(CustomProperty.CUSTOM1, str)
+    device.query_custom_property.assert_called_once_with(iqm_qiskit.CustomProperty.CUSTOM1, str)
     device.query_custom_property.return_value = None
     with pytest.raises(RuntimeError, match="did not report"):
         _ = backend.calibration_set_id
