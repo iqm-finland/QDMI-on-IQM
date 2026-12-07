@@ -50,9 +50,10 @@ when your code raises an exception. The original `backend` runs on demand.
 To join an existing reservation, pass its UUID to
 `backend.run(compiled, reservation_id=reservation_id)`. If you use
 [MQT Core directly](python_package.md#querying-the-device-directly), import
-`reservation` from `iqm.qdmi.iteration`. The context
-`with reservation(device, max_duration_seconds=60) as reservation_id:` yields
-the UUID to pass as `custom2=reservation_id` on each circuit submission.
+`reservation` and `JOB_PARAMETER_RESERVATION_ID` from `iqm.qdmi.iteration`. The
+context `with reservation(device, max_duration_seconds=60) as reservation_id:`
+yields the UUID to pass as `**{JOB_PARAMETER_RESERVATION_ID: reservation_id}` on
+each circuit submission.
 
 If cleanup fails, keep the UUID from the error for [recovery](#handle-failures).
 If the workload also raised an exception, its cleanup details appear in a note
@@ -138,10 +139,12 @@ In Python, reopen the same target and retrieve the job by its saved UUID. Check
 its format before canceling, since circuit jobs can also be retrieved by ID.
 
 ```python
-from mqt.core.qdmi import Job, ProgramFormat
+from mqt.core.qdmi import Job
+
+from iqm.qdmi.iteration import PROGRAM_FORMAT_RESERVATION
 
 job = backend.device.retrieve_job_by_id(reservation_id)
-if job.program_format != ProgramFormat.CUSTOM1:
+if job.program_format != PROGRAM_FORMAT_RESERVATION:
     raise ValueError(f"{reservation_id} does not identify an IQM reservation")
 status = job.check()
 if status not in (Job.Status.DONE, Job.Status.CANCELED, Job.Status.FAILED):
