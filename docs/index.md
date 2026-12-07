@@ -28,14 +28,6 @@ alongside a Python wrapper for straightforward installation via `pip` or `uv`.
 | Stand up IQM access on a Slurm cluster as an administrator       | [Administrator Guide](admin_guide.md)                      |
 | Contribute to the project                                        | [Contributing](contributing.md)                            |
 
-## API Reference
-
-The generated API references cover both the C/C++ API and the Python package:
-the {doc}`C/C++ API reference <capi/index>` documents all public QDMI functions
-and types exposed by the library, while the
-{doc}`Python API reference <api/iqm/qdmi/index>` covers the `iqm-qdmi` package
-including the Qiskit backend and its sampler and estimator primitives.
-
 ```{toctree}
 :maxdepth: 1
 :caption: User Guide
@@ -73,8 +65,8 @@ security
 
 ```{toctree}
 :maxdepth: 1
-:caption: API Reference
+:caption: API reference
 
-capi/index
-api/iqm/qdmi/index
+C/C++ API reference <c-cpp-api>
+Python API reference <python-api/iqm/qdmi/index>
 ```

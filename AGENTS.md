@@ -6,6 +6,7 @@
 - Build: `cmake --build --preset release`
 - Run offline tests: `ctest --preset release`
 - Run a single unit test binary: `./build/release/test/unit/unit_tests`
+- Check installation with `cmake -P test/install.cmake`.
 - Run live tests only when explicitly intended:
   `ctest --test-dir build/release -L live --output-on-failure`
 - For debug builds, replace the `release` preset with `debug`.
@@ -45,7 +46,7 @@ explicit invocation, valid credentials, and an appropriate target.
 ### C++
 
 - C++20
-- CMake 3.24+
+- CMake 3.28+
 - `FetchContent` for dependency management in `cmake/ExternalDependencies.cmake`
 - GoogleTest for tests in `test/unit/` and `test/integration/`
 - `clang-format` and `clang-tidy` configured by `.clang-format` and
@@ -88,7 +89,8 @@ explicit invocation, valid credentials, and an appropriate target.
   noteworthy user-facing changes.
 - MUST format changelog entries with the pull request reference and every
   contributing author, for example `([#123]) ([**@username**])`, and define the
-  corresponding links at the bottom of `CHANGELOG.md`.
+  corresponding links at the bottom of `CHANGELOG.md`. Omit the trailing period
+  after the contributor links.
 - MUST keep each changelog entry focused on one user-visible change. Split
   independent changes even when they share a pull request.
 - Fold follow-ups into an existing `[Unreleased]` entry only when they describe
@@ -108,18 +110,24 @@ explicit invocation, valid credentials, and an appropriate target.
 
 - Agents MAY create, submit, and edit pull requests and MAY comment on pull
   requests when doing so is part of the requested task.
+
 - When the repository provides a GitHub pull request template, agents MUST use
   and follow that template when creating or editing a pull request.
+
 - Every agent-authored or agent-edited text submitted to a pull request MUST
   begin with the following disclaimer:
 
   `🤖 *AI text below* 🤖`
+
 - This requirement applies to pull request descriptions, review bodies, inline
   review comments, issue-style comments, replies, and other agent-produced text
   bodies. Pull request titles are exempt and MUST NOT include the disclaimer.
+
 - Put the disclaimer on the first line of every applicable text body.
+
 - When editing existing human-authored text, preserve the original content and
   add the disclaimer at the very beginning of the edited field.
+
 - The disclaimer MUST be visible in the submitted text; do not hide it in an
   HTML comment, metadata field, attachment, or linked document.
 

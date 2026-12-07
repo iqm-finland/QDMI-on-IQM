@@ -17,7 +17,10 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 # /// script
-# dependencies = ["nox"]
+# dependencies = [
+#   "nox>=2026.10.20",
+#   "mqt-nox~=1.0.2",
+# ]
 # ///
 
 """Nox sessions."""
@@ -25,96 +28,40 @@
 from __future__ import annotations
 
 import argparse
-import contextlib
 import os
-import shutil
-import tempfile
 from pathlib import Path
-from typing import TYPE_CHECKING
 
+import mqt.nox
 import nox
 
-if TYPE_CHECKING:
-    from collections.abc import Generator, Sequence
-
-nox.needs_version = ">=2026.04.10"
+nox.needs_version = ">=2026.10.20"
 nox.options.default_venv_backend = "uv"
 
 PYTHON_ALL_VERSIONS = ["3.11", "3.12", "3.13", "3.14", "3.15"]
-
-if os.environ.get("CI", None):
-    nox.options.error_on_missing_interpreters = True
-
-
-@contextlib.contextmanager
-def preserve_lockfile() -> Generator[None]:
-    """Preserve the lockfile by moving it to a temporary directory."""
-    with tempfile.TemporaryDirectory() as temp_dir_name:
-        shutil.move("uv.lock", f"{temp_dir_name}/uv.lock")
-        try:
-            yield
-        finally:
-            shutil.move(f"{temp_dir_name}/uv.lock", "uv.lock")
 
 
 @nox.session(reuse_venv=True, default=True)
 def lint(session: nox.Session) -> None:
     """Run the linter."""
-    if shutil.which("prek") is None:
-        session.install("prek")
-
-    session.run("prek", "run", "--all-files", *session.posargs, external=True)
-
-
-def _run_tests(
-    session: nox.Session,
-    *,
-    install_args: Sequence[str] = (),
-    extra_command: Sequence[str] = (),
-    pytest_run_args: Sequence[str] = (),
-    live: bool = False,
-) -> None:
-    env = {"UV_PROJECT_ENVIRONMENT": session.virtualenv.location}
-    if not live:
-        env.update(IQM_TOKEN="", IQM_TOKENS_FILE="")
-
-    if extra_command:
-        session.run(*extra_command, env=env)
-
-    session.run(
-        "uv",
-        "run",
-        "--no-dev",
-        "--group",
-        "test",
-        *install_args,
-        "pytest",
-        *pytest_run_args,
-        *session.posargs,
-        "-m",
-        "live" if live else "not live",
-        "--cov-config=pyproject.toml",
-        env=env,
-    )
+    mqt.nox.lint(session)
 
 
 @nox.session(python=PYTHON_ALL_VERSIONS, reuse_venv=True, default=True)
 def tests(session: nox.Session) -> None:
     """Run the test suite."""
-    _run_tests(session)
+    session.env.update(IQM_TOKEN="", IQM_TOKENS_FILE="")
+    # Keep live tests opt-in even when the caller provides a marker expression.
+    session.posargs.extend(["-m", "not live"])
+    mqt.nox.tests(session)
 
 
 @nox.session(python=PYTHON_ALL_VERSIONS, reuse_venv=True, venv_backend="uv", default=True)
 def minimums(session: nox.Session) -> None:
     """Test the minimum versions of dependencies."""
-    with preserve_lockfile():
-        _run_tests(
-            session,
-            install_args=["--resolution=lowest-direct"],
-            pytest_run_args=["-Wdefault"],
-        )
-        env = {"UV_PROJECT_ENVIRONMENT": session.virtualenv.location}
-        session.run("uv", "tree", "--frozen", env=env)
+    session.env.update(IQM_TOKEN="", IQM_TOKENS_FILE="")
+    # Keep live tests opt-in even when the caller provides a marker expression.
+    session.posargs.extend(["-m", "not live"])
+    mqt.nox.minimums(session)
 
 
 @nox.session(name="live-tests", python="3.14", reuse_venv=True, default=False)
@@ -124,7 +71,8 @@ def live_tests(session: nox.Session) -> None:
         session.error("Live tests require IQM credentials")
     if not any(os.environ.get(name) for name in ("IQM_QUANTUM_COMPUTER", "IQM_QC_ALIAS", "IQM_QC_ID")):
         session.error("live-tests requires an explicit IQM backend")
-    _run_tests(session, live=True, pytest_run_args=("-n", "0"))
+    session.posargs.extend(["-m", "live", "-n", "0"])
+    mqt.nox.tests(session)
 
 
 @nox.session(python=["3.13"], reuse_venv=True)
@@ -183,56 +131,8 @@ def examples(session: nox.Session) -> None:
 
 @nox.session(python="3.14", reuse_venv=True)
 def docs(session: nox.Session) -> None:
-    """Build documentation.
-
-    Pass ``--live`` to execute provider-backed notebooks.
-    """
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--live", action="store_true", help="Execute provider-backed notebook examples")
-    parser.add_argument("-b", dest="builder", default="html", help="Build target (default: html)")
-    args, posargs = parser.parse_known_args(session.posargs)
-
-    serve = args.builder == "html" and session.interactive
-    if serve:
-        session.install("sphinx-autobuild")
-    env = {"UV_PROJECT_ENVIRONMENT": session.virtualenv.location}
-    if shutil.which("cmake") is None:
-        session.install("cmake")
-    if shutil.which("ninja") is None:
-        session.install("ninja")
-    session.run(
-        "uv",
-        "sync",
-        "--inexact",
-        "--no-dev",
-        "--group",
-        "build",
-        "--group",
-        "docs",
-        "--no-build-isolation-package",
-        "iqm-qdmi",
-        "--reinstall-package",
-        "iqm-qdmi",
-        "--config-settings-package",
-        "iqm-qdmi:build-dir=build/docs",
-        "--config-settings-package",
-        "iqm-qdmi:cmake.define.BUILD_IQM_QDMI_DOCS=ON",
-        env=env,
-    )
-    session.run(
-        "uv",
-        "run",
-        "--no-sync",
-        "sphinx-autobuild" if serve else "sphinx-build",
-        "-n",
-        "-T",
-        "-W",
-        f"-b={args.builder}",
-        "docs",
-        f"docs/_build/{args.builder}",
-        *posargs,
-        env={**env, "IQM_QDMI_LIVE_DOCS": "1" if args.live else "0"},
-    )
+    """Build the documentation."""
+    mqt.nox.docs(session, sphinx_args=["-E", "-W"])
 
 
 if __name__ == "__main__":

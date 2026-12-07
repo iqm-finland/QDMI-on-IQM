@@ -19,7 +19,7 @@
 
 #include "reservation.hpp"
 
-#include "iqm_qdmi/custom.h"
+#include "iqm-qdmi-device/constants.h"
 #include "iqm_qdmi/device.h"
 
 #include <array>

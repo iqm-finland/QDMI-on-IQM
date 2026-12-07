@@ -17,16 +17,15 @@
 
 """Python wrapper for exposing the IQM QDMI device library."""
 
-from ._paths import IQM_QDMI_CMAKE_DIR, IQM_QDMI_INCLUDE_DIR, IQM_QDMI_LIBRARY_PATH
-from ._version import version as __version__
+from ._paths import IQM_QDMI_CATALOG_PATH, IQM_QDMI_CMAKE_DIR, IQM_QDMI_INCLUDE_DIR, IQM_QDMI_LIBRARY_PATH
 
 __all__ = [
+    "IQM_QDMI_CATALOG_PATH",
     "IQM_QDMI_CMAKE_DIR",
     "IQM_QDMI_DEVICE_ID",
     "IQM_QDMI_INCLUDE_DIR",
     "IQM_QDMI_LIBRARY_PATH",
     "IQM_QDMI_PREFIX",
-    "__version__",
 ]
 
 IQM_QDMI_DEVICE_ID = "iqm.default"
