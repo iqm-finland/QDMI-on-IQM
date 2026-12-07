@@ -94,6 +94,7 @@ def test_iqm_backend_supports_legacy_environment_aliases(monkeypatch: pytest.Mon
     """The former routing variables should remain supported aliases."""
     captured = _stub_backend_construction(monkeypatch)
     monkeypatch.setenv("IQM_SERVER_URL", "")
+    monkeypatch.delenv("IQM_QC_ID", raising=False)
     monkeypatch.setenv("IQM_QUANTUM_COMPUTER", "")
     monkeypatch.setenv("IQM_BASE_URL", "https://legacy.example")
     monkeypatch.setenv("IQM_QC_ALIAS", "legacy-qc-alias")

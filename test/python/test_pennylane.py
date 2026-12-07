@@ -34,6 +34,7 @@ if TYPE_CHECKING:
 def test_pennylane_session_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     """Both adapters use canonical endpoint defaults without changing named devices."""
     monkeypatch.setenv("IQM_SERVER_URL", "http://localhost:1234")
+    monkeypatch.delenv("IQM_QC_ID", raising=False)
     monkeypatch.setenv("IQM_QUANTUM_COMPUTER", "emerald:mock")
     monkeypatch.setenv("IQM_TOKEN", "test-token")
     with patch("mqt.core.plugins.pennylane.QDMIDevice.__init__", return_value=None) as init:
