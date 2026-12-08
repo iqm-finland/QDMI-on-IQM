@@ -28,7 +28,7 @@ from uuid import UUID
 
 import pytest
 from mqt.core.mlir import CompiledProgram
-from mqt.core.qdmi import CustomProperty, builtin_driver
+from mqt.core.qdmi import CustomProperty, CustomSessionParameter, builtin_driver
 from qiskit.circuit import QuantumCircuit
 from qiskit.compiler import transpile
 from qiskit.quantum_info import SparsePauliOp
@@ -85,9 +85,11 @@ def test_iqm_backend_uses_environment_defaults(monkeypatch: pytest.MonkeyPatch, 
         "base_url": "https://canonical.example",
         "token": environment_token,
         "auth_file": ENVIRONMENT_TOKENS_FILE,
-        "custom1": "environment-qc-id",
-        "custom2": "canonical-qc-alias",
-        "custom4": None,
+        "custom_parameters": {
+            CustomSessionParameter.CUSTOM1: "environment-qc-id",
+            CustomSessionParameter.CUSTOM2: "canonical-qc-alias",
+            CustomSessionParameter.CUSTOM4: None,
+        },
         "request_timeout_ms": None,
     }
 
@@ -103,7 +105,7 @@ def test_iqm_backend_supports_legacy_environment_aliases(monkeypatch: pytest.Mon
     IQMBackend()
 
     assert captured["session"]["base_url"] == "https://legacy.example"
-    assert captured["session"]["custom2"] == "legacy-qc-alias"
+    assert captured["session"]["custom_parameters"][CustomSessionParameter.CUSTOM2] == "legacy-qc-alias"
 
 
 def test_iqm_backend_prefers_explicit_arguments_over_environment(
@@ -133,10 +135,12 @@ def test_iqm_backend_prefers_explicit_arguments_over_environment(
         "base_url": "https://explicit.example",
         "token": explicit_token,
         "auth_file": EXPLICIT_TOKENS_FILE,
-        "custom1": "explicit-qc-id",
-        "custom2": "explicit-qc-alias",
         "request_timeout_ms": 750,
-        "custom4": None,
+        "custom_parameters": {
+            CustomSessionParameter.CUSTOM1: "explicit-qc-id",
+            CustomSessionParameter.CUSTOM2: "explicit-qc-alias",
+            CustomSessionParameter.CUSTOM4: None,
+        },
     }
 
 
@@ -168,8 +172,8 @@ def test_iqm_backend_explicit_selection_ignores_environment(
     IQMBackend(device_id=device_id, qc_id="", qc_alias=qc_alias)
 
     assert captured["opened_id"] == device_id
-    assert captured["session"]["custom1"] is None
-    assert captured["session"]["custom2"] == (qc_alias or None)
+    assert captured["session"]["custom_parameters"][CustomSessionParameter.CUSTOM1] is None
+    assert captured["session"]["custom_parameters"][CustomSessionParameter.CUSTOM2] == (qc_alias or None)
     if device_id != "iqm.default":
         assert captured["session"]["base_url"] is None
 
@@ -211,8 +215,8 @@ def test_iqm_backend_leaves_empty_environment_values_unset(monkeypatch: pytest.M
 
     assert captured["session"]["token"] is None
     assert captured["session"]["auth_file"] is None
-    assert captured["session"]["custom1"] is None
-    assert captured["session"]["custom2"] is None
+    assert captured["session"]["custom_parameters"][CustomSessionParameter.CUSTOM1] is None
+    assert captured["session"]["custom_parameters"][CustomSessionParameter.CUSTOM2] is None
 
 
 @pytest.mark.parametrize(
@@ -318,9 +322,9 @@ def test_iqm_backend_selects_calibration_before_target_creation(monkeypatch: pyt
     captured = _stub_backend_construction(monkeypatch)
     calibration_id = "f0fb4be5-e913-4a04-8c94-18d1bd842def"
     IQMBackend(calibration_set_id=calibration_id.upper())
-    assert captured["session"]["custom4"] == calibration_id
+    assert captured["session"]["custom_parameters"][CustomSessionParameter.CUSTOM4] == calibration_id
     IQMBackend(calibration_set_id=UUID(calibration_id))
-    assert captured["session"]["custom4"] == calibration_id
+    assert captured["session"]["custom_parameters"][CustomSessionParameter.CUSTOM4] == calibration_id
 
 
 @pytest.mark.parametrize("calibration_id", ["", "../default"])

@@ -15,28 +15,30 @@
 #
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-"""IQM-specific parameters whose values are MQT Core keyword names."""
+"""IQM-specific parameters whose values are MQT Core slot enums."""
 
 from enum import Enum
+
+from mqt.core.qdmi import CustomJobParameter, CustomSessionParameter
 
 __all__ = ["JobParameter", "SessionParameter"]
 
 
 class SessionParameter(Enum):
-    """IQM-specific QDMI session keywords."""
+    """IQM-specific QDMI session parameters."""
 
     #: Quantum computer ID for the session.
-    QUANTUM_COMPUTER_ID = "custom1"
+    QUANTUM_COMPUTER_ID = CustomSessionParameter.CUSTOM1
 
     #: Quantum computer alias for the session.
-    QUANTUM_COMPUTER_ALIAS = "custom2"
+    QUANTUM_COMPUTER_ALIAS = CustomSessionParameter.CUSTOM2
 
     #: Calibration set UUID for the session.
-    CALIBRATION_SET_ID = "custom4"
+    CALIBRATION_SET_ID = CustomSessionParameter.CUSTOM4
 
 
 class JobParameter(Enum):
-    """IQM-specific QDMI job keywords."""
+    """IQM-specific QDMI job parameters."""
 
     #: JSON-encoded circuit run options.
-    RUN_REQUEST_OPTIONS = "custom1"
+    RUN_REQUEST_OPTIONS = CustomJobParameter.CUSTOM1

@@ -47,8 +47,8 @@ class IQMDevice(QDMIDevice):
         qc_alias: Quantum computer alias.
         calibration_set_id: Calibration UUID used for compilation and execution.
         request_timeout_ms: Timeout in milliseconds for each transport request.
-        job_parameters: QDMI job settings, including IQM run options under
-            ``JobParameter.RUN_REQUEST_OPTIONS.value`` from ``iqm.qdmi.parameters``.
+        job_parameters: QDMI job settings. To pass IQM run options, use
+            ``JobParameter.RUN_REQUEST_OPTIONS.value`` in ``custom_parameters``.
 
     Endpoint and computer environment defaults apply to ``iqm.default``.
     Named devices use their manifest settings unless explicitly overridden.

@@ -121,7 +121,7 @@ class IQMBackend(QDMIBackend):
         if request_options.get("heralding_mode") == "zeros":
             msg = "IQM heralding_mode='zeros' is unsupported because it may discard shots."
             raise CircuitValidationError(msg)
-        return {JobParameter.RUN_REQUEST_OPTIONS.value: payload}
+        return {"custom_parameters": {JobParameter.RUN_REQUEST_OPTIONS.value: payload}}
 
     def __init__(
         self,

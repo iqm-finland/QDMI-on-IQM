@@ -25,7 +25,6 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from ._paths import IQM_QDMI_DEVICE_ID
-from .parameters import SessionParameter
 
 if TYPE_CHECKING:
     from mqt.core.qdmi import Device
@@ -94,6 +93,8 @@ def session_parameters(
     Returns:
         QDMI parameters; named devices retain their manifest endpoint and selector.
     """
+    from .parameters import SessionParameter  # ruff:ignore[import-outside-top-level] MQT Core is optional.
+
     calibration_id = str(UUID(str(calibration_set_id))) if calibration_set_id is not None else None
     if device_id == IQM_QDMI_DEVICE_ID:
         base_url = base_url or os.getenv("IQM_SERVER_URL") or os.getenv("IQM_BASE_URL")
@@ -105,8 +106,10 @@ def session_parameters(
         "base_url": base_url or None,
         "token": token or os.getenv("IQM_TOKEN") or None,
         "auth_file": Path(tokens_file_value) if tokens_file_value is not None else None,
-        SessionParameter.QUANTUM_COMPUTER_ID.value: qc_id or None,
-        SessionParameter.QUANTUM_COMPUTER_ALIAS.value: qc_alias or None,
-        SessionParameter.CALIBRATION_SET_ID.value: calibration_id,
+        "custom_parameters": {
+            SessionParameter.QUANTUM_COMPUTER_ID.value: qc_id or None,
+            SessionParameter.QUANTUM_COMPUTER_ALIAS.value: qc_alias or None,
+            SessionParameter.CALIBRATION_SET_ID.value: calibration_id,
+        },
         "request_timeout_ms": request_timeout_ms,
     }

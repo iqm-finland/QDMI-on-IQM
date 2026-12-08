@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 from uuid import UUID
 
-from mqt.core.qdmi import CustomProperty, builtin_driver
+from mqt.core.qdmi import CustomJobParameter, CustomProperty, CustomSessionParameter, builtin_driver
 
 from iqm.qdmi import IQM_QDMI_DEVICE_ID, constants, open_device
 from iqm.qdmi.parameters import JobParameter, SessionParameter
@@ -35,17 +35,13 @@ if TYPE_CHECKING:
     import pytest
 
 
-def test_parameter_aliases_import_without_mqt_core() -> None:
-    """Keep the package and its parameter names available without MQT Core."""
+def test_package_imports_without_mqt_core() -> None:
+    """Keep the base package importable without MQT Core."""
     subprocess.run(
         [
             sys.executable,
             "-c",
-            (
-                "import sys; sys.modules['mqt'] = None; "
-                "from iqm.qdmi import open_device; "
-                "from iqm.qdmi.parameters import JobParameter, SessionParameter"
-            ),
+            ("import sys; sys.modules['mqt'] = None; from iqm.qdmi import open_device"),
         ],
         check=True,
     )
@@ -62,9 +58,11 @@ def test_open_device_accepts_named_iqm_keywords(monkeypatch: pytest.MonkeyPatch)
 
     assert device is driver.return_value
     assert driver.call_args.args == (IQM_QDMI_DEVICE_ID,)
-    assert driver.call_args.kwargs["custom1"] is None
-    assert driver.call_args.kwargs["custom2"] == "emerald"
-    assert driver.call_args.kwargs["custom4"] == str(calibration_set_id)
+    assert driver.call_args.kwargs["custom_parameters"] == {
+        CustomSessionParameter.CUSTOM1: None,
+        CustomSessionParameter.CUSTOM2: "emerald",
+        CustomSessionParameter.CUSTOM4: str(calibration_set_id),
+    }
     assert driver.call_args.kwargs["request_timeout_ms"] == 250
 
 
@@ -72,10 +70,10 @@ def test_custom_aliases() -> None:
     """Expose distinct IQM enum members with the original driver values."""
     assert issubclass(SessionParameter, Enum)
     assert issubclass(JobParameter, Enum)
-    assert SessionParameter.QUANTUM_COMPUTER_ID.value == "custom1"
-    assert SessionParameter.QUANTUM_COMPUTER_ALIAS.value == "custom2"
-    assert SessionParameter.CALIBRATION_SET_ID.value == "custom4"
-    assert JobParameter.RUN_REQUEST_OPTIONS.value == "custom1"
+    assert SessionParameter.QUANTUM_COMPUTER_ID.value is CustomSessionParameter.CUSTOM1
+    assert SessionParameter.QUANTUM_COMPUTER_ALIAS.value is CustomSessionParameter.CUSTOM2
+    assert SessionParameter.CALIBRATION_SET_ID.value is CustomSessionParameter.CUSTOM4
+    assert JobParameter.RUN_REQUEST_OPTIONS.value is CustomJobParameter.CUSTOM1
     assert SessionParameter.QUANTUM_COMPUTER_ID != JobParameter.RUN_REQUEST_OPTIONS
     assert issubclass(constants.DeviceProperty, Enum)
     assert issubclass(constants.JobProperty, Enum)

@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pennylane as qml
+from mqt.core.qdmi import CustomSessionParameter
 
 from iqm.qdmi.pennylane import IQMDevice
 
@@ -40,17 +41,20 @@ def test_pennylane_session_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
         IQMDevice(wires=2)
         parameters = init.call_args.kwargs["session_parameters"]
         assert parameters["base_url"] == "http://localhost:1234"
-        assert parameters["custom2"] == "emerald:mock"
+        assert parameters["custom_parameters"][CustomSessionParameter.CUSTOM2] == "emerald:mock"
         assert parameters["token"] == "test-token"  # ruff:ignore[hardcoded-password-string] Fake session token.
         IQMDevice(device_id="iqm.sirius.mock", wires=2)
         assert init.call_args.kwargs["session_parameters"]["base_url"] is None
-        assert init.call_args.kwargs["session_parameters"]["custom2"] is None
+        assert init.call_args.kwargs["session_parameters"]["custom_parameters"][CustomSessionParameter.CUSTOM2] is None
 
 
 def test_pennylane_entrypoint() -> None:
     """The installed entry point delegates compilation and execution to MQT Core."""
     # Limit the DDSIM session to the two wires used by the circuit.
-    with patch("iqm.qdmi.pennylane.session_parameters", return_value={"custom1": "2"}):
+    with patch(
+        "iqm.qdmi.pennylane.session_parameters",
+        return_value={"custom_parameters": {CustomSessionParameter.CUSTOM1: "2"}},
+    ):
         device = qml.device("iqm.qdmi", device_id="mqt.ddsim.default", wires=2)
     assert isinstance(device, IQMDevice)
     assert device.qdmi_device.qubits_num() == 2
