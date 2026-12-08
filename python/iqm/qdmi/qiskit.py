@@ -121,7 +121,7 @@ class IQMBackend(QDMIBackend):
         if request_options.get("heralding_mode") == "zeros":
             msg = "IQM heralding_mode='zeros' is unsupported because it may discard shots."
             raise CircuitValidationError(msg)
-        return {JobParameter.RUN_REQUEST_OPTIONS: payload}
+        return {JobParameter.RUN_REQUEST_OPTIONS.value: payload}
 
     def __init__(
         self,
@@ -171,7 +171,7 @@ class IQMBackend(QDMIBackend):
         Raises:
             RuntimeError: If the device does not report a calibration UUID.
         """
-        calibration_id = self.device.query_custom_property(DeviceProperty.CALIBRATION_SET_ID, str)
+        calibration_id = self.device.query_custom_property(DeviceProperty.CALIBRATION_SET_ID.value, str)
         if calibration_id is None:
             msg = "The IQM device did not report its calibration set ID."
             raise RuntimeError(msg)

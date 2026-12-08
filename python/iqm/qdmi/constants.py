@@ -15,13 +15,12 @@
 #
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-"""Aliases for IQM-specific QDMI values.
+"""Enumerations for IQM-specific QDMI values.
 
-Parameter aliases name keyword arguments for MQT Core. Property and result
-aliases are MQT Core enum members.
+Use a member's value when calling MQT Core directly.
 """
 
-from typing import Final
+from enum import Enum
 
 from mqt.core.qdmi import CustomProperty
 
@@ -30,22 +29,22 @@ from .parameters import JobParameter, SessionParameter
 __all__ = ["DeviceProperty", "JobParameter", "JobProperty", "JobResult", "SessionParameter"]
 
 
-class DeviceProperty:
+class DeviceProperty(Enum):
     """IQM-specific QDMI device properties."""
 
     #: Calibration set UUID used by the session.
-    CALIBRATION_SET_ID: Final = CustomProperty.CUSTOM1
+    CALIBRATION_SET_ID = CustomProperty.CUSTOM1
 
 
-class JobProperty:
+class JobProperty(Enum):
     """IQM-specific QDMI job properties."""
 
     #: Calibration set UUID used by the job.
-    CALIBRATION_SET_ID: Final = CustomProperty.CUSTOM1
+    CALIBRATION_SET_ID = CustomProperty.CUSTOM1
 
 
-class JobResult:
+class JobResult(Enum):
     """IQM-specific QDMI job results."""
 
     #: New calibration set UUID returned by a calibration job.
-    CALIBRATION_SET_ID: Final = CustomProperty.CUSTOM1
+    CALIBRATION_SET_ID = CustomProperty.CUSTOM1

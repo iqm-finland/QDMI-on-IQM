@@ -232,11 +232,11 @@ print(device.supported_program_formats())
 ```
 
 Pass a catalogue ID as the first argument to use a named device. When building
-parameter dictionaries for the generic QDMI driver, use `SessionParameter` and
-`JobParameter` from `iqm.qdmi.parameters`. Import `DeviceProperty`,
-`JobProperty`, and `JobResult` from `iqm.qdmi.constants` to query IQM-specific
-values. For example, use `DeviceProperty.CALIBRATION_SET_ID` with
-`device.query_custom_property(..., str)`.
+parameter dictionaries for the generic QDMI driver, use the `.value` of a
+`SessionParameter` or `JobParameter` member from `iqm.qdmi.parameters` as the
+keyword key. Import `DeviceProperty`, `JobProperty`, and `JobResult` from
+`iqm.qdmi.constants` to query IQM-specific values. For example, call
+`device.query_custom_property(DeviceProperty.CALIBRATION_SET_ID.value, str)`.
 
 Set the standard HTTP timeout in milliseconds with `request_timeout_ms`. See
 [session configuration](usage.md#session-configuration).

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from enum import Enum
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
 from uuid import UUID
@@ -68,11 +69,17 @@ def test_open_device_accepts_named_iqm_keywords(monkeypatch: pytest.MonkeyPatch)
 
 
 def test_custom_aliases() -> None:
-    """Keep the original keyword keys and enum members behind the names."""
-    assert SessionParameter.QUANTUM_COMPUTER_ID == "custom1"
-    assert SessionParameter.QUANTUM_COMPUTER_ALIAS == "custom2"
-    assert SessionParameter.CALIBRATION_SET_ID == "custom4"
-    assert JobParameter.RUN_REQUEST_OPTIONS == "custom1"
-    assert constants.DeviceProperty.CALIBRATION_SET_ID is CustomProperty.CUSTOM1
-    assert constants.JobProperty.CALIBRATION_SET_ID is CustomProperty.CUSTOM1
-    assert constants.JobResult.CALIBRATION_SET_ID is CustomProperty.CUSTOM1
+    """Expose distinct IQM enum members with the original driver values."""
+    assert issubclass(SessionParameter, Enum)
+    assert issubclass(JobParameter, Enum)
+    assert SessionParameter.QUANTUM_COMPUTER_ID.value == "custom1"
+    assert SessionParameter.QUANTUM_COMPUTER_ALIAS.value == "custom2"
+    assert SessionParameter.CALIBRATION_SET_ID.value == "custom4"
+    assert JobParameter.RUN_REQUEST_OPTIONS.value == "custom1"
+    assert SessionParameter.QUANTUM_COMPUTER_ID != JobParameter.RUN_REQUEST_OPTIONS
+    assert issubclass(constants.DeviceProperty, Enum)
+    assert issubclass(constants.JobProperty, Enum)
+    assert issubclass(constants.JobResult, Enum)
+    assert constants.DeviceProperty.CALIBRATION_SET_ID.value is CustomProperty.CUSTOM1
+    assert constants.JobProperty.CALIBRATION_SET_ID.value is CustomProperty.CUSTOM1
+    assert constants.JobResult.CALIBRATION_SET_ID.value is CustomProperty.CUSTOM1
