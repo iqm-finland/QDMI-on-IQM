@@ -115,7 +115,12 @@ def test_installed_manifest() -> None:
 
 
 def test_package_imports_without_mqt_core() -> None:
-    """Keep the opener importable in a base installation."""
+    """Keep the session and job helpers importable in a base installation."""
     subprocess.run(
-        [sys.executable, "-c", "import sys; sys.modules['mqt'] = None; from iqm.qdmi import open_device"], check=True
+        [
+            sys.executable,
+            "-c",
+            "import sys; sys.modules['mqt'] = None; from iqm.qdmi import job_parameters, open_device",
+        ],
+        check=True,
     )

@@ -38,11 +38,19 @@ Authentication defaults to `IQM_TOKEN` or `IQM_TOKENS_FILE`. Pass `token`,
 listed in the [Qiskit guide](qiskit.md); named devices use their manifest
 settings.
 
-To pass IQM run options, set
-`job_parameters={JobParameter.RUN_REQUEST_OPTIONS: json.dumps(options)}` with
-`JobParameter` from `iqm.qdmi.constants`. The native device validates these
-fields and rejects shot-discarding heralding. See the
-[IQM run-request options](qiskit.md#iqm-run-request-options).
+Build IQM job parameters from a Python mapping:
+
+```python
+from iqm.qdmi import job_parameters
+
+device = qp.device(
+    "iqm.qdmi",
+    wires=2,
+    job_parameters=job_parameters(run_request_options={"active_reset_cycles": 2}),
+)
+```
+
+See the [IQM run-request options](qiskit.md#iqm-run-request-options).
 
 ## Run a QNode
 

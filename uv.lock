@@ -931,8 +931,8 @@ test = [
 
 [package.metadata]
 requires-dist = [
-    { name = "mqt-core", extras = ["pennylane"], marker = "extra == 'pennylane'", git = "https://github.com/munich-quantum-toolkit/core.git?rev=0a4de301c9157dd5dc9df07c703078382800826a" },
-    { name = "mqt-core", extras = ["qiskit"], marker = "extra == 'qiskit'", git = "https://github.com/munich-quantum-toolkit/core.git?rev=0a4de301c9157dd5dc9df07c703078382800826a" },
+    { name = "mqt-core", extras = ["pennylane"], marker = "extra == 'pennylane'", git = "https://github.com/munich-quantum-toolkit/core.git?rev=fb7c8160603f796dd7536f7bffd0d8cbcf643bf4" },
+    { name = "mqt-core", extras = ["qiskit"], marker = "extra == 'qiskit'", git = "https://github.com/munich-quantum-toolkit/core.git?rev=fb7c8160603f796dd7536f7bffd0d8cbcf643bf4" },
     { name = "numpy", marker = "python_full_version >= '3.13' and extra == 'qiskit'", specifier = ">=2.1" },
     { name = "numpy", marker = "python_full_version >= '3.14' and extra == 'qiskit'", specifier = ">=2.3.2" },
     { name = "numpy", marker = "python_full_version >= '3.15' and extra == 'qiskit'", specifier = ">=2.5.2" },
@@ -946,8 +946,8 @@ provides-extras = ["pennylane", "qiskit"]
 build = [{ name = "scikit-build-core", specifier = ">=1.1" }]
 dev = [
     { name = "coverage", specifier = ">=7.15.4" },
-    { name = "mqt-core", extras = ["pennylane"], git = "https://github.com/munich-quantum-toolkit/core.git?rev=0a4de301c9157dd5dc9df07c703078382800826a" },
-    { name = "mqt-core", extras = ["qiskit"], git = "https://github.com/munich-quantum-toolkit/core.git?rev=0a4de301c9157dd5dc9df07c703078382800826a" },
+    { name = "mqt-core", extras = ["pennylane"], git = "https://github.com/munich-quantum-toolkit/core.git?rev=fb7c8160603f796dd7536f7bffd0d8cbcf643bf4" },
+    { name = "mqt-core", extras = ["qiskit"], git = "https://github.com/munich-quantum-toolkit/core.git?rev=fb7c8160603f796dd7536f7bffd0d8cbcf643bf4" },
     { name = "mqt-nox", specifier = "~=1.0.2" },
     { name = "nox", specifier = ">=2026.10.20" },
     { name = "numpy", specifier = ">=2.1" },
@@ -968,8 +968,8 @@ docs = [
     { name = "cmake", specifier = ">=3.28" },
     { name = "furo", specifier = ">=2025.12.19" },
     { name = "mqt-bench", specifier = ">=2.2.2" },
-    { name = "mqt-core", extras = ["pennylane"], git = "https://github.com/munich-quantum-toolkit/core.git?rev=0a4de301c9157dd5dc9df07c703078382800826a" },
-    { name = "mqt-core", extras = ["qiskit"], git = "https://github.com/munich-quantum-toolkit/core.git?rev=0a4de301c9157dd5dc9df07c703078382800826a" },
+    { name = "mqt-core", extras = ["pennylane"], git = "https://github.com/munich-quantum-toolkit/core.git?rev=fb7c8160603f796dd7536f7bffd0d8cbcf643bf4" },
+    { name = "mqt-core", extras = ["qiskit"], git = "https://github.com/munich-quantum-toolkit/core.git?rev=fb7c8160603f796dd7536f7bffd0d8cbcf643bf4" },
     { name = "myst-nb", specifier = ">=1.4" },
     { name = "numpy", specifier = ">=2.1" },
     { name = "numpy", marker = "python_full_version >= '3.13'", specifier = ">=2.1" },
@@ -985,7 +985,7 @@ docs = [
     { name = "typing-extensions", specifier = ">=4.14" },
 ]
 qiskit = [
-    { name = "mqt-core", extras = ["qiskit"], git = "https://github.com/munich-quantum-toolkit/core.git?rev=0a4de301c9157dd5dc9df07c703078382800826a" },
+    { name = "mqt-core", extras = ["qiskit"], git = "https://github.com/munich-quantum-toolkit/core.git?rev=fb7c8160603f796dd7536f7bffd0d8cbcf643bf4" },
     { name = "numpy", specifier = ">=2.1" },
     { name = "numpy", marker = "python_full_version >= '3.13'", specifier = ">=2.1" },
     { name = "numpy", marker = "python_full_version >= '3.14'", specifier = ">=2.3.2" },
@@ -996,8 +996,8 @@ qiskit = [
 ]
 test = [
     { name = "coverage", specifier = ">=7.15.4" },
-    { name = "mqt-core", extras = ["pennylane"], git = "https://github.com/munich-quantum-toolkit/core.git?rev=0a4de301c9157dd5dc9df07c703078382800826a" },
-    { name = "mqt-core", extras = ["qiskit"], git = "https://github.com/munich-quantum-toolkit/core.git?rev=0a4de301c9157dd5dc9df07c703078382800826a" },
+    { name = "mqt-core", extras = ["pennylane"], git = "https://github.com/munich-quantum-toolkit/core.git?rev=fb7c8160603f796dd7536f7bffd0d8cbcf643bf4" },
+    { name = "mqt-core", extras = ["qiskit"], git = "https://github.com/munich-quantum-toolkit/core.git?rev=fb7c8160603f796dd7536f7bffd0d8cbcf643bf4" },
     { name = "numpy", specifier = ">=2.1" },
     { name = "numpy", marker = "python_full_version >= '3.13'", specifier = ">=2.1" },
     { name = "numpy", marker = "python_full_version >= '3.14'", specifier = ">=2.3.2" },
@@ -1314,7 +1314,7 @@ wheels = [
 [[package]]
 name = "mqt-core"
 version = "4.3.0.dev0"
-source = { git = "https://github.com/munich-quantum-toolkit/core.git?rev=0a4de301c9157dd5dc9df07c703078382800826a#0a4de301c9157dd5dc9df07c703078382800826a" }
+source = { git = "https://github.com/munich-quantum-toolkit/core.git?rev=fb7c8160603f796dd7536f7bffd0d8cbcf643bf4#fb7c8160603f796dd7536f7bffd0d8cbcf643bf4" }
 dependencies = [
     { name = "nanobind-backend" },
     { name = "typing-extensions" },

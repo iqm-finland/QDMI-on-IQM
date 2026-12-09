@@ -235,8 +235,12 @@ Pass a catalogue ID as the first argument to use a named device. To call MQT
 Core directly, pass the IQM slot names from `iqm.qdmi.constants`. Use
 `SessionParameter` keys in
 `builtin_driver.open_device(..., custom_parameters=...)` and `JobParameter` keys
-in `device.submit_job(..., custom_parameters=...)`. Use `DeviceProperty`,
-`JobProperty`, and `JobResult` to query IQM values. For example, call
+in `device.submit_job(..., custom_parameters=...)`. For IQM run options,
+{py:func}`iqm.qdmi.job_parameters` builds that mapping from keyword arguments.
+For example, pass
+`custom_parameters=job_parameters(run_request_options={"active_reset_cycles": 2})`.
+Use `DeviceProperty`, `JobProperty`, and `JobResult` to query IQM values. For
+example, call
 `device.query_custom_property(DeviceProperty.CALIBRATION_SET_ID, str)`.
 
 Set the standard HTTP timeout in milliseconds with `request_timeout_ms`. See

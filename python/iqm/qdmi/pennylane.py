@@ -48,7 +48,7 @@ class IQMDevice(QDMIDevice):
         calibration_set_id: Calibration UUID used for compilation and execution.
         request_timeout_ms: Timeout in milliseconds for each transport request.
         job_parameters: QDMI job settings keyed by slot. To pass IQM run options,
-            use ``JobParameter.RUN_REQUEST_OPTIONS``.
+            use :func:`iqm.qdmi.job_parameters`.
 
     Endpoint and computer environment defaults apply to ``iqm.default``.
     Named devices use their manifest settings unless explicitly overridden.

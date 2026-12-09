@@ -27,6 +27,7 @@ from mqt.core.mlir import CompiledProgram, submit_program
 from mqt.core.plugins.qiskit import CircuitValidationError
 from qiskit.circuit import QuantumCircuit
 
+from iqm.qdmi import job_parameters
 from iqm.qdmi.constants import JobParameter, JobProperty
 from iqm.qdmi.qiskit import IQMBackend
 
@@ -47,7 +48,16 @@ def test_reject_invalid_run_request_options(
     ):
         with pytest.raises(CircuitValidationError, match=error):
             offline_backend.run(QuantumCircuit(1), run_request_options=value)
+    offline_backend.options.update_options(unmapped=True)
+    with pytest.raises(CircuitValidationError, match="unexpected keyword argument 'unmapped'"):
+        offline_backend.run(QuantumCircuit(1))
     assert not offline_submissions
+
+
+def test_omitted_and_empty_run_options() -> None:
+    """An explicit empty JSON object occupies the slot; omission leaves it unset."""
+    assert job_parameters() == {}
+    assert job_parameters(run_request_options={}) == {JobParameter.RUN_REQUEST_OPTIONS: "{}"}
 
 
 def test_run_request_defaults_and_overrides(
@@ -95,7 +105,7 @@ def test_direct_submission_uses_the_selected_calibration(
         compiled,
         target=backend.device,
         num_shots=7,
-        custom_parameters={JobParameter.RUN_REQUEST_OPTIONS: '{"active_reset_cycles": 2}'},
+        custom_parameters=job_parameters(run_request_options={"active_reset_cycles": 2}),
     )
 
     assert job.query_custom_property(JobProperty.CALIBRATION_SET_ID, str) == calibration_set_id

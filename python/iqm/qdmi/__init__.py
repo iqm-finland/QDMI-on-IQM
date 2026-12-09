@@ -17,6 +17,12 @@
 
 """Python wrapper for exposing the IQM QDMI device library."""
 
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping
+from typing import TYPE_CHECKING
+
 from ._paths import (
     IQM_QDMI_CATALOG_PATH,
     IQM_QDMI_CMAKE_DIR,
@@ -26,6 +32,9 @@ from ._paths import (
 )
 from ._session import open_device
 
+if TYPE_CHECKING:
+    from mqt.core.qdmi import CustomJobParameter
+
 __all__ = [
     "IQM_QDMI_CATALOG_PATH",
     "IQM_QDMI_CMAKE_DIR",
@@ -33,6 +42,7 @@ __all__ = [
     "IQM_QDMI_INCLUDE_DIR",
     "IQM_QDMI_LIBRARY_PATH",
     "IQM_QDMI_PREFIX",
+    "job_parameters",
     "open_device",
 ]
 
@@ -41,3 +51,40 @@ IQM_QDMI_PREFIX = "IQM"
 
 def __dir__() -> list[str]:
     return __all__
+
+
+def job_parameters(*, run_request_options: Mapping[str, object] | None = None) -> dict[CustomJobParameter, str]:
+    """Build the custom parameters for an IQM job.
+
+    Args:
+        run_request_options: IQM run-request fields. ``None`` omits the slot.
+            An empty mapping sends an empty JSON object.
+
+    Returns:
+        The encoded parameters for direct submission or an SDK adapter.
+
+    Raises:
+        TypeError: If run_request_options is not a mapping.
+        ValueError: If the fields override job data, contain invalid JSON values,
+            or request shot-discarding heralding.
+    """
+    if run_request_options is None:
+        return {}
+    if not isinstance(run_request_options, Mapping):
+        msg = "'run_request_options' must be a JSON object"
+        raise TypeError(msg)
+    if reserved := [key for key in ("calibration_set_id", "circuits", "shots") if key in run_request_options]:
+        msg = f"'run_request_options' cannot override {', '.join(reserved)}"
+        raise ValueError(msg)
+    if run_request_options.get("heralding_mode") == "zeros":
+        msg = "IQM heralding_mode='zeros' is unsupported because it may discard shots."
+        raise ValueError(msg)
+    try:
+        payload = json.dumps(dict(run_request_options), allow_nan=False)
+    except (TypeError, ValueError, OverflowError, RecursionError) as exc:
+        msg = "'run_request_options' must contain finite JSON-compatible values"
+        raise ValueError(msg) from exc
+
+    from .constants import JobParameter  # ruff:ignore[import-outside-top-level] MQT Core is optional.
+
+    return {JobParameter.RUN_REQUEST_OPTIONS: payload}

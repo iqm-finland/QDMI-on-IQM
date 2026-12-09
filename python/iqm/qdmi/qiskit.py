@@ -19,8 +19,6 @@
 
 from __future__ import annotations
 
-import json
-from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 try:
@@ -34,11 +32,13 @@ except ImportError as e:
     )
     raise ImportError(msg) from e
 
-from . import IQM_QDMI_DEVICE_ID, open_device
-from .constants import DeviceProperty, JobParameter
+from . import IQM_QDMI_DEVICE_ID, job_parameters, open_device
+from .constants import DeviceProperty
 
 if TYPE_CHECKING:
     import os
+    from collections.abc import Mapping
+    from typing import Any
     from uuid import UUID
 
     from mqt.core.plugins.qiskit.provider import QDMIProvider
@@ -92,7 +92,7 @@ class IQMBackend(QDMIBackend):
         return options
 
     @override
-    def _job_parameters(self, options: Mapping[str, object]) -> dict[CustomJobParameter, str]:
+    def _job_parameters(self, options: Mapping[str, Any]) -> dict[CustomJobParameter, str]:
         """Serialize the run-request mapping into the IQM job parameter.
 
         Returns:
@@ -102,24 +102,10 @@ class IQMBackend(QDMIBackend):
             CircuitValidationError: The options contain reserved fields,
                 invalid JSON values, or shot-discarding heralding.
         """
-        request_options = options.get("run_request_options")
-        if request_options is None:
-            return {}
-        if not isinstance(request_options, Mapping):
-            msg = "'run_request_options' must be a JSON object"
-            raise CircuitValidationError(msg)
-        if reserved := [key for key in ("calibration_set_id", "circuits", "shots") if key in request_options]:
-            msg = f"'run_request_options' cannot override {', '.join(reserved)}"
-            raise CircuitValidationError(msg)
         try:
-            payload = json.dumps(dict(request_options), allow_nan=False)
-        except (TypeError, ValueError, OverflowError, RecursionError) as exc:
-            msg = "'run_request_options' must contain finite JSON-compatible values"
-            raise CircuitValidationError(msg) from exc
-        if request_options.get("heralding_mode") == "zeros":
-            msg = "IQM heralding_mode='zeros' is unsupported because it may discard shots."
-            raise CircuitValidationError(msg)
-        return {JobParameter.RUN_REQUEST_OPTIONS: payload}
+            return job_parameters(**options)
+        except (TypeError, ValueError) as exc:
+            raise CircuitValidationError(str(exc)) from exc
 
     def __init__(
         self,
