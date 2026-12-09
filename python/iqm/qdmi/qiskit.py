@@ -42,7 +42,8 @@ if TYPE_CHECKING:
     from uuid import UUID
 
     from mqt.core.plugins.qiskit.provider import QDMIProvider
-    from mqt.core.qdmi import CustomJobParameter, Device
+    from mqt.core.qdmi import Device
+    from mqt.core.typing import QDMIJobParameters
     from qiskit.providers import Options
 
 __all__ = ["IQMBackend"]
@@ -92,7 +93,7 @@ class IQMBackend(QDMIBackend):
         return options
 
     @override
-    def _job_parameters(self, options: Mapping[str, Any]) -> dict[CustomJobParameter, str]:
+    def _job_parameters(self, options: Mapping[str, Any]) -> QDMIJobParameters:
         """Serialize the run-request mapping into the IQM job parameter.
 
         Returns:
