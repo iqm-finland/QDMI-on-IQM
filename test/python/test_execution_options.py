@@ -20,7 +20,7 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import pytest
 from mqt.core.mlir import CompiledProgram, submit_program
@@ -28,36 +28,26 @@ from mqt.core.plugins.qiskit import CircuitValidationError
 from qiskit.circuit import QuantumCircuit
 
 from iqm.qdmi.constants import JobParameter, JobProperty
-
-if TYPE_CHECKING:
-    from iqm.qdmi.qiskit import IQMBackend
+from iqm.qdmi.qiskit import IQMBackend
 
 
-@pytest.mark.parametrize(
-    "value",
-    [
-        [],
-        {"circuits": []},
-        {"shots": 2},
-        {"calibration_set_id": "other"},
-        {"nested": object()},
-        {"nested": float("nan")},
-        {"heralding_mode": "zeros"},
-    ],
-)
 def test_reject_invalid_run_request_options(
-    offline_backend: IQMBackend, offline_submissions: list[dict[str, Any]], value: object
+    offline_backend: IQMBackend, offline_submissions: list[dict[str, Any]]
 ) -> None:
     """Reject malformed or reserved fields before creating a device job."""
-    with pytest.raises(CircuitValidationError):
-        offline_backend.run(QuantumCircuit(1), run_request_options=value)
+    for value, error in (
+        ([], "JSON object"),
+        (
+            {"shots": 2, "circuits": [], "calibration_set_id": "other"},
+            "cannot override calibration_set_id, circuits, shots",
+        ),
+        ({"nested": object()}, "finite JSON"),
+        ({"nested": float("nan")}, "finite JSON"),
+        ({"heralding_mode": "zeros"}, "may discard shots"),
+    ):
+        with pytest.raises(CircuitValidationError, match=error):
+            offline_backend.run(QuantumCircuit(1), run_request_options=value)
     assert not offline_submissions
-
-
-def test_reserved_fields_reported_in_order(offline_backend: IQMBackend) -> None:
-    """Report all reserved fields in a stable order regardless of input order."""
-    with pytest.raises(CircuitValidationError, match="'run_request_options' cannot override calibration_set_id, shots"):
-        offline_backend.run(QuantumCircuit(1), run_request_options={"shots": 2, "calibration_set_id": "other"})
 
 
 def test_run_request_defaults_and_overrides(
@@ -88,22 +78,22 @@ def test_run_request_defaults_and_overrides(
         assert offline_backend.options.memory is True
 
 
-@pytest.mark.parametrize("offline_backend", ["pinned_calibration"], indirect=True)
+@pytest.mark.parametrize("offline_service", ["pinned_calibration"], indirect=True)
 def test_direct_submission_uses_the_selected_calibration(
-    offline_backend: IQMBackend, offline_submissions: list[dict[str, Any]], offline_requests: list[str]
+    offline_service: str, offline_submissions: list[dict[str, Any]]
 ) -> None:
     """Use one calibrated device for compilation, submission, and custom queries."""
     calibration_set_id = "f0fb4be5-e913-4a04-8c94-18d1bd842def"
-    assert f"/api/v1/calibration-sets/default/{calibration_set_id}/dynamic-quantum-architecture" in offline_requests
-    assert offline_backend.calibration_set_id == calibration_set_id
+    backend = IQMBackend(base_url=offline_service, calibration_set_id=calibration_set_id.upper())
+    assert backend.calibration_set_id == calibration_set_id
 
     circuit = QuantumCircuit(1, 1)
     circuit.measure(0, 0)
-    compiled = offline_backend.compile(circuit)
+    compiled = backend.compile(circuit)
     assert isinstance(compiled, CompiledProgram)
     job = submit_program(
         compiled,
-        target=offline_backend.device,
+        target=backend.device,
         num_shots=7,
         custom_parameters={JobParameter.RUN_REQUEST_OPTIONS: '{"active_reset_cycles": 2}'},
     )

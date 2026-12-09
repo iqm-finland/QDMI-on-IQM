@@ -21,10 +21,12 @@ from __future__ import annotations
 
 import ctypes
 import json
+import subprocess
+import sys
 from importlib.metadata import distribution
 from pathlib import Path
 
-from mqt.core.qdmi import builtin_driver
+from mqt.core.qdmi import CustomProperty, builtin_driver
 
 from iqm.qdmi import (
     IQM_QDMI_CATALOG_PATH,
@@ -34,12 +36,14 @@ from iqm.qdmi import (
     IQM_QDMI_LIBRARY_PATH,
     IQM_QDMI_PREFIX,
 )
+from iqm.qdmi.constants import JobResult
 
 
 def test_qdmi_device_metadata() -> None:
     """Test the stable device metadata used by native and Python consumers."""
     assert IQM_QDMI_DEVICE_ID == "iqm.default"
     assert IQM_QDMI_PREFIX == "IQM"
+    assert JobResult.CALIBRATION_SET_ID is CustomProperty.CUSTOM1
 
 
 def test_include_dir_exists() -> None:
@@ -108,3 +112,10 @@ def test_installed_manifest() -> None:
         assert (manifest.parent / device["library"]).resolve() == IQM_QDMI_LIBRARY_PATH.resolve()
         assert device["session"]["base-url"] == "https://resonance.iqm.tech"
         assert device["session"].get("custom2") == aliases[device["id"]]
+
+
+def test_package_imports_without_mqt_core() -> None:
+    """Keep the opener importable in a base installation."""
+    subprocess.run(
+        [sys.executable, "-c", "import sys; sys.modules['mqt'] = None; from iqm.qdmi import open_device"], check=True
+    )

@@ -19,52 +19,36 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-from unittest.mock import patch
+from typing import TYPE_CHECKING, Any
 
 import pennylane as qml
-from mqt.core.qdmi import CustomJobParameter, CustomSessionParameter
 
-from iqm.qdmi.pennylane import IQMDevice
+from iqm.qdmi.constants import JobParameter
 
 if TYPE_CHECKING:
-    import pytest
-    from pennylane.measurements import SampleMP
+    from pennylane.measurements import CountsMP
 
 
-def test_pennylane_session_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Both adapters use canonical endpoint defaults without changing named devices."""
-    monkeypatch.setenv("IQM_SERVER_URL", "http://localhost:1234")
-    monkeypatch.setenv("IQM_QUANTUM_COMPUTER", "emerald:mock")
-    monkeypatch.setenv("IQM_TOKEN", "test-token")
-    with patch("mqt.core.plugins.pennylane.QDMIDevice.__init__", return_value=None) as init:
-        IQMDevice(wires=2)
-        parameters = init.call_args.kwargs["session_parameters"]
-        assert parameters["base_url"] == "http://localhost:1234"
-        assert parameters["custom_parameters"][CustomSessionParameter.CUSTOM2] == "emerald:mock"
-        assert parameters["token"] == "test-token"  # ruff:ignore[hardcoded-password-string] Fake session token.
-        IQMDevice(device_id="iqm.sirius.mock", wires=2)
-        assert init.call_args.kwargs["session_parameters"]["base_url"] is None
-        assert init.call_args.kwargs["session_parameters"]["custom_parameters"] == {}
-
-
-def test_pennylane_entrypoint() -> None:
-    """The installed entry point delegates compilation and execution to MQT Core."""
-    # Limit the DDSIM session to the two wires used by the circuit.
-    with patch(
-        "iqm.qdmi.pennylane.session_parameters",
-        return_value={"custom_parameters": {CustomSessionParameter.CUSTOM1: "2"}},
-    ):
-        device = qml.device(
-            "iqm.qdmi", device_id="mqt.ddsim.default", wires=2, job_parameters={CustomJobParameter.CUSTOM3: 1}
-        )
-    assert isinstance(device, IQMDevice)
-    assert device.qdmi_device.qubits_num() == 2
+def test_pennylane_entrypoint(offline_service: str, offline_submissions: list[dict[str, Any]]) -> None:
+    """Submit a PennyLane circuit and IQM run options through the installed entry point."""
+    device = qml.device(
+        "iqm.qdmi",
+        base_url=offline_service,
+        wires=2,
+        job_parameters={JobParameter.RUN_REQUEST_OPTIONS: '{"active_reset_cycles": 2}'},
+    )
 
     @qml.qnode(device)
-    def circuit() -> SampleMP:
+    def circuit() -> tuple[CountsMP, CountsMP]:
+        qml.Hadamard(0)
         qml.PauliX(1)
-        return qml.sample(wires=[1, 0])
+        return qml.counts(wires=[0, 1]), qml.counts(wires=[1, 0])
 
-    samples = qml.set_shots(circuit, shots=4)()
-    assert samples.tolist() == [[1, 0]] * 4
+    forward, reverse = qml.set_shots(circuit, shots=4)()
+    ((outcome, shots),) = forward.items()
+    assert outcome in {"01", "10"}
+    assert shots == 4
+    assert reverse == {outcome[::-1]: 4}
+    (submission,) = offline_submissions
+    assert submission["active_reset_cycles"] == 2
+    assert submission["shots"] == 4

@@ -45,30 +45,17 @@ def offline_submissions() -> list[dict[str, Any]]:
 
 
 @pytest.fixture
-def offline_requests() -> list[str]:
-    """Capture the metadata and job queries sent to the local IQM server.
-
-    Returns:
-        The requested paths populated by the HTTP handler.
-    """
-    return []
-
-
-@pytest.fixture
-def offline_backend(
+def offline_service(
     monkeypatch: pytest.MonkeyPatch,
     request: pytest.FixtureRequest,
     offline_submissions: list[dict[str, Any]],
-    offline_requests: list[str],
-) -> Iterator[IQMBackend]:
-    """Open the installed native library without contacting an IQM service.
+) -> Iterator[str]:
+    """Configure the default IQM session to use the loopback HTTP service.
 
     Yields:
-        A backend backed by the local HTTP server.
+        The URL of the local IQM service.
     """
     from typing_extensions import override  # ruff: ignore[import-outside-top-level]
-
-    from iqm.qdmi.qiskit import IQMBackend  # ruff: ignore[import-outside-top-level]
 
     metadata = json.loads((Path(__file__).parent / "fixtures/initialization.json").read_text())
     variant = getattr(request, "param", None)
@@ -87,11 +74,18 @@ def offline_backend(
         for name, locus in (("prx", ["QB3"]), ("measure", ["QB3"]), ("cz", ["QB2", "QB3"])):
             gate = gates[name]
             gate["implementations"][gate["default_implementation"]]["loci"].append(locus)
+    calibration = metadata[2]["calibration_set_id"] if variant == "pinned_calibration" else None
     responses = deque(metadata)
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
-            offline_requests.append(self.path)
+            if (
+                calibration
+                and len(responses) == 1
+                and self.path != f"/api/v1/calibration-sets/default/{calibration}/dynamic-quantum-architecture"
+            ):
+                self.send_error(404, "Unknown calibration")
+                return
             if responses:
                 response = responses.popleft()
             elif self.path == "/api/v1/jobs/offline-job":
@@ -100,12 +94,16 @@ def offline_backend(
                 submission = offline_submissions[-1]
                 response = []
                 for circuit in submission["circuits"]:
-                    keys = [
-                        instruction["args"]["key"]
-                        for instruction in circuit["instructions"]
-                        if instruction["name"] == "measure"
-                    ]
-                    response.append({"measurement_keys": keys, "counts": {"0" * len(keys): submission["shots"]}})
+                    # The service reports one on QB2 and zero on every other site.
+                    bits = {
+                        inst["args"]["key"]: "1" if inst["locus"] == ["QB2"] else "0"
+                        for inst in circuit["instructions"]
+                        if inst["name"] == "measure"
+                    }
+                    response.append({
+                        "measurement_keys": list(bits),
+                        "counts": {"".join(bits.values()): submission["shots"]},
+                    })
             else:
                 self.send_error(500, "Unexpected request")
                 return
@@ -134,12 +132,19 @@ def offline_backend(
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            yield IQMBackend(
-                base_url=f"http://127.0.0.1:{server.server_port}",
-                token="offline",  # ruff:ignore[hardcoded-password-func-arg] Local test server only.
-                qc_alias="default",
-                calibration_set_id=metadata[2]["calibration_set_id"] if variant == "pinned_calibration" else None,
-            )
+            monkeypatch.setenv("IQM_TOKEN", "offline")
+            monkeypatch.setenv("IQM_QUANTUM_COMPUTER", "default")
+            monkeypatch.delenv("IQM_QC_ID", raising=False)
+            monkeypatch.delenv("IQM_TOKENS_FILE", raising=False)
+            yield f"http://127.0.0.1:{server.server_port}"
         finally:
             server.shutdown()
             thread.join()
+
+
+@pytest.fixture
+def offline_backend(offline_service: str) -> IQMBackend:
+    """Return a Qiskit backend connected to the local IQM service."""
+    from iqm.qdmi.qiskit import IQMBackend  # ruff: ignore[import-outside-top-level]
+
+    return IQMBackend(base_url=offline_service)
