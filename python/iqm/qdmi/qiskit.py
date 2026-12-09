@@ -35,16 +35,14 @@ except ImportError as e:
     raise ImportError(msg) from e
 
 from . import IQM_QDMI_DEVICE_ID, open_device
-from .constants import DeviceProperty
-from .parameters import JobParameter
+from .constants import DeviceProperty, JobParameter
 
 if TYPE_CHECKING:
     import os
     from uuid import UUID
 
     from mqt.core.plugins.qiskit.provider import QDMIProvider
-    from mqt.core.qdmi import Device
-    from mqt.core.typing import QDMIJobParameters
+    from mqt.core.qdmi import CustomJobParameter, Device
     from qiskit.providers import Options
 
 __all__ = ["IQMBackend"]
@@ -94,7 +92,7 @@ class IQMBackend(QDMIBackend):
         return options
 
     @override
-    def _job_parameters(self, options: Mapping[str, object]) -> QDMIJobParameters:
+    def _job_parameters(self, options: Mapping[str, object]) -> dict[CustomJobParameter, str]:
         """Serialize the run-request mapping into the IQM job parameter.
 
         Returns:
@@ -121,7 +119,7 @@ class IQMBackend(QDMIBackend):
         if request_options.get("heralding_mode") == "zeros":
             msg = "IQM heralding_mode='zeros' is unsupported because it may discard shots."
             raise CircuitValidationError(msg)
-        return {"custom_parameters": {JobParameter.RUN_REQUEST_OPTIONS.value: payload}}
+        return {JobParameter.RUN_REQUEST_OPTIONS: payload}
 
     def __init__(
         self,
@@ -171,7 +169,7 @@ class IQMBackend(QDMIBackend):
         Raises:
             RuntimeError: If the device does not report a calibration UUID.
         """
-        calibration_id = self.device.query_custom_property(DeviceProperty.CALIBRATION_SET_ID.value, str)
+        calibration_id = self.device.query_custom_property(DeviceProperty.CALIBRATION_SET_ID, str)
         if calibration_id is None:
             msg = "The IQM device did not report its calibration set ID."
             raise RuntimeError(msg)

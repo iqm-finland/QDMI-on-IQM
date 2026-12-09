@@ -231,12 +231,13 @@ print(device.status())
 print(device.supported_program_formats())
 ```
 
-Pass a catalogue ID as the first argument to use a named device. For the generic
-QDMI driver, pass IQM settings in `custom_parameters`. Use the `.value` of a
-`SessionParameter` or `JobParameter` member from `iqm.qdmi.parameters` as the
-mapping key. Import `DeviceProperty`, `JobProperty`, and `JobResult` from
-`iqm.qdmi.constants` to query IQM-specific values. For example, call
-`device.query_custom_property(DeviceProperty.CALIBRATION_SET_ID.value, str)`.
+Pass a catalogue ID as the first argument to use a named device. To call MQT
+Core directly, pass the IQM slot names from `iqm.qdmi.constants`. Use
+`SessionParameter` keys in
+`builtin_driver.open_device(..., custom_parameters=...)` and `JobParameter` keys
+in `device.submit_job(..., custom_parameters=...)`. Use `DeviceProperty`,
+`JobProperty`, and `JobResult` to query IQM values. For example, call
+`device.query_custom_property(DeviceProperty.CALIBRATION_SET_ID, str)`.
 
 Set the standard HTTP timeout in milliseconds with `request_timeout_ms`. See
 [session configuration](usage.md#session-configuration).

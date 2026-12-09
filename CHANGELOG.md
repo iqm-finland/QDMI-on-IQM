@@ -12,8 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
-- ✨ Add Python enums for IQM-specific QDMI values and open IQM sessions with
-  named arguments ([#388]) ([**@marcelwa**])
+- ✨ Name IQM-specific QDMI slots in Python and open IQM sessions with named
+  arguments ([#388]) ([**@marcelwa**])
 - ✨ Name IQM-specific QDMI parameters, properties, and results in
   `iqm-qdmi-device/constants.h` ([#384]) ([**@marcelwa**])
 - ✨ Report full connectivity and operation applicability through standard QDMI

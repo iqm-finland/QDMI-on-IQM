@@ -19,11 +19,15 @@
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from mqt.core.mlir import CompiledProgram, submit_program
 from mqt.core.plugins.qiskit import CircuitValidationError
 from qiskit.circuit import QuantumCircuit
+
+from iqm.qdmi.constants import JobParameter, JobProperty
 
 if TYPE_CHECKING:
     from iqm.qdmi.qiskit import IQMBackend
@@ -82,3 +86,31 @@ def test_run_request_defaults_and_overrides(
         assert submission == (expected or {})
         assert offline_backend.options.run_request_options == default
         assert offline_backend.options.memory is True
+
+
+@pytest.mark.parametrize("offline_backend", ["pinned_calibration"], indirect=True)
+def test_direct_submission_uses_the_selected_calibration(
+    offline_backend: IQMBackend, offline_submissions: list[dict[str, Any]], offline_requests: list[str]
+) -> None:
+    """Use one calibrated device for compilation, submission, and custom queries."""
+    calibration_set_id = "f0fb4be5-e913-4a04-8c94-18d1bd842def"
+    assert f"/api/v1/calibration-sets/default/{calibration_set_id}/dynamic-quantum-architecture" in offline_requests
+    assert offline_backend.calibration_set_id == calibration_set_id
+
+    circuit = QuantumCircuit(1, 1)
+    circuit.measure(0, 0)
+    compiled = offline_backend.compile(circuit)
+    assert isinstance(compiled, CompiledProgram)
+    job = submit_program(
+        compiled,
+        target=offline_backend.device,
+        num_shots=7,
+        custom_parameters={JobParameter.RUN_REQUEST_OPTIONS: '{"active_reset_cycles": 2}'},
+    )
+
+    assert job.query_custom_property(JobProperty.CALIBRATION_SET_ID, str) == calibration_set_id
+    (submission,) = offline_submissions
+    assert submission["calibration_set_id"] == calibration_set_id
+    assert submission["active_reset_cycles"] == 2
+    assert submission["shots"] == 7
+    assert submission["circuits"][0]["instructions"] == json.loads(compiled.payload)["instructions"]

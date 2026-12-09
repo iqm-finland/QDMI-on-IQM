@@ -45,8 +45,21 @@ def offline_submissions() -> list[dict[str, Any]]:
 
 
 @pytest.fixture
+def offline_requests() -> list[str]:
+    """Capture the metadata and job queries sent to the local IQM server.
+
+    Returns:
+        The requested paths populated by the HTTP handler.
+    """
+    return []
+
+
+@pytest.fixture
 def offline_backend(
-    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest, offline_submissions: list[dict[str, Any]]
+    monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
+    offline_submissions: list[dict[str, Any]],
+    offline_requests: list[str],
 ) -> Iterator[IQMBackend]:
     """Open the installed native library without contacting an IQM service.
 
@@ -78,6 +91,7 @@ def offline_backend(
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
+            offline_requests.append(self.path)
             if responses:
                 response = responses.popleft()
             elif self.path == "/api/v1/jobs/offline-job":
@@ -124,6 +138,7 @@ def offline_backend(
                 base_url=f"http://127.0.0.1:{server.server_port}",
                 token="offline",  # ruff:ignore[hardcoded-password-func-arg] Local test server only.
                 qc_alias="default",
+                calibration_set_id=metadata[2]["calibration_set_id"] if variant == "pinned_calibration" else None,
             )
         finally:
             server.shutdown()

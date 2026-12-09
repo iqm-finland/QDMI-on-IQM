@@ -88,7 +88,6 @@ def test_iqm_backend_uses_environment_defaults(monkeypatch: pytest.MonkeyPatch, 
         "custom_parameters": {
             CustomSessionParameter.CUSTOM1: "environment-qc-id",
             CustomSessionParameter.CUSTOM2: "canonical-qc-alias",
-            CustomSessionParameter.CUSTOM4: None,
         },
         "request_timeout_ms": None,
     }
@@ -139,7 +138,6 @@ def test_iqm_backend_prefers_explicit_arguments_over_environment(
         "custom_parameters": {
             CustomSessionParameter.CUSTOM1: "explicit-qc-id",
             CustomSessionParameter.CUSTOM2: "explicit-qc-alias",
-            CustomSessionParameter.CUSTOM4: None,
         },
     }
 
@@ -172,8 +170,8 @@ def test_iqm_backend_explicit_selection_ignores_environment(
     IQMBackend(device_id=device_id, qc_id="", qc_alias=qc_alias)
 
     assert captured["opened_id"] == device_id
-    assert captured["session"]["custom_parameters"][CustomSessionParameter.CUSTOM1] is None
-    assert captured["session"]["custom_parameters"][CustomSessionParameter.CUSTOM2] == (qc_alias or None)
+    assert CustomSessionParameter.CUSTOM1 not in captured["session"]["custom_parameters"]
+    assert captured["session"]["custom_parameters"].get(CustomSessionParameter.CUSTOM2) == (qc_alias or None)
     if device_id != "iqm.default":
         assert captured["session"]["base_url"] is None
 
@@ -215,8 +213,8 @@ def test_iqm_backend_leaves_empty_environment_values_unset(monkeypatch: pytest.M
 
     assert captured["session"]["token"] is None
     assert captured["session"]["auth_file"] is None
-    assert captured["session"]["custom_parameters"][CustomSessionParameter.CUSTOM1] is None
-    assert captured["session"]["custom_parameters"][CustomSessionParameter.CUSTOM2] is None
+    assert CustomSessionParameter.CUSTOM1 not in captured["session"]["custom_parameters"]
+    assert CustomSessionParameter.CUSTOM2 not in captured["session"]["custom_parameters"]
 
 
 @pytest.mark.parametrize(

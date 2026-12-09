@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pennylane as qml
-from mqt.core.qdmi import CustomSessionParameter
+from mqt.core.qdmi import CustomJobParameter, CustomSessionParameter
 
 from iqm.qdmi.pennylane import IQMDevice
 
@@ -45,7 +45,7 @@ def test_pennylane_session_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
         assert parameters["token"] == "test-token"  # ruff:ignore[hardcoded-password-string] Fake session token.
         IQMDevice(device_id="iqm.sirius.mock", wires=2)
         assert init.call_args.kwargs["session_parameters"]["base_url"] is None
-        assert init.call_args.kwargs["session_parameters"]["custom_parameters"][CustomSessionParameter.CUSTOM2] is None
+        assert init.call_args.kwargs["session_parameters"]["custom_parameters"] == {}
 
 
 def test_pennylane_entrypoint() -> None:
@@ -55,7 +55,9 @@ def test_pennylane_entrypoint() -> None:
         "iqm.qdmi.pennylane.session_parameters",
         return_value={"custom_parameters": {CustomSessionParameter.CUSTOM1: "2"}},
     ):
-        device = qml.device("iqm.qdmi", device_id="mqt.ddsim.default", wires=2)
+        device = qml.device(
+            "iqm.qdmi", device_id="mqt.ddsim.default", wires=2, job_parameters={CustomJobParameter.CUSTOM3: 1}
+        )
     assert isinstance(device, IQMDevice)
     assert device.qdmi_device.qubits_num() == 2
 

@@ -39,9 +39,9 @@ listed in the [Qiskit guide](qiskit.md); named devices use their manifest
 settings.
 
 To pass IQM run options, set
-`job_parameters={"custom_parameters": {JobParameter.RUN_REQUEST_OPTIONS.value: json.dumps(options)}}`
-with `JobParameter` from `iqm.qdmi.parameters`. The native device validates
-these fields and rejects shot-discarding heralding. See the
+`job_parameters={JobParameter.RUN_REQUEST_OPTIONS: json.dumps(options)}` with
+`JobParameter` from `iqm.qdmi.constants`. The native device validates these
+fields and rejects shot-discarding heralding. See the
 [IQM run-request options](qiskit.md#iqm-run-request-options).
 
 ## Run a QNode

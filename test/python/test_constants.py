@@ -21,15 +21,14 @@ from __future__ import annotations
 
 import subprocess
 import sys
-from enum import Enum
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
 from uuid import UUID
 
 from mqt.core.qdmi import CustomJobParameter, CustomProperty, CustomSessionParameter, builtin_driver
 
-from iqm.qdmi import IQM_QDMI_DEVICE_ID, constants, open_device
-from iqm.qdmi.parameters import JobParameter, SessionParameter
+from iqm.qdmi import IQM_QDMI_DEVICE_ID, open_device
+from iqm.qdmi.constants import DeviceProperty, JobParameter, JobProperty, JobResult, SessionParameter
 
 if TYPE_CHECKING:
     import pytest
@@ -59,7 +58,6 @@ def test_open_device_accepts_named_iqm_keywords(monkeypatch: pytest.MonkeyPatch)
     assert device is driver.return_value
     assert driver.call_args.args == (IQM_QDMI_DEVICE_ID,)
     assert driver.call_args.kwargs["custom_parameters"] == {
-        CustomSessionParameter.CUSTOM1: None,
         CustomSessionParameter.CUSTOM2: "emerald",
         CustomSessionParameter.CUSTOM4: str(calibration_set_id),
     }
@@ -67,17 +65,11 @@ def test_open_device_accepts_named_iqm_keywords(monkeypatch: pytest.MonkeyPatch)
 
 
 def test_custom_aliases() -> None:
-    """Expose distinct IQM enum members with the original driver values."""
-    assert issubclass(SessionParameter, Enum)
-    assert issubclass(JobParameter, Enum)
-    assert SessionParameter.QUANTUM_COMPUTER_ID.value is CustomSessionParameter.CUSTOM1
-    assert SessionParameter.QUANTUM_COMPUTER_ALIAS.value is CustomSessionParameter.CUSTOM2
-    assert SessionParameter.CALIBRATION_SET_ID.value is CustomSessionParameter.CUSTOM4
-    assert JobParameter.RUN_REQUEST_OPTIONS.value is CustomJobParameter.CUSTOM1
-    assert SessionParameter.QUANTUM_COMPUTER_ID != JobParameter.RUN_REQUEST_OPTIONS
-    assert issubclass(constants.DeviceProperty, Enum)
-    assert issubclass(constants.JobProperty, Enum)
-    assert issubclass(constants.JobResult, Enum)
-    assert constants.DeviceProperty.CALIBRATION_SET_ID.value is CustomProperty.CUSTOM1
-    assert constants.JobProperty.CALIBRATION_SET_ID.value is CustomProperty.CUSTOM1
-    assert constants.JobResult.CALIBRATION_SET_ID.value is CustomProperty.CUSTOM1
+    """Expose MQT Core slot members under their IQM names."""
+    assert SessionParameter.QUANTUM_COMPUTER_ID is CustomSessionParameter.CUSTOM1
+    assert SessionParameter.QUANTUM_COMPUTER_ALIAS is CustomSessionParameter.CUSTOM2
+    assert SessionParameter.CALIBRATION_SET_ID is CustomSessionParameter.CUSTOM4
+    assert JobParameter.RUN_REQUEST_OPTIONS is CustomJobParameter.CUSTOM1
+    assert DeviceProperty.CALIBRATION_SET_ID is CustomProperty.CUSTOM1
+    assert JobProperty.CALIBRATION_SET_ID is CustomProperty.CUSTOM1
+    assert JobResult.CALIBRATION_SET_ID is CustomProperty.CUSTOM1

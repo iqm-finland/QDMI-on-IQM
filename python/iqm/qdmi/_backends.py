@@ -21,14 +21,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from mqt.core.plugins.qiskit.backend import QDMIBackend
+from mqt.core.plugins.qiskit.backend import DDSIMBackend
 
 from iqm.qdmi.qiskit import IQMBackend
 
 if TYPE_CHECKING:
     from qiskit.primitives import BackendEstimatorV2, BackendSamplerV2
-
-_SIMULATOR_DEVICE_ID = "mqt.ddsim.default"
 
 #: Optimization level used whenever a circuit is transpiled for execution
 #: (offloader local path and the `iqm-sampler` Slurm worker), so the two
@@ -52,9 +50,7 @@ def build_sampler(
         its `backend` property.
     """
     if simulator:
-        return QDMIBackend.from_device_id(
-            _SIMULATOR_DEVICE_ID, custom1=str(num_qubits) if num_qubits else None
-        ).sampler()
+        return DDSIMBackend(num_qubits or None).sampler()
 
     backend = IQMBackend(base_url=base_url, tokens_file=tokens_file, qc_id=qc_id, qc_alias=qc_alias)
     return backend.sampler()
@@ -76,9 +72,7 @@ def build_estimator(
         as its `backend` property.
     """
     if simulator:
-        return QDMIBackend.from_device_id(
-            _SIMULATOR_DEVICE_ID, custom1=str(num_qubits) if num_qubits else None
-        ).estimator()
+        return DDSIMBackend(num_qubits or None).estimator()
 
     backend = IQMBackend(base_url=base_url, tokens_file=tokens_file, qc_id=qc_id, qc_alias=qc_alias)
     return backend.estimator()

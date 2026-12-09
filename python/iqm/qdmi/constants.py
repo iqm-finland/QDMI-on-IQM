@@ -15,36 +15,51 @@
 #
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-"""Enumerations for IQM-specific QDMI values.
+"""Names for IQM-specific slots that can be passed directly to MQT Core."""
 
-Use a member's value when calling MQT Core directly.
-"""
+from typing import Final
 
-from enum import Enum
-
-from mqt.core.qdmi import CustomProperty
-
-from .parameters import JobParameter, SessionParameter
+from mqt.core.qdmi import CustomJobParameter, CustomProperty, CustomSessionParameter
 
 __all__ = ["DeviceProperty", "JobParameter", "JobProperty", "JobResult", "SessionParameter"]
 
 
-class DeviceProperty(Enum):
+class SessionParameter:
+    """IQM-specific QDMI session parameters."""
+
+    #: Quantum computer ID for the session.
+    QUANTUM_COMPUTER_ID: Final = CustomSessionParameter.CUSTOM1
+
+    #: Quantum computer alias for the session.
+    QUANTUM_COMPUTER_ALIAS: Final = CustomSessionParameter.CUSTOM2
+
+    #: Calibration set UUID for the session.
+    CALIBRATION_SET_ID: Final = CustomSessionParameter.CUSTOM4
+
+
+class JobParameter:
+    """IQM-specific QDMI job parameters."""
+
+    #: JSON-encoded circuit run options.
+    RUN_REQUEST_OPTIONS: Final = CustomJobParameter.CUSTOM1
+
+
+class DeviceProperty:
     """IQM-specific QDMI device properties."""
 
     #: Calibration set UUID used by the session.
-    CALIBRATION_SET_ID = CustomProperty.CUSTOM1
+    CALIBRATION_SET_ID: Final = CustomProperty.CUSTOM1
 
 
-class JobProperty(Enum):
+class JobProperty:
     """IQM-specific QDMI job properties."""
 
     #: Calibration set UUID used by the job.
-    CALIBRATION_SET_ID = CustomProperty.CUSTOM1
+    CALIBRATION_SET_ID: Final = CustomProperty.CUSTOM1
 
 
-class JobResult(Enum):
+class JobResult:
     """IQM-specific QDMI job results."""
 
     #: New calibration set UUID returned by a calibration job.
-    CALIBRATION_SET_ID = CustomProperty.CUSTOM1
+    CALIBRATION_SET_ID: Final = CustomProperty.CUSTOM1
