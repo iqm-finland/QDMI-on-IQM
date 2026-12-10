@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 
     from mqt.core.typing import QDMIJobParameters
 
-    from ._session import SessionOptions
+    from . import SessionOptions
 
 
 class IQMDevice(QDMIDevice):

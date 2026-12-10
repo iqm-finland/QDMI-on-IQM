@@ -30,10 +30,11 @@ from ._paths import (
     IQM_QDMI_INCLUDE_DIR,
     IQM_QDMI_LIBRARY_PATH,
 )
-from ._session import open_device
+from ._session import SessionOptions, open_device
 
 if TYPE_CHECKING:
     from mqt.core.qdmi import CustomJobParameter
+    from mqt.core.typing import QDMIJobParameters
 
 __all__ = [
     "IQM_QDMI_CATALOG_PATH",
@@ -42,6 +43,7 @@ __all__ = [
     "IQM_QDMI_INCLUDE_DIR",
     "IQM_QDMI_LIBRARY_PATH",
     "IQM_QDMI_PREFIX",
+    "SessionOptions",
     "job_parameters",
     "open_device",
 ]
@@ -53,7 +55,7 @@ def __dir__() -> list[str]:
     return __all__
 
 
-def job_parameters(*, run_request_options: Mapping[str, object] | None = None) -> dict[CustomJobParameter, str]:
+def job_parameters(*, run_request_options: Mapping[str, object] | None = None) -> QDMIJobParameters:
     """Build the custom parameters for an IQM job.
 
     Args:
@@ -68,8 +70,9 @@ def job_parameters(*, run_request_options: Mapping[str, object] | None = None) -
         ValueError: If the fields override job data, contain invalid JSON values,
             or request shot-discarding heralding.
     """
+    parameters: dict[CustomJobParameter, str] = {}
     if run_request_options is None:
-        return {}
+        return parameters
     if not isinstance(run_request_options, Mapping):
         msg = "'run_request_options' must be a JSON object"
         raise TypeError(msg)
@@ -87,4 +90,5 @@ def job_parameters(*, run_request_options: Mapping[str, object] | None = None) -
 
     from .constants import JobParameter  # ruff:ignore[import-outside-top-level] MQT Core is optional.
 
-    return {JobParameter.RUN_REQUEST_OPTIONS: payload}
+    parameters[JobParameter.RUN_REQUEST_OPTIONS] = payload
+    return parameters

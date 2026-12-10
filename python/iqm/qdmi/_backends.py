@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
     from mqt.core.plugins.qiskit.backend import QDMIBackend
 
-    from ._session import SessionOptions
+    from . import SessionOptions
 
 #: Optimization level used whenever a circuit is transpiled for execution
 #: (offloader local path and the `iqm-sampler` Slurm worker), so the two
