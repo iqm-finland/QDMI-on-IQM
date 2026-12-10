@@ -56,7 +56,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     try:
         from qiskit import qpy, transpile  # ruff:ignore[import-outside-top-level]
 
-        from ._backends import TRANSPILE_OPTIMIZATION_LEVEL, build_sampler  # ruff:ignore[import-outside-top-level]
+        from ._backends import TRANSPILE_OPTIMIZATION_LEVEL, build_backend  # ruff:ignore[import-outside-top-level]
     except ImportError as e:
         msg = (
             "Failed to import Qiskit plugin. "
@@ -67,7 +67,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     with Path(args.circuit).open("rb") as file_obj:
         circuit = qpy.load(file_obj)[0]
 
-    sampler = build_sampler(
+    backend = build_backend(
         simulator=args.simulator,
         num_qubits=circuit.num_qubits,
         base_url=args.base_url,
@@ -76,8 +76,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         qc_alias=args.qc_alias,
     )
 
-    circuit_for_execution = transpile(circuit, sampler.backend, optimization_level=TRANSPILE_OPTIMIZATION_LEVEL)
-    job = sampler.run([(circuit_for_execution,)], shots=args.shots)
+    circuit_for_execution = transpile(circuit, backend, optimization_level=TRANSPILE_OPTIMIZATION_LEVEL)
+    job = backend.sampler().run([(circuit_for_execution,)], shots=args.shots)
     pickled = pickle.dumps(job.result())
     print(base64.b64encode(pickled).decode("utf-8"))
 

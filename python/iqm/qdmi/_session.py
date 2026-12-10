@@ -20,28 +20,31 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 from uuid import UUID
 
 from ._paths import IQM_QDMI_DEVICE_ID
 
 if TYPE_CHECKING:
+    from typing import Unpack
+
     from mqt.core.qdmi import Device
     from mqt.core.typing import QDMISessionParameters
 
 
-def open_device(
-    device_id: str = IQM_QDMI_DEVICE_ID,
-    *,
-    base_url: str | None = None,
-    token: str | None = None,
-    tokens_file: str | os.PathLike[str] | None = None,
-    qc_id: str | None = None,
-    qc_alias: str | None = None,
-    calibration_set_id: str | UUID | None = None,
-    request_timeout_ms: int | None = None,
-) -> Device:
+class SessionOptions(TypedDict, total=False):
+    """Connection and calibration settings accepted by the IQM adapters."""
+
+    base_url: str | None
+    token: str | None
+    tokens_file: str | os.PathLike[str] | None
+    qc_id: str | None
+    qc_alias: str | None
+    calibration_set_id: str | UUID | None
+    request_timeout_ms: int | None
+
+
+def open_device(device_id: str = IQM_QDMI_DEVICE_ID, **options: Unpack[SessionOptions]) -> Device:
     """Open an IQM device session through MQT Core.
 
     The default device reads IQM environment settings for its endpoint and
@@ -62,19 +65,7 @@ def open_device(
     """
     from mqt.core.qdmi import builtin_driver  # ruff:ignore[import-outside-top-level] MQT Core is optional.
 
-    return builtin_driver.open_device(
-        device_id,
-        **session_parameters(
-            device_id,
-            base_url=base_url,
-            token=token,
-            tokens_file=tokens_file,
-            qc_id=qc_id,
-            qc_alias=qc_alias,
-            calibration_set_id=calibration_set_id,
-            request_timeout_ms=request_timeout_ms,
-        ),
-    )
+    return builtin_driver.open_device(device_id, **session_parameters(device_id, **options))
 
 
 def session_parameters(
@@ -101,11 +92,10 @@ def session_parameters(
         if not any((qc_id, qc_alias)):
             qc_id = os.getenv("IQM_QC_ID")
             qc_alias = os.getenv("IQM_QUANTUM_COMPUTER") or os.getenv("IQM_QC_ALIAS")
-    tokens_file_value = tokens_file or os.getenv("IQM_TOKENS_FILE") or None
     return {
         "base_url": base_url or None,
-        "token": token or os.getenv("IQM_TOKEN") or None,
-        "auth_file": Path(tokens_file_value) if tokens_file_value is not None else None,
+        "token": token or None,
+        "auth_file": tokens_file or None,
         "custom_parameters": {
             slot: value
             for slot, value in (

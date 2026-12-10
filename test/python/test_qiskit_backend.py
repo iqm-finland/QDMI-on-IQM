@@ -61,13 +61,12 @@ def test_open_device_session_precedence(monkeypatch: pytest.MonkeyPatch, driver:
     }.items():
         monkeypatch.setenv(name, value)
 
-    token = "env-token"  # ruff:ignore[hardcoded-password-string]
     assert open_device(base_url="", qc_alias="") is driver.return_value
     driver.assert_called_with(
         IQM_QDMI_DEVICE_ID,
         base_url="https://canonical.example",
-        token=token,
-        auth_file=Path("/opt/iqm/env.json"),
+        token=None,
+        auth_file=None,
         request_timeout_ms=None,
         custom_parameters={CustomSessionParameter.CUSTOM1: "env-id", CustomSessionParameter.CUSTOM2: "canonical"},
     )
@@ -83,7 +82,7 @@ def test_open_device_session_precedence(monkeypatch: pytest.MonkeyPatch, driver:
     open_device(
         base_url="https://explicit.example",
         token=explicit,
-        tokens_file="explicit.json",
+        tokens_file=Path("explicit.json"),
         qc_alias="selected",
         calibration_set_id=calibration,
         request_timeout_ms=750,
@@ -107,8 +106,8 @@ def test_open_device_session_precedence(monkeypatch: pytest.MonkeyPatch, driver:
     driver.assert_called_with(
         "iqm.named",
         base_url=None,
-        token=token,
-        auth_file=Path("/opt/iqm/env.json"),
+        token=None,
+        auth_file=None,
         custom_parameters={},
         request_timeout_ms=None,
     )

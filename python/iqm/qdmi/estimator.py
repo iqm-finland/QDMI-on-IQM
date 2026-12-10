@@ -61,7 +61,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         from qiskit_algorithms import VQE  # ruff:ignore[import-outside-top-level]
         from qiskit_algorithms.optimizers import L_BFGS_B  # ruff:ignore[import-outside-top-level]
 
-        from ._backends import build_estimator  # ruff:ignore[import-outside-top-level]
+        from ._backends import build_backend  # ruff:ignore[import-outside-top-level]
     except ImportError as e:
         msg = (
             "Failed to import Qiskit plugin and VQE requirements. "
@@ -75,7 +75,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     with Path(args.observable).open("rb") as file_obj:
         observable = cast("SparsePauliOp", pickle.load(file_obj))  # ruff:ignore[suspicious-pickle-usage]
 
-    estimator = build_estimator(
+    backend = build_backend(
         simulator=args.simulator,
         num_qubits=ansatz.num_qubits,
         base_url=args.base_url,
@@ -84,7 +84,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         qc_alias=args.qc_alias,
     )
 
-    vqe = VQE(estimator, ansatz, L_BFGS_B(maxiter=args.maxiter))
+    vqe = VQE(backend.estimator(), ansatz, L_BFGS_B(maxiter=args.maxiter))
     result = vqe.compute_minimum_eigenvalue(operator=observable)
     pickled = pickle.dumps(result)
     print(base64.b64encode(pickled).decode("utf-8"))

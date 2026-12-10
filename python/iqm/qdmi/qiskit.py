@@ -23,7 +23,6 @@ from typing import TYPE_CHECKING
 
 try:
     from mqt.core.plugins.qiskit.backend import QDMIBackend
-    from mqt.core.plugins.qiskit.exceptions import CircuitValidationError
     from typing_extensions import override
 except ImportError as e:
     msg = (
@@ -37,13 +36,10 @@ from .constants import DeviceProperty
 
 if TYPE_CHECKING:
     import os
-    from collections.abc import Mapping
-    from typing import Any
     from uuid import UUID
 
     from mqt.core.plugins.qiskit.provider import QDMIProvider
     from mqt.core.qdmi import Device
-    from mqt.core.typing import QDMIJobParameters
     from qiskit.providers import Options
 
 __all__ = ["IQMBackend"]
@@ -92,21 +88,7 @@ class IQMBackend(QDMIBackend):
         options.update_options(memory=True, run_request_options=None)
         return options
 
-    @override
-    def _job_parameters(self, options: Mapping[str, Any]) -> QDMIJobParameters:
-        """Serialize the run-request mapping into the IQM job parameter.
-
-        Returns:
-            Custom job parameters shared by every circuit in the run.
-
-        Raises:
-            CircuitValidationError: The options contain reserved fields,
-                invalid JSON values, or shot-discarding heralding.
-        """
-        try:
-            return job_parameters(**options)
-        except (TypeError, ValueError) as exc:
-            raise CircuitValidationError(str(exc)) from exc
+    _job_parameters = staticmethod(job_parameters)
 
     def __init__(
         self,

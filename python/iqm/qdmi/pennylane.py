@@ -27,11 +27,12 @@ from . import IQM_QDMI_DEVICE_ID
 from ._session import session_parameters
 
 if TYPE_CHECKING:
-    import os
     from collections.abc import Hashable, Sequence
-    from uuid import UUID
+    from typing import Unpack
 
     from mqt.core.typing import QDMIJobParameters
+
+    from ._session import SessionOptions
 
 
 class IQMDevice(QDMIDevice):
@@ -59,28 +60,13 @@ class IQMDevice(QDMIDevice):
         device_id: str = IQM_QDMI_DEVICE_ID,
         wires: int | Sequence[Hashable] | None = None,
         *,
-        base_url: str | None = None,
-        token: str | None = None,
-        tokens_file: str | os.PathLike[str] | None = None,
-        qc_id: str | None = None,
-        qc_alias: str | None = None,
-        calibration_set_id: str | UUID | None = None,
-        request_timeout_ms: int | None = None,
         job_parameters: QDMIJobParameters | None = None,
+        **session: Unpack[SessionOptions],
     ) -> None:
         """Open an IQM session with the shared MQT Core execution device."""
         super().__init__(
             device_id,
             wires=wires,
-            session_parameters=session_parameters(
-                device_id,
-                base_url=base_url,
-                token=token,
-                tokens_file=tokens_file,
-                qc_id=qc_id,
-                qc_alias=qc_alias,
-                calibration_set_id=calibration_set_id,
-                request_timeout_ms=request_timeout_ms,
-            ),
+            session_parameters=session_parameters(device_id, **session),
             job_parameters=job_parameters,
         )

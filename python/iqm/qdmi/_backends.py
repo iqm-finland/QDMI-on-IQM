@@ -15,7 +15,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-"""Shared backend/primitive construction for the offloader and its Slurm CLI workers."""
+"""Backend selection for the offloader and its Slurm CLI workers."""
 
 from __future__ import annotations
 
@@ -26,7 +26,11 @@ from mqt.core.plugins.qiskit.backend import DDSIMBackend
 from iqm.qdmi.qiskit import IQMBackend
 
 if TYPE_CHECKING:
-    from qiskit.primitives import BackendEstimatorV2, BackendSamplerV2
+    from typing import Unpack
+
+    from mqt.core.plugins.qiskit.backend import QDMIBackend
+
+    from ._session import SessionOptions
 
 #: Optimization level used whenever a circuit is transpiled for execution
 #: (offloader local path and the `iqm-sampler` Slurm worker), so the two
@@ -34,45 +38,12 @@ if TYPE_CHECKING:
 TRANSPILE_OPTIMIZATION_LEVEL = 2
 
 
-def build_sampler(
-    *,
-    simulator: bool,
-    num_qubits: int,
-    base_url: str | None = None,
-    tokens_file: str | None = None,
-    qc_id: str | None = None,
-    qc_alias: str | None = None,
-) -> BackendSamplerV2:
-    """Build the Sampler primitive to use for a sampling job.
+def build_backend(*, simulator: bool, num_qubits: int, **session: Unpack[SessionOptions]) -> QDMIBackend:
+    """Select the execution backend for a local job or Slurm worker.
 
     Returns:
-        A Sampler primitive bound to the resolved backend, which it exposes as
-        its `backend` property.
+        A DDSIM backend sized for the circuit, or the requested IQM backend.
     """
     if simulator:
-        return DDSIMBackend(num_qubits or None).sampler()
-
-    backend = IQMBackend(base_url=base_url, tokens_file=tokens_file, qc_id=qc_id, qc_alias=qc_alias)
-    return backend.sampler()
-
-
-def build_estimator(
-    *,
-    simulator: bool,
-    num_qubits: int,
-    base_url: str | None = None,
-    tokens_file: str | None = None,
-    qc_id: str | None = None,
-    qc_alias: str | None = None,
-) -> BackendEstimatorV2:
-    """Build the Estimator primitive to use for a VQE estimation job.
-
-    Returns:
-        An Estimator primitive bound to the resolved backend, which it exposes
-        as its `backend` property.
-    """
-    if simulator:
-        return DDSIMBackend(num_qubits or None).estimator()
-
-    backend = IQMBackend(base_url=base_url, tokens_file=tokens_file, qc_id=qc_id, qc_alias=qc_alias)
-    return backend.estimator()
+        return DDSIMBackend(num_qubits or None)
+    return IQMBackend(**session)

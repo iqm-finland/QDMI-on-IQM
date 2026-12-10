@@ -90,11 +90,13 @@ def test_run_request_defaults_and_overrides(
 
 @pytest.mark.parametrize("offline_service", ["pinned_calibration"], indirect=True)
 def test_direct_submission_uses_the_selected_calibration(
-    offline_service: str, offline_submissions: list[dict[str, Any]]
+    offline_service: str, offline_submissions: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Use one calibrated device for compilation, submission, and custom queries."""
+    """Reuse an explicitly authenticated, calibrated session for compilation and submission."""
+    monkeypatch.setenv("IQM_TOKENS_FILE", "unused.json")
     calibration_set_id = "f0fb4be5-e913-4a04-8c94-18d1bd842def"
-    backend = IQMBackend(base_url=offline_service, calibration_set_id=calibration_set_id.upper())
+    token = "offline"  # ruff:ignore[hardcoded-password-string]
+    backend = IQMBackend(base_url=offline_service, token=token, calibration_set_id=calibration_set_id.upper())
     assert backend.calibration_set_id == calibration_set_id
 
     circuit = QuantumCircuit(1, 1)
