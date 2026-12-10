@@ -43,6 +43,7 @@ class IQMDevice(QDMIDevice):
         base_url: IQM service endpoint.
         token: Authentication token; defaults to ``IQM_TOKEN``.
         tokens_file: Authentication file; defaults to ``IQM_TOKENS_FILE``.
+        backend: IQM quantum computer UUID or alias.
         qc_id: Quantum computer identifier.
         qc_alias: Quantum computer alias.
         calibration_set_id: Calibration UUID used for compilation and execution.
@@ -61,6 +62,7 @@ class IQMDevice(QDMIDevice):
         base_url: str | None = None,
         token: str | None = None,
         tokens_file: str | os.PathLike[str] | None = None,
+        backend: str | None = None,
         qc_id: str | None = None,
         qc_alias: str | None = None,
         calibration_set_id: str | UUID | None = None,
@@ -76,6 +78,7 @@ class IQMDevice(QDMIDevice):
                 base_url=base_url,
                 token=token,
                 tokens_file=tokens_file,
+                backend=backend,
                 qc_id=qc_id,
                 qc_alias=qc_alias,
                 calibration_set_id=calibration_set_id,

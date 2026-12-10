@@ -656,6 +656,11 @@ TEST_F(DeviceIntegrationMockTest,
   const ScopedEnvVar quantum_computer_env("IQM_QUANTUM_COMPUTER");
   ASSERT_EQ(Set_env_var_raw("IQM_QC_ID", "missing"), 0);
   ASSERT_EQ(Set_env_var_raw("IQM_QUANTUM_COMPUTER", "missing"), 0);
+  const std::string configured_backend = "missing";
+  ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
+                session, QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
+                configured_backend.size() + 1, configured_backend.c_str()),
+            QDMI_SUCCESS);
   const std::string alias = "default";
   ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
                 session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM2,
@@ -2584,7 +2589,7 @@ TEST_F(DeviceIntegrationMockTest,
 
   const std::string qc_alias = "default";
   ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM2,
+                session, QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
                 qc_alias.size() + 1, qc_alias.c_str()),
             QDMI_SUCCESS);
   queue_successful_initialization();
@@ -2598,9 +2603,14 @@ TEST_F(DeviceIntegrationMockTest,
                 session_by_id, QDMI_DEVICE_SESSION_PARAMETER_BASEURL,
                 base_url.size() + 1, base_url.c_str()),
             QDMI_SUCCESS);
+  const std::string legacy_alias = "missing";
+  ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
+                session_by_id, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM2,
+                legacy_alias.size() + 1, legacy_alias.c_str()),
+            QDMI_SUCCESS);
   const std::string qc_id = "01966208-f3ec-73b7-890d-100000000000";
   ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
-                session_by_id, QDMI_DEVICE_SESSION_PARAMETER_CUSTOM1,
+                session_by_id, QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
                 qc_id.size() + 1, qc_id.c_str()),
             QDMI_SUCCESS);
   queue_successful_initialization();

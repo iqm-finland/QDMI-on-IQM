@@ -215,7 +215,7 @@ and submitted jobs use the same calibrated architecture and metrics:
 :tags: [skip-execution]
 
 backend = IQMBackend(
-    qc_alias="your-device",
+    backend="your-device",
     calibration_set_id="f0fb4be5-e913-4a04-8c94-18d1bd842def",
 )
 ```

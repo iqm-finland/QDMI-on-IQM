@@ -91,13 +91,11 @@ dev = [
   "nox>=2026.10.20",
 ]
 test = [
+  { include-group = "test-wheel" },
   "coverage>=7.15.4",
   "mqt-core[pennylane]>=4.3.0.dev0",
   "pennylane>=0.45.1",
-  "pytest>=9.0.1",
-  "pytest-console-scripts>=1.4.1",
   "pytest-cov>=7.1",
-  "pytest-xdist>=3.8",
   { include-group = "qiskit" },
 ]
 docs = [
@@ -123,6 +121,12 @@ qiskit = [
   "qiskit>=2.5",
   "qiskit-algorithms>=0.4",
   "typing-extensions>=4.14",
+]
+test-wheel = [
+  "mqt-core>=4.3.0.dev0",
+  "pytest>=9.0.1",
+  "pytest-console-scripts>=1.4.1",
+  "pytest-xdist>=3.8",
 ]
 
 
@@ -170,8 +174,8 @@ cache-keys = [
 
 [tool.uv.sources]
 iqm-qdmi = { workspace = true }
-# Exercise QDMI 1.4.1 metadata until MQT Core 4.3.0 is released.
-mqt-core = { git = "https://github.com/munich-quantum-toolkit/core.git", rev = "79a49e21f2702a8318007dbe8d91611900d67843" }
+# Use the standard QDMI backend selector until MQT Core 4.3.0 is released.
+mqt-core = { git = "https://github.com/munich-quantum-toolkit/core.git", rev = "452c26507d3dd98bb067f6b7f06b47ea1526bbbc" }
 
 
 [tool.cibuildwheel]
@@ -205,9 +209,8 @@ before-all = "apk add openssl-dev zlib-dev"
 [[tool.cibuildwheel.overrides]]
 # These interpreters can run the base suite without the optional framework dependencies.
 select = [ "cp3??-win_arm64", "cp3??t-*" ]
-before-test = ""
+before-test = 'uv pip install --group "{project}/pyproject.toml:test-wheel"'
 test-command = "pytest -n 0 test/python/test_init.py test/python/test_main.py"
-test-requires = [ "mqt-core", "pytest>=9.0.1", "pytest-console-scripts>=1.4.1", "pytest-xdist>=3.8" ]
 
 [[tool.cibuildwheel.overrides]]
 select = "cp3??t-*"

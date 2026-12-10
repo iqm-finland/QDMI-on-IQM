@@ -69,6 +69,7 @@ class IQMBackend(QDMIBackend):
             `IQM_BASE_URL` alias, and the manifest default when provided.
         token: Authentication token. Defaults to `IQM_TOKEN`.
         tokens_file: Path to an authentication file. Defaults to `IQM_TOKENS_FILE`.
+        backend: IQM quantum computer UUID or alias.
         qc_id: Optional IQM quantum computer identifier. Defaults to `IQM_QC_ID`.
         qc_alias: Optional IQM quantum computer alias. Defaults to
             `IQM_QUANTUM_COMPUTER`, then its `IQM_QC_ALIAS` alias.
@@ -133,6 +134,7 @@ class IQMBackend(QDMIBackend):
         base_url: str | None = None,
         token: str | None = None,
         tokens_file: str | os.PathLike[str] | None = None,
+        backend: str | None = None,
         qc_id: str | None = None,
         qc_alias: str | None = None,
         calibration_set_id: str | UUID | None = None,
@@ -145,7 +147,7 @@ class IQMBackend(QDMIBackend):
         """
         if device is not None:
             if (
-                any((base_url, token, tokens_file, qc_id, qc_alias))
+                any((base_url, token, tokens_file, backend, qc_id, qc_alias))
                 or calibration_set_id is not None
                 or request_timeout_ms is not None
             ):
@@ -160,6 +162,7 @@ class IQMBackend(QDMIBackend):
                     base_url=base_url,
                     token=token,
                     tokens_file=tokens_file,
+                    backend=backend,
                     qc_id=qc_id,
                     qc_alias=qc_alias,
                     calibration_set_id=calibration_set_id,

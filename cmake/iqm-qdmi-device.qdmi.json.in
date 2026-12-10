@@ -16,7 +16,7 @@
         "prefix": "@QDMI_PREFIX@",
         "session": {
           "base-url": "https://resonance.iqm.tech",
-          "custom2": "garnet"
+          "backend": "garnet"
         }
       },
       {
@@ -25,7 +25,7 @@
         "prefix": "@QDMI_PREFIX@",
         "session": {
           "base-url": "https://resonance.iqm.tech",
-          "custom2": "garnet:mock"
+          "backend": "garnet:mock"
         }
       },
       {
@@ -34,7 +34,7 @@
         "prefix": "@QDMI_PREFIX@",
         "session": {
           "base-url": "https://resonance.iqm.tech",
-          "custom2": "emerald"
+          "backend": "emerald"
         }
       },
       {
@@ -43,7 +43,7 @@
         "prefix": "@QDMI_PREFIX@",
         "session": {
           "base-url": "https://resonance.iqm.tech",
-          "custom2": "emerald:mock"
+          "backend": "emerald:mock"
         }
       },
       {
@@ -52,7 +52,7 @@
         "prefix": "@QDMI_PREFIX@",
         "session": {
           "base-url": "https://resonance.iqm.tech",
-          "custom2": "sirius"
+          "backend": "sirius"
         }
       },
       {
@@ -61,7 +61,7 @@
         "prefix": "@QDMI_PREFIX@",
         "session": {
           "base-url": "https://resonance.iqm.tech",
-          "custom2": "sirius:mock"
+          "backend": "sirius:mock"
         }
       }
     ]
