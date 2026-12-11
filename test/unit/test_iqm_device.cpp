@@ -1769,10 +1769,10 @@ TEST_F(DeviceJobMockTest, RunRequestOptionsReplaceAtomically) {
 }
 
 TEST_F(DeviceJobMockTest, ExplicitlySelectOnDemandQueue) {
-  constexpr char options[] = R"({"use_timeslot":false})";
+  constexpr auto options = std::to_array(R"({"use_timeslot":false})");
   ASSERT_EQ(IQM_QDMI_device_job_set_parameter(job,
                                               QDMI_DEVICE_JOB_PARAMETER_CUSTOM1,
-                                              sizeof(options), options),
+                                              options.size(), options.data()),
             QDMI_SUCCESS);
   ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
   http_stub.queue_post(200, R"({"id":"on-demand"})");
