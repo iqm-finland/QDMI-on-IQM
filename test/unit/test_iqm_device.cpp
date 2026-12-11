@@ -1709,7 +1709,7 @@ TEST_F(DeviceJobMockTest, MultiProgramResultsPreserveInputOrderAndRetrieval) {
 TEST_F(DeviceJobMockTest, RunRequestOptionsReplaceAtomically) {
   constexpr auto initial = R"({"active_reset_cycles":2})";
   constexpr auto options =
-      R"({"heralding_mode":"none","dd_mode":"enabled","qubit_mapping":[{"logical_name":"alice","physical_name":"QB1"}],"future_server_field":{"nested":[1,true]}})";
+      R"({"use_timeslot":true,"heralding_mode":"none","dd_mode":"enabled","qubit_mapping":[{"logical_name":"alice","physical_name":"QB1"}],"future_server_field":{"nested":[1,true]}})";
   for (const auto *value : {initial, options}) {
     ASSERT_EQ(
         IQM_QDMI_device_job_set_parameter(
@@ -1724,6 +1724,7 @@ TEST_F(DeviceJobMockTest, RunRequestOptionsReplaceAtomically) {
       R"({"shots":2})",
       R"({"calibration_set_id":null})",
       R"({"duration":1e400})",
+      R"({"use_timeslot":"true"})",
   };
   for (const auto &invalid : invalid_options) {
     EXPECT_EQ(IQM_QDMI_device_job_set_parameter(
@@ -1753,14 +1754,33 @@ TEST_F(DeviceJobMockTest, RunRequestOptionsReplaceAtomically) {
   http_stub.queue_post(200, R"({"id":"options-job"})");
   ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
   auto expected = nlohmann::json::parse(options);
+  expected.erase("use_timeslot");
   expected["circuits"] = {
       nlohmann::json::parse(PRX_CZ_MEASURE_QB1.data()),
       nlohmann::json::parse(second),
   };
   expected["shots"] = 1;
   expected["calibration_set_id"] = "f0fb4be5-e913-4a04-8c94-18d1bd842def";
+  ASSERT_EQ(http_stub.post_urls().size(), 1U);
+  EXPECT_TRUE(http_stub.post_urls().front().ends_with(
+      "/default/circuit?use_timeslot=true"));
   ASSERT_FALSE(http_stub.post_bodies().empty());
   EXPECT_EQ(nlohmann::json::parse(http_stub.post_bodies().front()), expected);
+}
+
+TEST_F(DeviceJobMockTest, ExplicitlySelectOnDemandQueue) {
+  constexpr auto options = std::to_array(R"({"use_timeslot":false})");
+  ASSERT_EQ(IQM_QDMI_device_job_set_parameter(job,
+                                              QDMI_DEVICE_JOB_PARAMETER_CUSTOM1,
+                                              options.size(), options.data()),
+            QDMI_SUCCESS);
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
+  http_stub.queue_post(200, R"({"id":"on-demand"})");
+  ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
+  ASSERT_EQ(http_stub.post_urls().size(), 1U);
+  EXPECT_TRUE(http_stub.post_urls().front().ends_with("/default/circuit"));
+  EXPECT_FALSE(nlohmann::json::parse(http_stub.post_bodies().front())
+                   .contains("use_timeslot"));
 }
 
 TEST_F(DeviceJobMockTest, PreservesPrxArgumentTypes) {

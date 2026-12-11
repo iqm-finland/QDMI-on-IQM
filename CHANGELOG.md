@@ -36,6 +36,8 @@ releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Submit circuit jobs to the reserved timeslot queue when `use_timeslot` is
+  enabled ([#391]) ([**@burgholzer**])
 - 🐛 Treat empty Python connection settings as unset so they do not override
   device selection or prevent reuse of an open device ([#377]) ([**@marcelwa**])
 - 🔒 Redact bearer tokens in HTTP diagnostics and omit raw request URLs and
@@ -414,6 +416,7 @@ Compatible with QDMI `v1.3.0`.
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#391]: https://github.com/iqm-finland/QDMI-on-IQM/pull/391
 [#388]: https://github.com/iqm-finland/QDMI-on-IQM/pull/388
 [#386]: https://github.com/iqm-finland/QDMI-on-IQM/pull/386
 [#384]: https://github.com/iqm-finland/QDMI-on-IQM/pull/384

@@ -187,6 +187,9 @@ every circuit in the job. Use `None` or `{}` to use server defaults. Set `shots`
 on `run` and select `calibration_set_id` when constructing the backend;
 `circuits`, `shots`, and `calibration_set_id` are reserved request fields.
 
+Set `run_request_options={"use_timeslot": True}` to submit to the reserved
+timeslot queue. Omit the option or set it to `False` for the on-demand queue.
+
 Values must be JSON-compatible and numbers must be finite. The IQM service
 defines the supported fields and values; consult your server's
 [IQM `PostJobsRequest` model](https://docs.iqm.tech/iqm-station-control-client/api/iqm.station_control.interface.models.circuit.PostJobsRequest.html).
