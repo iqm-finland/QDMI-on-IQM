@@ -26,8 +26,9 @@ from unittest.mock import Mock
 from uuid import UUID
 
 import pytest
+from mqt.core import ddsim
 from mqt.core.mlir import CompiledProgram
-from mqt.core.qdmi import CustomSessionParameter, builtin_driver, open_ddsim_device
+from mqt.core.qdmi import CustomSessionParameter, builtin_driver
 from qiskit.circuit import QuantumCircuit
 from qiskit.compiler import transpile
 from qiskit.quantum_info import SparsePauliOp
@@ -97,7 +98,7 @@ def test_open_device_session_precedence(monkeypatch: pytest.MonkeyPatch, driver:
 
 def test_iqm_backend_reuses_open_device() -> None:
     """Reuse the given handle and reject conflicting session selectors."""
-    device = open_ddsim_device(1)
+    device = ddsim.open_device(1)
     backend = IQMBackend(device=device, qc_alias="", run_request_options={"active_reset_cycles": 2})
     assert backend.device is device
     assert backend.options.run_request_options == {"active_reset_cycles": 2}
