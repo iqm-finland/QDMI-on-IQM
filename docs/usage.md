@@ -425,7 +425,9 @@ server defaults. The device validates the JSON object and reserves `circuits`,
 configuration. The IQM service defines the supported optional fields and values
 in its
 [`PostJobsRequest` model](https://docs.iqm.tech/iqm-station-control-client/api/iqm.station_control.interface.models.circuit.PostJobsRequest.html).
-Calibration jobs use a separate request format.
+Set `"use_timeslot": true` in the options to submit the circuit job to the
+reserved timeslot queue. Omit the option or set it to `false` for the on-demand
+queue. Calibration jobs use a separate request format.
 
 Execution requires the requested number of shots. Omit `heralding_mode` or use
 `"none"`. Setting the shot-discarding `"zeros"` mode returns
