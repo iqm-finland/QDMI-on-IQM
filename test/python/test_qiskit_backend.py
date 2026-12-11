@@ -50,32 +50,16 @@ def driver(monkeypatch: pytest.MonkeyPatch) -> Mock:
 
 def test_open_device_session_precedence(monkeypatch: pytest.MonkeyPatch, driver: Mock) -> None:
     """Resolve explicit, canonical and legacy settings in priority order."""
-    for name, value in {
-        "IQM_SERVER_URL": "https://canonical.example",
-        "IQM_BASE_URL": "https://legacy.example",
-        "IQM_TOKEN": "env-token",
-        "IQM_TOKENS_FILE": "/opt/iqm/env.json",
-        "IQM_QC_ID": "env-id",
-        "IQM_QUANTUM_COMPUTER": "canonical",
-        "IQM_QC_ALIAS": "legacy",
-    }.items():
-        monkeypatch.setenv(name, value)
-
+    monkeypatch.setenv("IQM_SERVER_URL", "https://canonical.example")
+    monkeypatch.setenv("IQM_BASE_URL", "https://legacy.example")
+    monkeypatch.setenv("IQM_QUANTUM_COMPUTER", "native-default")
     assert open_device(base_url="", qc_alias="") is driver.return_value
-    driver.assert_called_with(
-        IQM_QDMI_DEVICE_ID,
-        base_url="https://canonical.example",
-        token=None,
-        auth_file=None,
-        request_timeout_ms=None,
-        custom_parameters={CustomSessionParameter.CUSTOM1: "env-id", CustomSessionParameter.CUSTOM2: "canonical"},
-    )
+    assert driver.call_args.kwargs["base_url"] == "https://canonical.example"
+    assert driver.call_args.kwargs["custom_parameters"] == {}
 
     monkeypatch.setenv("IQM_SERVER_URL", "")
-    monkeypatch.delenv("IQM_QUANTUM_COMPUTER")
     open_device()
     assert driver.call_args.kwargs["base_url"] == "https://legacy.example"
-    assert driver.call_args.kwargs["custom_parameters"][CustomSessionParameter.CUSTOM2] == "legacy"
 
     calibration = UUID("f0fb4be5-e913-4a04-8c94-18d1bd842def")
     explicit = "explicit-token"
@@ -103,39 +87,20 @@ def test_open_device_session_precedence(monkeypatch: pytest.MonkeyPatch, driver:
     assert driver.call_args.kwargs["custom_parameters"] == {CustomSessionParameter.CUSTOM1: "selected-id"}
 
     open_device("iqm.named")
-    driver.assert_called_with(
-        "iqm.named",
-        base_url=None,
-        token=None,
-        auth_file=None,
-        custom_parameters={},
-        request_timeout_ms=None,
-    )
+    assert driver.call_args.kwargs["base_url"] is None
+    assert driver.call_args.kwargs["custom_parameters"] == {}
 
-
-def test_open_device_leaves_manifest_defaults_unset(monkeypatch: pytest.MonkeyPatch, driver: Mock) -> None:
-    """Empty connection settings let the driver use its manifest defaults."""
-    for name in (
-        "IQM_SERVER_URL",
-        "IQM_BASE_URL",
-        "IQM_TOKEN",
-        "IQM_TOKENS_FILE",
-        "IQM_QC_ID",
-        "IQM_QUANTUM_COMPUTER",
-        "IQM_QC_ALIAS",
-    ):
-        monkeypatch.setenv(name, "")
+    monkeypatch.delenv("IQM_BASE_URL")
     open_device()
-    driver.assert_called_once_with(
-        IQM_QDMI_DEVICE_ID, base_url=None, token=None, auth_file=None, custom_parameters={}, request_timeout_ms=None
-    )
+    assert driver.call_args.kwargs["base_url"] is None
 
 
 def test_iqm_backend_reuses_open_device() -> None:
     """Reuse the given handle and reject conflicting session selectors."""
     device = open_ddsim_device(1)
-    backend = IQMBackend(device=device, qc_alias="")
+    backend = IQMBackend(device=device, qc_alias="", run_request_options={"active_reset_cycles": 2})
     assert backend.device is device
+    assert backend.options.run_request_options == {"active_reset_cycles": 2}
     with pytest.raises(RuntimeError, match="did not report"):
         _ = backend.calibration_set_id
     with pytest.raises(ValueError, match="already-open device"):

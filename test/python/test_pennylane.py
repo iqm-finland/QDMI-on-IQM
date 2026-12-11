@@ -23,8 +23,6 @@ from typing import TYPE_CHECKING, Any
 
 import pennylane as qml
 
-from iqm.qdmi import job_parameters
-
 if TYPE_CHECKING:
     from pennylane.measurements import CountsMP
 
@@ -35,7 +33,7 @@ def test_pennylane_entrypoint(offline_service: str, offline_submissions: list[di
         "iqm.qdmi",
         base_url=offline_service,
         wires=2,
-        job_parameters=job_parameters(run_request_options={"active_reset_cycles": 2}),
+        run_request_options={"active_reset_cycles": 2},
     )
 
     @qml.qnode(device)

@@ -66,7 +66,7 @@ def job_parameters(*, run_request_options: Mapping[str, object] | None = None) -
         The encoded parameters for direct submission or an SDK adapter.
 
     Raises:
-        TypeError: If run_request_options is not a mapping.
+        TypeError: If the options are not a string-keyed mapping or use_timeslot is not a boolean.
         ValueError: If the fields override job data, contain invalid JSON values,
             or request shot-discarding heralding.
     """
@@ -76,14 +76,21 @@ def job_parameters(*, run_request_options: Mapping[str, object] | None = None) -
     if not isinstance(run_request_options, Mapping):
         msg = "'run_request_options' must be a JSON object"
         raise TypeError(msg)
-    if reserved := [key for key in ("calibration_set_id", "circuits", "shots") if key in run_request_options]:
+    options = dict(run_request_options)
+    if not all(isinstance(key, str) for key in options):
+        msg = "'run_request_options' keys must be strings"
+        raise TypeError(msg)
+    if "use_timeslot" in options and not isinstance(options["use_timeslot"], bool):
+        msg = "'use_timeslot' must be a boolean"
+        raise TypeError(msg)
+    if reserved := [key for key in ("calibration_set_id", "circuits", "shots") if key in options]:
         msg = f"'run_request_options' cannot override {', '.join(reserved)}"
         raise ValueError(msg)
-    if run_request_options.get("heralding_mode") == "zeros":
+    if options.get("heralding_mode") == "zeros":
         msg = "IQM heralding_mode='zeros' is unsupported because it may discard shots."
         raise ValueError(msg)
     try:
-        payload = json.dumps(dict(run_request_options), allow_nan=False)
+        payload = json.dumps(options, allow_nan=False)
     except (TypeError, ValueError, OverflowError, RecursionError) as exc:
         msg = "'run_request_options' must contain finite JSON-compatible values"
         raise ValueError(msg) from exc

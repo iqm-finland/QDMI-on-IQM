@@ -171,7 +171,7 @@ cache-keys = [
 [tool.uv.sources]
 iqm-qdmi = { workspace = true }
 # Exercise QDMI 1.4.1 metadata until MQT Core 4.3.0 is released.
-mqt-core = { git = "https://github.com/munich-quantum-toolkit/core.git", rev = "245a3a30f62b6dcc10aa13d9dc66054173056d30" }
+mqt-core = { git = "https://github.com/munich-quantum-toolkit/core.git", rev = "2d0f514161a70b0d647cd7c59610c4e6856ca909" }
 
 
 [tool.cibuildwheel]

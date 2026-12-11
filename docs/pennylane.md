@@ -38,15 +38,14 @@ Authentication defaults to `IQM_TOKEN` or `IQM_TOKENS_FILE`. Pass `token`,
 listed in the [Qiskit guide](qiskit.md); named devices use their manifest
 settings.
 
-Build IQM job parameters from a Python mapping:
+Pass the same `run_request_options` mapping as in Qiskit when creating the
+device.
 
 ```python
-from iqm.qdmi import job_parameters
-
 device = qp.device(
     "iqm.qdmi",
     wires=2,
-    job_parameters=job_parameters(run_request_options={"active_reset_cycles": 2}),
+    run_request_options={"active_reset_cycles": 2},
 )
 ```
 

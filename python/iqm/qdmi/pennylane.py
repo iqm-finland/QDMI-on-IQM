@@ -22,15 +22,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from mqt.core.plugins.pennylane.device import QDMIDevice
+from mqt.core.plugins.pennylane.exceptions import PennyLaneConfigurationError
 
-from . import IQM_QDMI_DEVICE_ID
-from ._session import session_parameters
+from . import IQM_QDMI_DEVICE_ID, job_parameters, open_device
 
 if TYPE_CHECKING:
-    from collections.abc import Hashable, Sequence
+    from collections.abc import Hashable, Mapping, Sequence
     from typing import Unpack
-
-    from mqt.core.typing import QDMIJobParameters
 
     from . import SessionOptions
 
@@ -41,18 +39,8 @@ class IQMDevice(QDMIDevice):
     Args:
         device_id: Stable ID from the installed IQM catalogue.
         wires: PennyLane qubit labels or qubit count.
-        base_url: IQM service endpoint.
-        token: Authentication token; defaults to ``IQM_TOKEN``.
-        tokens_file: Authentication file; defaults to ``IQM_TOKENS_FILE``.
-        qc_id: Quantum computer identifier.
-        qc_alias: Quantum computer alias.
-        calibration_set_id: Calibration UUID used for compilation and execution.
-        request_timeout_ms: Timeout in milliseconds for each transport request.
-        job_parameters: QDMI job settings keyed by slot. To pass IQM run options,
-            use :func:`iqm.qdmi.job_parameters`.
-
-    Endpoint and computer environment defaults apply to ``iqm.default``.
-    Named devices use their manifest settings unless explicitly overridden.
+        run_request_options: IQM request fields for each execution.
+        **session: Connection and calibration settings accepted by :func:`iqm.qdmi.open_device`.
     """
 
     def __init__(
@@ -60,13 +48,17 @@ class IQMDevice(QDMIDevice):
         device_id: str = IQM_QDMI_DEVICE_ID,
         wires: int | Sequence[Hashable] | None = None,
         *,
-        job_parameters: QDMIJobParameters | None = None,
+        run_request_options: Mapping[str, object] | None = None,
         **session: Unpack[SessionOptions],
     ) -> None:
-        """Open an IQM session with the shared MQT Core execution device."""
-        super().__init__(
-            device_id,
-            wires=wires,
-            session_parameters=session_parameters(device_id, **session),
-            job_parameters=job_parameters,
-        )
+        """Open the IQM device and encode the execution options once.
+
+        Raises:
+            PennyLaneConfigurationError: If the session or run options are invalid.
+        """
+        try:
+            parameters = job_parameters(run_request_options=run_request_options)
+            device = open_device(device_id, **session)
+        except (IndexError, RuntimeError, TypeError, ValueError) as exc:
+            raise PennyLaneConfigurationError(str(exc)) from exc
+        super().__init__(device=device, wires=wires, job_parameters=parameters)

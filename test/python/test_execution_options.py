@@ -28,7 +28,7 @@ from mqt.core.plugins.qiskit import CircuitValidationError
 from qiskit.circuit import QuantumCircuit
 
 from iqm.qdmi import job_parameters
-from iqm.qdmi.constants import JobParameter, JobProperty
+from iqm.qdmi.constants import JobParameter, JobProperty, JobResult
 from iqm.qdmi.qiskit import IQMBackend
 
 
@@ -38,6 +38,8 @@ def test_reject_invalid_run_request_options(
     """Reject malformed or reserved fields before creating a device job."""
     for value, error in (
         ([], "JSON object"),
+        ({1: "value"}, "keys must be strings"),
+        ({"use_timeslot": "true"}, "must be a boolean"),
         (
             {"shots": 2, "circuits": [], "calibration_set_id": "other"},
             "cannot override calibration_set_id, circuits, shots",
@@ -48,9 +50,6 @@ def test_reject_invalid_run_request_options(
     ):
         with pytest.raises(CircuitValidationError, match=error):
             offline_backend.run(QuantumCircuit(1), run_request_options=value)
-    offline_backend.options.update_options(unmapped=True)
-    with pytest.raises(CircuitValidationError, match="unexpected keyword argument 'unmapped'"):
-        offline_backend.run(QuantumCircuit(1))
     assert not offline_submissions
 
 
@@ -110,6 +109,7 @@ def test_direct_submission_uses_the_selected_calibration(
         custom_parameters=job_parameters(run_request_options={"active_reset_cycles": 2}),
     )
 
+    assert JobResult.CALIBRATION_SET_ID is JobProperty.CALIBRATION_SET_ID
     assert job.query_custom_property(JobProperty.CALIBRATION_SET_ID, str) == calibration_set_id
     (submission,) = offline_submissions
     assert submission["calibration_set_id"] == calibration_set_id

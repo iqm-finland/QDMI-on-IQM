@@ -217,9 +217,13 @@ print("Counts:", counts)
 
 ## Querying the Device Directly
 
-The Qiskit backend covers circuit execution, but a QDMI device also answers
-questions about itself. Use {py:func}`iqm.qdmi.open_device` to open a session
-through MQT Core with IQM keyword arguments:
+For direct access without a framework, install IQM QDMI and MQT Core together.
+
+```console
+uv pip install iqm-qdmi "mqt-core>=4.3.0.dev0"
+```
+
+Open a session with {py:func}`iqm.qdmi.open_device` and query the device.
 
 ```{code-cell} ipython3
 :tags: [skip-execution]

@@ -26,7 +26,7 @@ import sys
 from importlib.metadata import distribution
 from pathlib import Path
 
-from mqt.core.qdmi import CustomProperty, builtin_driver
+from mqt.core.qdmi import builtin_driver
 
 from iqm.qdmi import (
     IQM_QDMI_CATALOG_PATH,
@@ -36,14 +36,12 @@ from iqm.qdmi import (
     IQM_QDMI_LIBRARY_PATH,
     IQM_QDMI_PREFIX,
 )
-from iqm.qdmi.constants import JobResult
 
 
 def test_qdmi_device_metadata() -> None:
     """Test the stable device metadata used by native and Python consumers."""
     assert IQM_QDMI_DEVICE_ID == "iqm.default"
     assert IQM_QDMI_PREFIX == "IQM"
-    assert JobResult.CALIBRATION_SET_ID is CustomProperty.CUSTOM1
 
 
 def test_include_dir_exists() -> None:
