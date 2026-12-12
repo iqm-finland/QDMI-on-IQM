@@ -15,7 +15,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-"""Resolved install paths for the packaged IQM QDMI device library."""
+"""Install paths and the default device ID for the packaged IQM catalogue."""
 
 import sys
 from importlib.metadata import distribution
@@ -68,6 +68,7 @@ IQM_QDMI_LIBRARY_DIR = _require_existing_path(_resolve_library_dir(), name="IQM_
 IQM_QDMI_CATALOG_PATH = _require_existing_path(
     IQM_QDMI_LIBRARY_DIR / "iqm-qdmi-device.qdmi.json", name="IQM_QDMI_CATALOG_PATH"
 )
+IQM_QDMI_DEVICE_ID = "iqm.default"
 
 library_files = sorted(
     (path for path in IQM_QDMI_LIBRARY_DIR.glob("*iqm-qdmi-device*") if path != IQM_QDMI_CATALOG_PATH),
