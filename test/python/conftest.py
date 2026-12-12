@@ -20,7 +20,6 @@
 from __future__ import annotations
 
 import json
-from collections import deque
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
@@ -74,20 +73,20 @@ def offline_service(
         for name, locus in (("prx", ["QB3"]), ("measure", ["QB3"]), ("cz", ["QB2", "QB3"])):
             gate = gates[name]
             gate["implementations"][gate["default_implementation"]]["loci"].append(locus)
-    calibration = metadata[2]["calibration_set_id"] if variant == "pinned_calibration" else None
-    responses = deque(metadata)
+    calibration = metadata[2]["calibration_set_id"]
+    selection = calibration if variant == "pinned_calibration" else "default"
+    responses = {
+        "/api/v1/quantum-computers": metadata[0],
+        "/api/v1/quantum-computers/default/artifacts/static-quantum-architectures": metadata[1],
+        f"/api/v1/calibration-sets/default/{selection}/dynamic-quantum-architecture": metadata[2],
+        f"/api/v1/calibration-sets/default/{calibration}/metrics": metadata[3],
+        "/cocos/health": metadata[4],
+    }
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
-            if (
-                calibration
-                and len(responses) == 1
-                and self.path != f"/api/v1/calibration-sets/default/{calibration}/dynamic-quantum-architecture"
-            ):
-                self.send_error(404, "Unknown calibration")
-                return
-            if responses:
-                response = responses.popleft()
+            if self.path in responses:
+                response = responses[self.path]
             elif self.path == "/api/v1/jobs/offline-job":
                 response = {"status": "ready"}
             elif self.path == "/api/v1/jobs/offline-job/artifacts/measurement_counts":
