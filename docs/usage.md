@@ -100,13 +100,10 @@ parameters for the session:
 
 - **Base URL** (`QDMI_DEVICE_SESSION_PARAMETER_BASEURL`): The URL of the IQM
   server.
-- **Quantum Computer ID**
-  (`IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ID`): Optional ID of the
-  specific quantum computer to use. If not set, falls back to `IQM_QC_ID`.
-- **Quantum Computer Alias**
-  (`IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS`): Optional alias
-  of the specific quantum computer to use. If not set, falls back to
-  `IQM_QUANTUM_COMPUTER`, then the legacy `IQM_QC_ALIAS` alias.
+- **Backend** (`QDMI_DEVICE_SESSION_PARAMETER_BACKEND`): Optional nonempty
+  quantum computer UUID or alias. The device checks UUIDs before aliases. In
+  Python, pass `backend`. Native callers can use a legacy selector after the
+  standard setting to override it during migration.
 - **HTTP Request Timeout** (`QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT`):
   Optional positive `uint64_t` duration in milliseconds applied to every HTTP
   request made by the session. If not set, each request uses the default
@@ -129,14 +126,13 @@ parameters for the session:
 explicitly, the corresponding environment variable will be ignored. This allows
 you to override environment-based authentication when needed.
 
-If neither quantum computer ID nor alias is specified, the first available
-quantum computer from the server will be used.
+Without an explicit selector, the device checks `IQM_QC_ID`,
+`IQM_QUANTUM_COMPUTER`, and `IQM_QC_ALIAS` in that order. If none are set, it
+uses the first quantum computer from the server.
 
 If the base URL is not specified explicitly, the session initialization path
 falls back to `IQM_SERVER_URL`, then its `IQM_BASE_URL` alias, before using the
-standard Resonance endpoint. A quantum computer alias similarly falls back to
-`IQM_QUANTUM_COMPUTER`, then its `IQM_QC_ALIAS` alias. `IQM_QC_ID` remains a
-separate quantum computer ID selector.
+standard Resonance endpoint.
 
 The session is initialized with `IQM_QDMI_device_session_init`, which:
 

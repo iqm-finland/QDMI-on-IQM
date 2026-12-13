@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Select an IQM quantum computer by UUID or alias through the standard QDMI
+  backend parameter ([#390]) ([**@marcelwa**])
 - ✨ Name IQM-specific QDMI slots in Python and configure sessions and job
   submissions with named arguments ([#388]) ([**@marcelwa**], [**@burgholzer**])
 - ✨ Name IQM-specific QDMI parameters, properties, and results in
@@ -417,6 +419,7 @@ Compatible with QDMI `v1.3.0`.
 <!-- PR links (sorted by PR number in descending order) -->
 
 [#391]: https://github.com/iqm-finland/QDMI-on-IQM/pull/391
+[#390]: https://github.com/iqm-finland/QDMI-on-IQM/pull/390
 [#388]: https://github.com/iqm-finland/QDMI-on-IQM/pull/388
 [#386]: https://github.com/iqm-finland/QDMI-on-IQM/pull/386
 [#384]: https://github.com/iqm-finland/QDMI-on-IQM/pull/384

@@ -224,7 +224,7 @@ Open a session with {py:func}`iqm.qdmi.open_device` and query the device.
 
 from iqm.qdmi import open_device
 
-device = open_device(token="…", qc_alias="emerald")
+device = open_device(token="…", backend="emerald")
 print(device.status())
 print(device.supported_program_formats())
 ```

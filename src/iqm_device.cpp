@@ -114,6 +114,9 @@ struct IQM_QDMI_Device_Session_impl_d {
   ///          computational resonators.
   size_t num_qubits_ = 0;
 
+  /// Requested backend UUID or alias.
+  std::optional<std::string> backend_;
+
   /// Quantum computer ID
   std::optional<std::string> quantum_computer_id_ = std::nullopt;
 
@@ -325,8 +328,8 @@ void Apply_environment_session_defaults(IQM_QDMI_Device_Session session) {
     session->base_url_ = *env_base_url;
   }
 
-  if (session->quantum_computer_id_.has_value() ||
-      session->quantum_computer_alias_.has_value()) {
+  if (session->backend_ || session->quantum_computer_id_ ||
+      session->quantum_computer_alias_) {
     return;
   }
 
@@ -335,6 +338,7 @@ void Apply_environment_session_defaults(IQM_QDMI_Device_Session session) {
             (env_qc_id.has_value() ? "set" : "unset"));
   if (env_qc_id.has_value()) {
     session->quantum_computer_id_ = env_qc_id;
+    return;
   }
 
   auto env_qc_alias = Get_nonempty_env_var("IQM_QUANTUM_COMPUTER");
@@ -384,44 +388,27 @@ int Process_static_quantum_architecture(IQM_QDMI_Device_Session session) {
 
   const auto &json_qc_list = json_response["quantum_computers"];
 
-  // Select quantum computer: use `quantum_computer_id_` or
-  // `quantum_computer_alias_` if set, otherwise use first available
-  if (session->quantum_computer_id_.has_value()) {
-    const std::string &qc_id = session->quantum_computer_id_.value();
-    // Search for the specified quantum computer by ID
-    bool found = false;
-    for (const auto &qc : json_qc_list) {
-      if (qc.at("id").get<std::string>() == qc_id) {
-        found = true;
-        session->quantum_computer_alias_ = qc.at("alias").get<std::string>();
-        break;
-      }
+  const auto find_backend = [&](const char *key, const std::string &backend) {
+    return std::ranges::find_if(
+        json_qc_list, [&](const auto &qc) { return qc.at(key) == backend; });
+  };
+  auto selected = json_qc_list.begin();
+  if (session->quantum_computer_id_) {
+    selected = find_backend("id", *session->quantum_computer_id_);
+  } else if (session->quantum_computer_alias_) {
+    selected = find_backend("alias", *session->quantum_computer_alias_);
+  } else if (session->backend_) {
+    selected = find_backend("id", *session->backend_);
+    if (selected == json_qc_list.end()) {
+      selected = find_backend("alias", *session->backend_);
     }
-    if (!found) {
-      LOG_ERROR("Quantum computer ID '" + qc_id + "' not found");
-      return QDMI_ERROR_FATAL;
-    }
-  } else if (session->quantum_computer_alias_.has_value()) {
-    const std::string &qc_alias = session->quantum_computer_alias_.value();
-    // Search for the specified quantum computer by alias
-    bool found = false;
-    for (const auto &qc : json_qc_list) {
-      if (qc.at("alias").get<std::string>() == qc_alias) {
-        session->quantum_computer_id_ = qc.at("id").get<std::string>();
-        found = true;
-        break;
-      }
-    }
-    if (!found) {
-      LOG_ERROR("Quantum computer alias '" + qc_alias + "' not found");
-      return QDMI_ERROR_FATAL;
-    }
-  } else {
-    // Use first available quantum computer
-    const auto &qc = json_qc_list[0];
-    session->quantum_computer_id_ = qc.at("id").get<std::string>();
-    session->quantum_computer_alias_ = qc.at("alias").get<std::string>();
   }
+  if (selected == json_qc_list.end()) {
+    LOG_ERROR("Requested quantum computer not found");
+    return QDMI_ERROR_FATAL;
+  }
+  session->quantum_computer_id_ = selected->at("id").get<std::string>();
+  session->quantum_computer_alias_ = selected->at("alias").get<std::string>();
   LOG_INFO("Using quantum computer ID: " + *session->quantum_computer_id_);
   LOG_INFO("Using quantum computer alias: " +
            *session->quantum_computer_alias_);
@@ -883,6 +870,7 @@ int IQM_QDMI_device_session_init(IQM_QDMI_Device_Session session) try {
   initialized.request_timeout_ = session->request_timeout_;
   initialized.connection_pool_ =
       std::make_unique<cpr::ConnectionPool>(*session->connection_pool_);
+  initialized.backend_ = session->backend_;
   initialized.quantum_computer_id_ = session->quantum_computer_id_;
   initialized.quantum_computer_alias_ = session->quantum_computer_alias_;
   initialized.requested_calibration_set_id_ =
@@ -969,6 +957,20 @@ int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session session,
   case QDMI_DEVICE_SESSION_PARAMETER_AUTHFILE:
     value_str = &session->tokens_file_;
     break;
+  case QDMI_DEVICE_SESSION_PARAMETER_BACKEND: {
+    if (value == nullptr) {
+      return QDMI_SUCCESS;
+    }
+    const auto *text = static_cast<const char *>(value);
+    const auto *end = static_cast<const char *>(std::memchr(text, '\0', size));
+    if (end == nullptr || end == text) {
+      return QDMI_ERROR_INVALIDARGUMENT;
+    }
+    session->backend_.emplace(text, end);
+    session->quantum_computer_id_.reset();
+    session->quantum_computer_alias_.reset();
+    return QDMI_SUCCESS;
+  }
   case IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ID:
     value_str = &session->quantum_computer_id_;
     break;

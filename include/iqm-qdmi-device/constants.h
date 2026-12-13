@@ -30,11 +30,11 @@
  * @{
  */
 
-/// NUL-terminated IQM quantum computer ID used to select the session target.
+/// Legacy computer ID selector. Use QDMI_DEVICE_SESSION_PARAMETER_BACKEND.
 #define IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ID                  \
   QDMI_DEVICE_SESSION_PARAMETER_CUSTOM1
 
-/// NUL-terminated IQM quantum computer alias used to select the session target.
+/// Legacy alias selector. Use QDMI_DEVICE_SESSION_PARAMETER_BACKEND.
 #define IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS               \
   QDMI_DEVICE_SESSION_PARAMETER_CUSTOM2
 

@@ -27,12 +27,6 @@ __all__ = ["DeviceProperty", "JobParameter", "JobProperty", "JobResult", "Sessio
 class SessionParameter:
     """IQM-specific QDMI session parameters."""
 
-    #: Quantum computer ID for the session.
-    QUANTUM_COMPUTER_ID: Final = CustomSessionParameter.CUSTOM1
-
-    #: Quantum computer alias for the session.
-    QUANTUM_COMPUTER_ALIAS: Final = CustomSessionParameter.CUSTOM2
-
     #: Calibration set UUID for the session.
     CALIBRATION_SET_ID: Final = CustomSessionParameter.CUSTOM4
 

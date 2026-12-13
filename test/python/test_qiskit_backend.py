@@ -56,7 +56,7 @@ def test_open_device_session_precedence(monkeypatch: pytest.MonkeyPatch, driver:
     monkeypatch.setenv("IQM_QUANTUM_COMPUTER", "native-default")
     assert open_device(base_url="", qc_alias="") is driver.return_value
     assert driver.call_args.kwargs["base_url"] == "https://canonical.example"
-    assert driver.call_args.kwargs["custom_parameters"] == {}
+    assert driver.call_args.kwargs["custom_parameters"] is None
 
     monkeypatch.setenv("IQM_SERVER_URL", "")
     open_device()
@@ -77,19 +77,20 @@ def test_open_device_session_precedence(monkeypatch: pytest.MonkeyPatch, driver:
         base_url="https://explicit.example",
         token=explicit,
         auth_file=Path("explicit.json"),
-        custom_parameters={
-            CustomSessionParameter.CUSTOM2: "selected",
-            CustomSessionParameter.CUSTOM4: str(calibration),
-        },
+        backend="selected",
+        custom_parameters={CustomSessionParameter.CUSTOM4: str(calibration)},
         request_timeout_ms=750,
     )
 
     open_device(qc_id="selected-id")
-    assert driver.call_args.kwargs["custom_parameters"] == {CustomSessionParameter.CUSTOM1: "selected-id"}
+    assert driver.call_args.kwargs["backend"] == "selected-id"
+
+    open_device(backend="new", qc_id="old-id", qc_alias="old-alias")
+    assert driver.call_args.kwargs["backend"] == "new"
 
     open_device("iqm.named")
     assert driver.call_args.kwargs["base_url"] is None
-    assert driver.call_args.kwargs["custom_parameters"] == {}
+    assert driver.call_args.kwargs["custom_parameters"] is None
 
     monkeypatch.delenv("IQM_BASE_URL")
     open_device()
