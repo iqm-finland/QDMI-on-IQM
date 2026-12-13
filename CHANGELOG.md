@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Name the IQM reservation creation format and use the standard job argument
+  for reservation IDs in Python ([#389]) ([**@marcelwa**])
 - ✨ Reserve an IQM device with a Python context manager and attach Qiskit runs
   or primitives to the reservation ([#357]) ([**@marcelwa**])
 - ✨ Run dependent circuits in an IQM reservation on Slurm and recover an
@@ -433,6 +435,7 @@ Compatible with QDMI `v1.3.0`.
 [#396]: https://github.com/iqm-finland/QDMI-on-IQM/pull/396
 [#391]: https://github.com/iqm-finland/QDMI-on-IQM/pull/391
 [#390]: https://github.com/iqm-finland/QDMI-on-IQM/pull/390
+[#389]: https://github.com/iqm-finland/QDMI-on-IQM/pull/389
 [#388]: https://github.com/iqm-finland/QDMI-on-IQM/pull/388
 [#386]: https://github.com/iqm-finland/QDMI-on-IQM/pull/386
 [#384]: https://github.com/iqm-finland/QDMI-on-IQM/pull/384

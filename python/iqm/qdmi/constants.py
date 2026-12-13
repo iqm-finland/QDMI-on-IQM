@@ -20,8 +20,9 @@
 from typing import Final
 
 from mqt.core.qdmi import CustomJobParameter, CustomProperty, CustomSessionParameter
+from mqt.core.qdmi import ProgramFormat as QDMIProgramFormat
 
-__all__ = ["DeviceProperty", "JobParameter", "JobProperty", "JobResult", "SessionParameter"]
+__all__ = ["DeviceProperty", "JobParameter", "JobProperty", "JobResult", "ProgramFormat", "SessionParameter"]
 
 
 class SessionParameter:
@@ -57,3 +58,10 @@ class JobResult:
 
     #: New calibration set UUID returned by a calibration job.
     CALIBRATION_SET_ID: Final = CustomProperty.CUSTOM1
+
+
+class ProgramFormat:
+    """IQM-specific QDMI program formats."""
+
+    #: JSON request to create an IQM reservation.
+    RESERVATION: Final = QDMIProgramFormat.CUSTOM1

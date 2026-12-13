@@ -32,11 +32,12 @@ from qiskit.circuit import QuantumCircuit
 from qiskit.compiler import transpile
 
 from iqm.qdmi import open_device
+from iqm.qdmi.constants import ProgramFormat as IQMProgramFormat
 from iqm.qdmi.qiskit import IQMBackend
 
 pytestmark = pytest.mark.live
 
-BASE_PROGRAM_FORMATS = {ProgramFormat.QIR_BASE_STRING, ProgramFormat.IQM_JSON, ProgramFormat.CUSTOM1}
+BASE_PROGRAM_FORMATS = {ProgramFormat.QIR_BASE_STRING, ProgramFormat.IQM_JSON, IQMProgramFormat.RESERVATION}
 
 
 def _skip_without_iqm_access() -> None:

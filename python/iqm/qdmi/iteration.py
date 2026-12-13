@@ -24,7 +24,9 @@ import logging
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
-from mqt.core.qdmi import Job, ProgramFormat
+from mqt.core.qdmi import Job
+
+from .constants import ProgramFormat
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -61,16 +63,17 @@ def reservation(
         idle_timeout_seconds: Idle limit in seconds, or zero or None for the server default.
 
     Yields:
-        Reservation UUID to pass as the circuit job parameter ``custom2``.
+        Reservation UUID to pass as the circuit job keyword ``reservation_id``.
         You can submit circuits as soon as the server assigns this ID.
     """
     request = {"max_duration_seconds": max_duration_seconds}
     if idle_timeout_seconds is not None:
         request["idle_timeout_seconds"] = idle_timeout_seconds
-    job = device.submit_job(json.dumps(request), ProgramFormat.CUSTOM1)
-    reservation_id = job.id
+    job = device.submit_job(json.dumps(request), ProgramFormat.RESERVATION)
+    reservation_id = "<unknown>"
     workload_error = None
     try:
+        reservation_id = job.reservation_id
         _LOGGER.info("Created IQM reservation %s", reservation_id)
         yield reservation_id
     except BaseException as exc:
