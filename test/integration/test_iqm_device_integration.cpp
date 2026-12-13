@@ -605,7 +605,7 @@ TEST_F(QDMIIntegrationTest, ReservationLifecycle) {
       R"({"max_duration_seconds":60,"idle_timeout_seconds":15})",
       IQM_QDMI_PROGRAM_FORMAT_RESERVATION);
   ASSERT_EQ(IQM_QDMI_device_job_submit(owner.get()), QDMI_SUCCESS);
-  const auto id = QDMIClient::get_job_id(owner.get());
+  const auto id = QDMIClient::get_reservation_id(owner.get());
   constexpr size_t shots = 16;
   const auto prepare_circuit = [&](const bool flip) {
     std::string program = R"({"name":"feedback","instructions":[)";
@@ -618,7 +618,7 @@ TEST_F(QDMIIntegrationTest, ReservationLifecycle) {
     job = client.prepare_job(program, QDMI_PROGRAM_FORMAT_IQMJSON, shots)
               .release();
     return IQM_QDMI_device_job_set_parameter(
-        job, IQM_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ID, id.size() + 1,
+        job, QDMI_DEVICE_JOB_PARAMETER_RESERVATIONID, id.size() + 1,
         id.c_str());
   };
 

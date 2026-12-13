@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Attach circuit jobs to IQM reservations through the standard QDMI
+  reservation identifier ([#396]) ([**@burgholzer**])
 - ✨ Add support for IQM Iteration Mode. Reserve a quantum computer and submit
   circuits to it through QDMI jobs ([#326]) ([**@marcelwa**])
 - ✨ Name IQM-specific QDMI parameters, properties, and results in
@@ -416,6 +418,7 @@ Compatible with QDMI `v1.3.0`.
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#396]: https://github.com/iqm-finland/QDMI-on-IQM/pull/396
 [#391]: https://github.com/iqm-finland/QDMI-on-IQM/pull/391
 [#386]: https://github.com/iqm-finland/QDMI-on-IQM/pull/386
 [#384]: https://github.com/iqm-finland/QDMI-on-IQM/pull/384

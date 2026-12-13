@@ -45,10 +45,12 @@ extern "C" {
  *
  * @param job An unsubmitted job belonging to an initialized IQM session.
  * @return QDMI_SUCCESS if the job was submitted; QDMI_ERROR_INVALIDARGUMENT
- * for a null job or an unset program; QDMI_ERROR_BADSTATE for a job that is not
- * in QDMI_JOB_STATUS_CREATED; QDMI_ERROR_NOTSUPPORTED if calibration is
- * unavailable or the job contains multiple programs;
- * QDMI_ERROR_PERMISSIONDENIED for an authentication failure;
+ * for a null job or a missing or invalid program; QDMI_ERROR_BADSTATE for a job
+ * that is not in QDMI_JOB_STATUS_CREATED; QDMI_ERROR_NOTSUPPORTED if
+ * calibration is unavailable or the job contains multiple programs;
+ * QDMI_ERROR_PERMISSIONDENIED if access is denied;
+ * QDMI_ERROR_NOTFOUND if the requested resource does not exist;
+ * QDMI_ERROR_TIMEOUT if the submission request times out;
  * QDMI_ERROR_OUTOFMEM for an allocation failure; QDMI_ERROR_FATAL otherwise.
  */
 IQM_QDMI_EXPORT int

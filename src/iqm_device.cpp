@@ -1542,7 +1542,7 @@ int IQM_QDMI_device_job_set_parameter(IQM_QDMI_Device_Job job,
       return Set_run_request_options(job, size, value);
     }
     return QDMI_SUCCESS;
-  case IQM_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ID:
+  case QDMI_DEVICE_JOB_PARAMETER_RESERVATIONID:
     return Set_uuid(job->reservation_id_, size, value);
   default:
     return QDMI_ERROR_NOTSUPPORTED;
@@ -1669,6 +1669,24 @@ int IQM_QDMI_device_job_query_property(IQM_QDMI_Device_Job job,
   }
   ADD_STRING_PROPERTY(QDMI_DEVICE_JOB_PROPERTY_ID, job->job_id_.c_str(), prop,
                       size, value, size_ret)
+  if (prop == QDMI_DEVICE_JOB_PROPERTY_RESERVATIONID) {
+    // IQM identifies a reservation job by the UUID it assigns to the iteration.
+    const auto *id = &job->job_id_;
+    if (!Is_reservation(job)) {
+      if (job->calibration_ || job->retrieved_) {
+        return QDMI_ERROR_NOTSUPPORTED;
+      }
+      if (!job->reservation_id_) {
+        return QDMI_ERROR_BADSTATE;
+      }
+      id = &*job->reservation_id_;
+    }
+    if (id->empty()) {
+      return QDMI_ERROR_BADSTATE;
+    }
+    ADD_STRING_PROPERTY(QDMI_DEVICE_JOB_PROPERTY_RESERVATIONID, id->c_str(),
+                        prop, size, value, size_ret)
+  }
   if (prop == QDMI_DEVICE_JOB_PROPERTY_QUEUEPOSITION) {
     QDMI_Job_Status status = QDMI_JOB_STATUS_CREATED;
     const auto result = IQM_QDMI_device_job_check(job, &status);
@@ -1757,7 +1775,7 @@ int Submit_circuit(IQM_QDMI_Device_Job job) {
       job->session_->request_timeout_, &job->session_->rate_limit_);
   const auto status = iqm::http::Handle_response(job_submission_response);
   if (status != QDMI_SUCCESS) {
-    return reservation_id ? status : QDMI_ERROR_FATAL;
+    return status;
   }
   const auto job_submission_json_response =
       nlohmann::json::parse(job_submission_response.text, nullptr, false);
@@ -1815,8 +1833,7 @@ int IQM_QDMI_device_job_submit_calibration(IQM_QDMI_Device_Job job) try {
       job->session_->request_timeout_, &job->session_->rate_limit_);
   const auto status = iqm::http::Handle_response(job_submission_response);
   if (status != QDMI_SUCCESS) {
-    job->status_ = QDMI_JOB_STATUS_FAILED;
-    return QDMI_ERROR_FATAL;
+    return status;
   }
   const auto job_submission_json_response =
       nlohmann::json::parse(job_submission_response.text, nullptr, false);
