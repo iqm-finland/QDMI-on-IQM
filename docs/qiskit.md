@@ -168,8 +168,8 @@ print(f"Standard deviations: {data['stds']}")
 
 ## IQM run-request options
 
-Configure execution with IQM `CircuitJobDefinition` fields in
-`run_request_options`:
+Set defaults with `IQMBackend(run_request_options=...)` or update an existing
+backend with `set_options`. The same keyword works on a single `run` call.
 
 ```{code-cell} ipython3
 :tags: [skip-execution]

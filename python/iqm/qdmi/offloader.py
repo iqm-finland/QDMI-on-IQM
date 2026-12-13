@@ -35,7 +35,7 @@ try:
     from qiskit_algorithms import VQE
     from qiskit_algorithms.optimizers import L_BFGS_B
 
-    from ._backends import TRANSPILE_OPTIMIZATION_LEVEL, build_estimator, build_sampler
+    from ._backends import TRANSPILE_OPTIMIZATION_LEVEL, build_backend
 except ImportError as e:
     _IMPORT_ERROR = e
 
@@ -254,9 +254,9 @@ def sample(
         )
         raise ImportError(msg) from _IMPORT_ERROR
     if local:
-        sampler = build_sampler(simulator=simulator, num_qubits=qc.num_qubits)
-        qc_for_execution = transpile(qc, sampler.backend, optimization_level=TRANSPILE_OPTIMIZATION_LEVEL)
-        job = sampler.run([(qc_for_execution,)], shots=shots)
+        backend = build_backend(simulator=simulator, num_qubits=qc.num_qubits)
+        qc_for_execution = transpile(qc, backend, optimization_level=TRANSPILE_OPTIMIZATION_LEVEL)
+        job = backend.sampler().run([(qc_for_execution,)], shots=shots)
         return extract_counts(job.result())
 
     # Make sure the `jobs` directory exists on the shared filesystem
@@ -365,8 +365,8 @@ def estimate(
         raise ImportError(msg) from _IMPORT_ERROR
     if local:
         num_qubits = max(ansatz.num_qubits, operator.num_qubits)
-        estimator = build_estimator(simulator=simulator, num_qubits=num_qubits)
-        vqe = VQE(estimator, ansatz, L_BFGS_B(maxiter=maxiter))
+        backend = build_backend(simulator=simulator, num_qubits=num_qubits)
+        vqe = VQE(backend.estimator(), ansatz, L_BFGS_B(maxiter=maxiter))
         return vqe.compute_minimum_eigenvalue(operator=operator)
 
     # Make sure the `jobs` directory exists on the shared filesystem

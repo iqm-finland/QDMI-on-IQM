@@ -21,6 +21,8 @@ from __future__ import annotations
 
 import ctypes
 import json
+import subprocess
+import sys
 from importlib.metadata import distribution
 from pathlib import Path
 
@@ -108,3 +110,15 @@ def test_installed_manifest() -> None:
         assert (manifest.parent / device["library"]).resolve() == IQM_QDMI_LIBRARY_PATH.resolve()
         assert device["session"]["base-url"] == "https://resonance.iqm.tech"
         assert device["session"].get("custom2") == aliases[device["id"]]
+
+
+def test_package_imports_without_mqt_core() -> None:
+    """Keep the session and job helpers importable in a base installation."""
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; sys.modules['mqt'] = None; from iqm.qdmi import job_parameters, open_device",
+        ],
+        check=True,
+    )
