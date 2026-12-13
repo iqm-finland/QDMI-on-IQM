@@ -31,7 +31,7 @@ your first circuit before requesting time. Inside the `with` block, use
 from iqm.qdmi.qiskit import IQMBackend
 from qiskit import QuantumCircuit
 
-backend = IQMBackend(qc_alias="emerald:mock")
+backend = IQMBackend(backend="emerald:mock")
 circuit = QuantumCircuit(1)
 circuit.h(0)
 circuit.measure_all()

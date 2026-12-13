@@ -91,7 +91,7 @@ route through computational resonators.
 For example, to execute a QPY circuit file (`bell.qpy`):
 
 ```console
-iqm-sampler bell.qpy --shots 128
+iqm-sampler bell.qpy --shots 128 --backend emerald:mock
 ```
 
 ### `iqm-estimator` Usage
@@ -99,7 +99,7 @@ iqm-sampler bell.qpy --shots 128
 To run a parameter estimation job:
 
 ```console
-iqm-estimator ansatz.qpy observable.pkl --maxiter 10
+iqm-estimator ansatz.qpy observable.pkl --maxiter 10 --backend emerald:mock
 ```
 
 The estimator CLI and `offloader.estimate` use Qiskit's default precision of
@@ -182,12 +182,11 @@ accessible by both the login node and all Slurm compute nodes.
 
 ### Selecting a Quantum Computer per Job
 
-For remote execution (`local=False`), pass an IQM quantum-computer UUID as
-`qc_id` or an IQM alias such as `emerald:mock` as `qc_alias`. These values are
-forwarded to the `iqm-sampler` and `iqm-estimator` workers. When neither is
-provided, the worker uses the [backend's environment defaults](qiskit.md). These
-arguments identify the IQM quantum computer; request its Slurm license
-separately with `licenses`. Credentials come from the job environment.
+Pass a UUID or alias as `backend` to `sample` or `estimate` for local IQM
+execution or Slurm. For example, `sample(qc, backend="emerald:mock")` forwards
+`--backend=emerald:mock` to the sampler worker. If omitted, the worker uses the
+[backend's environment defaults](qiskit.md). Credentials come from the job
+environment. Request the Slurm license separately with `licenses`.
 
 ### Requesting a Slurm License
 
@@ -217,24 +216,32 @@ print("Counts:", counts)
 
 ## Querying the Device Directly
 
-The Qiskit backend covers circuit execution, but a QDMI device also answers
-questions about itself. MQT Core discovers the installed device manifest without
-importing device implementation code or loading the device library. Open its
-stable ID {py:data}`~iqm.qdmi.IQM_QDMI_DEVICE_ID` through the MQT Core QDMI
-driver:
+Open a session with {py:func}`iqm.qdmi.open_device` and query the device.
 
 ```{code-cell} ipython3
 :tags: [skip-execution]
 
-from mqt.core.qdmi import builtin_driver as qdmi_driver
+from iqm.qdmi import open_device
 
-from iqm.qdmi import IQM_QDMI_DEVICE_ID
-
-device = qdmi_driver.open_device(IQM_QDMI_DEVICE_ID, token="…", custom2="emerald")
-
+device = open_device(token="…", backend="emerald")
 print(device.status())
 print(device.supported_program_formats())
 ```
+
+Pass a catalogue ID as the first argument to use a named device. To call MQT
+Core directly, pass the IQM slot names from `iqm.qdmi.constants`. Use
+`SessionParameter` keys in
+`builtin_driver.open_device(..., custom_parameters=...)` and `JobParameter` keys
+in `device.submit_job(..., custom_parameters=...)`. For IQM run options,
+{py:func}`iqm.qdmi.job_parameters` builds that mapping from keyword arguments.
+For example, pass
+`custom_parameters=job_parameters(run_request_options={"active_reset_cycles": 2})`.
+Use `DeviceProperty`, `JobProperty`, and `JobResult` to query IQM values. For
+example, call
+`device.query_custom_property(DeviceProperty.CALIBRATION_SET_ID, str)`.
+
+Set the standard HTTP timeout in milliseconds with `request_timeout_ms`. See
+[session configuration](usage.md#session-configuration).
 
 ### Queue Length and Queue Position
 

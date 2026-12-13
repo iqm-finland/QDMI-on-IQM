@@ -20,6 +20,8 @@ releases may include breaking changes.
   reservation identifier ([#396]) ([**@burgholzer**])
 - ✨ Add support for IQM Iteration Mode. Reserve a quantum computer and submit
   circuits to it through QDMI jobs ([#326]) ([**@marcelwa**])
+- ✨ Name IQM-specific QDMI slots in Python and configure sessions and job
+  submissions with named arguments ([#388]) ([**@marcelwa**], [**@burgholzer**])
 - ✨ Name IQM-specific QDMI parameters, properties, and results in
   `iqm-qdmi-device/constants.h` ([#384]) ([**@marcelwa**])
 - ✨ Report full connectivity and operation applicability through standard QDMI
@@ -31,6 +33,12 @@ releases may include breaking changes.
 
 ### Changed
 
+- 💥 Replace the custom session selectors with the standard QDMI backend
+  parameter. Pass a UUID or alias as `backend` in Python or `--backend` in the
+  sampler and estimator ([#390]) ([**@marcelwa**], [**@burgholzer**])
+- 💥 Use `IQM_QUANTUM_COMPUTER` for backend selection. The device no longer
+  reads `IQM_QC_ID` or `IQM_QC_ALIAS` ([#390]) ([**@marcelwa**],
+  [**@burgholzer**])
 - ♻️ Replace the custom HTTP request timeout with the standard QDMI device
   session parameter. The Python adapters require MQT Core 4.3 ([#386])
   ([**@burgholzer**])
@@ -424,6 +432,8 @@ Compatible with QDMI `v1.3.0`.
 
 [#396]: https://github.com/iqm-finland/QDMI-on-IQM/pull/396
 [#391]: https://github.com/iqm-finland/QDMI-on-IQM/pull/391
+[#390]: https://github.com/iqm-finland/QDMI-on-IQM/pull/390
+[#388]: https://github.com/iqm-finland/QDMI-on-IQM/pull/388
 [#386]: https://github.com/iqm-finland/QDMI-on-IQM/pull/386
 [#384]: https://github.com/iqm-finland/QDMI-on-IQM/pull/384
 [#383]: https://github.com/iqm-finland/QDMI-on-IQM/pull/383

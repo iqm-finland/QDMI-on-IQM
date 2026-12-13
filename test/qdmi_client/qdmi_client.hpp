@@ -51,8 +51,7 @@ public:
   get_iqm_session(const std::string &base_url,
                   const std::optional<std::string> &token = std::nullopt,
                   const std::optional<std::string> &tokens_file = std::nullopt,
-                  const std::optional<std::string> &qc_id = std::nullopt,
-                  const std::optional<std::string> &qc_alias = std::nullopt)
+                  const std::optional<std::string> &backend = std::nullopt)
       -> IQM_QDMI_Device_Session;
 
   QDMIClient() = default;

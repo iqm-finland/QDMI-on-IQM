@@ -140,7 +140,7 @@ def iteration_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[str, lis
 def test_reserved_runs_and_primitives(iteration_server: tuple[str, list[str]]) -> None:
     """Exercise creation, per-job attachment and graceful end through the installed device."""
     base_url, requests = iteration_server
-    backend = IQMBackend(base_url=base_url, qc_alias="default")
+    backend = IQMBackend(base_url=base_url, backend="default")
     backend.set_options(run_request_options={"dd_mode": "disabled"})
     circuit = QuantumCircuit(1)
     circuit.measure_all()
@@ -194,8 +194,8 @@ def test_bare_device_reservation(caplog: pytest.LogCaptureFixture) -> None:
 def test_recovered_reservation(iteration_server: tuple[str, list[str]]) -> None:
     """A second session can end a reservation without the owner ending it again."""
     base_url, requests = iteration_server
-    owner = IQMBackend(base_url=base_url, qc_alias="default")
-    recovery = IQMBackend(base_url=base_url, qc_alias="default")
+    owner = IQMBackend(base_url=base_url, backend="default")
+    recovery = IQMBackend(base_url=base_url, backend="default")
     with reservation(owner.device, max_duration_seconds=60, idle_timeout_seconds=30) as reservation_id:
         job = recovery.device.retrieve_job_by_id(reservation_id)
         assert job.program_format == ProgramFormat.CUSTOM1
