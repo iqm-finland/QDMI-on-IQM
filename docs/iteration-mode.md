@@ -88,11 +88,11 @@ if (status == QDMI_SUCCESS)
 char iteration_id[37];
 if (status == QDMI_SUCCESS)
     status = IQM_QDMI_device_job_query_property(
-        owner, QDMI_DEVICE_JOB_PROPERTY_ID,
+        owner, QDMI_DEVICE_JOB_PROPERTY_RESERVATIONID,
         sizeof(iteration_id), iteration_id, NULL);
 ```
 
-The reservation job's UUID is the iteration ID. Set it on each circuit job that
+Use the reservation ID to attach circuits. Set it on each circuit job that
 should run in this reservation. Keep `owner` alive while you use the reservation
 and save the UUID if you may need to recover after a restart.
 
@@ -106,7 +106,7 @@ request to IQM immediately.
 ```c
 if (status == QDMI_SUCCESS)
     status = IQM_QDMI_device_job_set_parameter(
-        circuit, IQM_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ID,
+        circuit, QDMI_DEVICE_JOB_PARAMETER_RESERVATIONID,
         strlen(iteration_id) + 1, iteration_id);
 if (status == QDMI_SUCCESS)
     status = IQM_QDMI_device_job_submit(circuit);

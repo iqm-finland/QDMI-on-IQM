@@ -87,6 +87,7 @@ def test_iqm_backend_uses_environment_defaults(monkeypatch: pytest.MonkeyPatch, 
         "custom1": "environment-qc-id",
         "custom2": "canonical-qc-alias",
         "custom4": None,
+        "request_timeout_ms": None,
     }
 
 
@@ -124,6 +125,7 @@ def test_iqm_backend_prefers_explicit_arguments_over_environment(
         tokens_file=EXPLICIT_TOKENS_FILE,
         qc_id="explicit-qc-id",
         qc_alias="explicit-qc-alias",
+        request_timeout_ms=750,
     )
 
     assert captured["session"] == {
@@ -132,6 +134,7 @@ def test_iqm_backend_prefers_explicit_arguments_over_environment(
         "auth_file": EXPLICIT_TOKENS_FILE,
         "custom1": "explicit-qc-id",
         "custom2": "explicit-qc-alias",
+        "request_timeout_ms": 750,
         "custom4": None,
     }
 

@@ -25,6 +25,7 @@
 #include "iqm-qdmi-device/constants.h"
 #include "iqm_qdmi/device.h"
 
+#include <array>
 #include <cstddef>
 #include <iostream>
 #include <map>
@@ -327,6 +328,15 @@ auto QDMIClient::get_job_id(IQM_QDMI_Device_Job job) -> std::string {
       job, QDMI_DEVICE_JOB_PROPERTY_ID, job_id_size, job_id.data(), nullptr);
   throw_if_error(ret2, "Failed to query the job ID");
   return job_id;
+}
+
+auto QDMIClient::get_reservation_id(IQM_QDMI_Device_Job job) -> std::string {
+  std::array<char, 37> id{};
+  throw_if_error(IQM_QDMI_device_job_query_property(
+                     job, QDMI_DEVICE_JOB_PROPERTY_RESERVATIONID, id.size(),
+                     id.data(), nullptr),
+                 "Failed to query the reservation ID");
+  return {id.data(), id.size() - 1};
 }
 
 auto QDMIClient::get_histogram(IQM_QDMI_Device_Job job)

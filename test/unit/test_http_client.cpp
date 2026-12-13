@@ -219,7 +219,7 @@ TEST(HttpClientTest, FailedRequestsLogOnlySelectedFieldsAtEitherSeverity) {
             R"({"errors":[{"error_code":"E401","message":"Rejected test-credential"},{"message":"one\ntwo"}],"request_id":"request-17","messages":[{"message":"private detail"}]})");
     const auto response =
         iqm::http::Get("https://example.test/?url-secret", token, pool,
-                       std::chrono::hours{1}, nullptr, std::nullopt, policy);
+                       std::chrono::hours{1}, nullptr, policy);
     EXPECT_EQ(iqm::http::Handle_response(response),
               QDMI_ERROR_PERMISSIONDENIED);
     const auto logs = capture.str();
@@ -637,7 +637,7 @@ TEST(HttpClientTest, LookupLogsNotFoundAtDebugAndTransportFailuresAtError) {
   const cpr::ConnectionPool pool;
   const auto get = [&] {
     return iqm::http::Get("https://example.test/jobs/id", std::nullopt, pool,
-                          std::chrono::seconds{1}, nullptr, std::nullopt,
+                          std::chrono::seconds{1}, nullptr,
                           iqm::http::ERROR_LOG_POLICY::LOG_NOTFOUND_AS_DEBUG);
   };
   EXPECT_EQ(iqm::http::Handle_response(get()), QDMI_ERROR_NOTFOUND);
@@ -648,40 +648,34 @@ TEST(HttpClientTest, LookupLogsNotFoundAtDebugAndTransportFailuresAtError) {
             std::string::npos);
 }
 
-TEST(HttpDeadline, RetryUsesEarlierOfRequestTimeoutAndCallerDeadline) {
-  using std::chrono::milliseconds;
-  constexpr milliseconds shorter{1500};
-  constexpr milliseconds longer{3000};
-  const cpr::ConnectionPool pool;
-  for (const auto &[timeout, time_left] :
-       {std::pair{shorter, longer}, std::pair{longer, shorter}}) {
-    iqm::test_support::HttpStub http;
-    const auto deadline = iqm::http::internal::Get_hooks().now() + time_left;
-    http.queue_post(429, "", {{"Retry-After", "1"}}).queue_post(200);
-
-    const auto response =
-        iqm::http::Post("https://example.test/jobs", std::nullopt, pool, "{}",
-                        timeout, nullptr, deadline);
-
-    EXPECT_EQ(response.status_code, 200);
-    EXPECT_EQ(http.post_timeouts(),
-              (std::vector<milliseconds>{shorter, milliseconds{500}}));
-  }
-}
-
-TEST(HttpDeadline, SubMillisecondRemainderDoesNotStartRequest) {
+TEST(HttpClientTest, ExhaustedTimeoutDoesNotStartRequest) {
   // Hooks must record unexpected requests through their captured mutable this.
   // NOLINTNEXTLINE(misc-const-correctness)
   iqm::test_support::HttpStub http;
   const cpr::ConnectionPool pool;
-  const auto deadline =
-      iqm::http::internal::Get_hooks().now() + std::chrono::microseconds{500};
-  const auto response =
-      iqm::http::Get("https://example.test", std::nullopt, pool,
-                     std::chrono::seconds{10}, nullptr, deadline);
+  const auto response = iqm::http::Get("https://example.test", std::nullopt,
+                                       pool, std::chrono::milliseconds::zero());
   EXPECT_EQ(response.error.code, cpr::ErrorCode::OPERATION_TIMEDOUT);
   EXPECT_EQ(iqm::http::Handle_response(response), QDMI_ERROR_TIMEOUT);
   EXPECT_TRUE(http.get_urls().empty());
+}
+
+TEST(HttpClientTest, RetryAfterMustLeaveAWholeMillisecondForTheNextAttempt) {
+  iqm::test_support::HttpStub http;
+  http.queue_get(429, "", {{"Retry-After", "1"}}).queue_get(200);
+  auto &hooks = iqm::http::internal::Get_hooks();
+  hooks.get = [&http, get = hooks.get](const auto &...args) {
+    http.advance(std::chrono::microseconds{999'500});
+    return get(args...);
+  };
+  const cpr::ConnectionPool pool;
+
+  const auto response = iqm::http::Get("https://example.test", std::nullopt,
+                                       pool, std::chrono::seconds{2});
+
+  EXPECT_EQ(response.status_code, 429);
+  EXPECT_EQ(http.get_urls().size(), 1U);
+  EXPECT_EQ(http.sleep_call_count(), 0U);
 }
 
 } // namespace

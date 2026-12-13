@@ -107,11 +107,11 @@ parameters for the session:
   (`IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS`): Optional alias
   of the specific quantum computer to use. If not set, falls back to
   `IQM_QUANTUM_COMPUTER`, then the legacy `IQM_QC_ALIAS` alias.
-- **HTTP Request Timeout**
-  (`IQM_QDMI_DEVICE_SESSION_PARAMETER_REQUEST_TIMEOUT`): Optional positive
-  `uint64_t` duration in milliseconds applied to every HTTP request made by the
-  session. If not set, the timeout is one hour for ordinary requests and 30
-  seconds for requests to create, inspect, or end a reservation.
+- **HTTP Request Timeout** (`QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT`):
+  Optional positive `uint64_t` duration in milliseconds applied to every HTTP
+  request made by the session. The default is one hour for ordinary requests and
+  30 seconds for requests to create, inspect, or end a reservation. The Python
+  adapters accept the same duration as `request_timeout_ms`.
 - **Calibration Set ID**
   (`IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID`): Optional
   null-terminated canonical UUID string (lowercase hexadecimal). Set it before
@@ -425,7 +425,9 @@ server defaults. The device validates the JSON object and reserves `circuits`,
 configuration. The IQM service defines the supported optional fields and values
 in its
 [`PostJobsRequest` model](https://docs.iqm.tech/iqm-station-control-client/api/iqm.station_control.interface.models.circuit.PostJobsRequest.html).
-Calibration jobs use a separate request format.
+Set `"use_timeslot": true` in the options to submit the circuit job to the
+reserved timeslot queue. Omit the option or set it to `false` for the on-demand
+queue. Calibration jobs use a separate request format.
 
 Execution requires the requested number of shots. Omit `heralding_mode` or use
 `"none"`. Setting the shot-discarding `"zeros"` mode returns
@@ -597,10 +599,11 @@ Attempting to retrieve these formats will return `QDMI_ERROR_NOTSUPPORTED`.
 
 ## Triggering Calibration Jobs
 
-<!-- rumdl-disable MD033 -->
-See the <a href="cpp/calibration_8h.html">calibration extension</a> for the C
+<!-- Doxygen creates this page in the HTML output directory. -->
+<!-- rumdl-disable MD057 -->
+See the [calibration extension](cpp/calibration_8h.html){.external} for the C
 API.
-<!-- rumdl-enable MD033 -->
+<!-- rumdl-enable MD057 -->
 
 Use `IQM_QDMI_device_job_submit_calibration` from `iqm_qdmi/calibration.h`. The
 extension returns `QDMI_ERROR_NOTSUPPORTED` if the server does not support

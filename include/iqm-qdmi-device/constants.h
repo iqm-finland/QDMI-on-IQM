@@ -38,10 +38,6 @@
 #define IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS               \
   QDMI_DEVICE_SESSION_PARAMETER_CUSTOM2
 
-/// Positive uint64_t HTTP request timeout in milliseconds.
-#define IQM_QDMI_DEVICE_SESSION_PARAMETER_REQUEST_TIMEOUT                      \
-  QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3
-
 /// NUL-terminated calibration set UUID to select during session initialization.
 #define IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID                   \
   QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4
@@ -53,10 +49,6 @@
 /// fields.
 #define IQM_QDMI_DEVICE_JOB_PARAMETER_RUN_REQUEST_OPTIONS                      \
   QDMI_DEVICE_JOB_PARAMETER_CUSTOM1
-
-/// NUL-terminated reservation UUID to attach to a circuit job.
-#define IQM_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ID                           \
-  QDMI_DEVICE_JOB_PARAMETER_CUSTOM2
 
 /// NUL-terminated UUID of the calibration set used by the session.
 #define IQM_QDMI_DEVICE_PROPERTY_CALIBRATION_SET_ID QDMI_DEVICE_PROPERTY_CUSTOM1
