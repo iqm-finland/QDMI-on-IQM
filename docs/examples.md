@@ -59,6 +59,9 @@ in the Usage Guide. Its
 [session configuration example](usage.md#session-configuration) is taken from
 the internal C++ test helper; it is not an installed client API.
 
+With `--backend sim`, the examples use MQT Core's `DDSIMBackend`. The simulator
+target matches the benchmark size or the number of qubits in the QSCI ansatz.
+
 You can either run the full suite of examples using the dedicated `nox` session
 or individually execute the scripts from the command line. For cluster jobs, see
 [IQM on Slurm](slurm.md) for explicit compilation, device selection, and license

@@ -135,9 +135,8 @@ std::string Base64_decode(const std::string &encoded_string) {
   return {decoded.begin(), decoded.end()};
 }
 
-// Helper to get environment variables
-std::optional<std::string> Get_env_var(const std::string &name) {
-  if (const char *val = std::getenv(name.c_str()); val != nullptr) {
+std::optional<std::string> Get_nonempty_env_var(const char *name) {
+  if (const char *val = std::getenv(name); val != nullptr && val[0] != '\0') {
     return std::string(val);
   }
   return std::nullopt;
@@ -236,11 +235,11 @@ TokenManager::TokenManager(const std::optional<std::string> &token,
       auth_parameters["tokens_file"] = *tokens_file;
     }
   } else {
-    if (const auto env_token = Get_env_var("IQM_TOKEN");
+    if (const auto env_token = Get_nonempty_env_var("IQM_TOKEN");
         env_token.has_value()) {
       auth_parameters["token"] = *env_token;
     }
-    if (const auto env_tokens_file = Get_env_var("IQM_TOKENS_FILE");
+    if (const auto env_tokens_file = Get_nonempty_env_var("IQM_TOKENS_FILE");
         env_tokens_file.has_value()) {
       auth_parameters["tokens_file"] = *env_tokens_file;
     }
