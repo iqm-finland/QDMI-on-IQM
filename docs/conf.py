@@ -95,7 +95,11 @@ intersphinx_mapping = {
     "qiskit-algorithms": ("https://qiskit-community.github.io/qiskit-algorithms", None),
 }
 
-nitpick_ignore = [("py:class", "Ellipsis")]
+nitpick_ignore = [
+    ("py:class", "Ellipsis"),
+    # This type is available in development builds of MQT Core but absent from its stable inventory.
+    ("py:class", "mqt.core.qdmi.CustomJobParameter"),
+]
 
 html_theme = "furo"
 html_static_path = ["_static"] if Path(__file__).with_name("_static").is_dir() else []
