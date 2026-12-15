@@ -89,7 +89,6 @@ llms_txt_suppress_unknown_node_warnings = ["abbreviation", "caption"]
 
 intersphinx_mapping = {
     "python": ("https://docs.python.org/3", None),
-    # Switch back to stable when we adopt the next MQT Core release.
     "mqt-core": ("https://mqt.readthedocs.io/projects/core/latest", None),
     "qiskit": ("https://quantum.cloud.ibm.com/docs/api/qiskit", None),
     "numpy": ("https://numpy.org/doc/stable/", None),

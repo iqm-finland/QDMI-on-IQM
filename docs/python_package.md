@@ -217,12 +217,6 @@ print("Counts:", counts)
 
 ## Querying the Device Directly
 
-For direct access without a framework, install IQM QDMI and MQT Core together.
-
-```console
-uv pip install iqm-qdmi "mqt-core>=4.3.0.dev0"
-```
-
 Open a session with {py:func}`iqm.qdmi.open_device` and query the device.
 
 ```{code-cell} ipython3

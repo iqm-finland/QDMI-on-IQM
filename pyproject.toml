@@ -170,7 +170,6 @@ cache-keys = [
 
 [tool.uv.sources]
 iqm-qdmi = { workspace = true }
-# Use typed QDMI custom parameters until MQT Core 4.3.0 is released.
 mqt-core = { git = "https://github.com/munich-quantum-toolkit/core.git", rev = "d4265c3d09a747bfcd0bf18eb73a97a395e26afc" }
 
 
