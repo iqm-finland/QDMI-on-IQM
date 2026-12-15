@@ -1492,6 +1492,10 @@ int Set_run_request_options(IQM_QDMI_Device_Job job, const size_t size,
         options.contains("shots") || options.contains("calibration_set_id")) {
       return QDMI_ERROR_INVALIDARGUMENT;
     }
+    if (const auto it = options.find("use_timeslot");
+        it != options.end() && !it->is_boolean()) {
+      return QDMI_ERROR_INVALIDARGUMENT;
+    }
     if (options.contains("heralding_mode") &&
         options.at("heralding_mode") == "zeros") {
       LOG_ERROR("Heralding is unsupported because it may discard shots");
@@ -1739,6 +1743,11 @@ int Submit_circuit(IQM_QDMI_Device_Job job) {
   if (reservation_id.has_value()) {
     job_submission_url.append("?iteration_id=").append(*reservation_id);
   }
+  if (json_program.value("use_timeslot", false)) {
+    job_submission_url += reservation_id.has_value() ? '&' : '?';
+    job_submission_url += "use_timeslot=true";
+  }
+  json_program.erase("use_timeslot");
   const auto payload = json_program.dump();
   const auto token = job->session_->token_manager_->get_bearer_token();
   // A failed response can still represent an accepted remote job.
