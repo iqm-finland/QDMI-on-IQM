@@ -89,8 +89,7 @@ llms_txt_suppress_unknown_node_warnings = ["abbreviation", "caption"]
 
 intersphinx_mapping = {
     "python": ("https://docs.python.org/3", None),
-    # The pinned MQT Core development version exposes typed QDMI parameters.
-    "mqt-core": ("https://mqt.readthedocs.io/projects/core/latest", None),
+    "mqt-core": ("https://mqt.readthedocs.io/projects/core/stable", None),
     "qiskit": ("https://quantum.cloud.ibm.com/docs/api/qiskit", None),
     "numpy": ("https://numpy.org/doc/stable/", None),
     "qiskit-algorithms": ("https://qiskit-community.github.io/qiskit-algorithms", None),
