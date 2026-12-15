@@ -89,17 +89,14 @@ llms_txt_suppress_unknown_node_warnings = ["abbreviation", "caption"]
 
 intersphinx_mapping = {
     "python": ("https://docs.python.org/3", None),
-    "mqt-core": ("https://mqt.readthedocs.io/projects/core/stable", None),
+    # Switch back to stable when we adopt the next MQT Core release.
+    "mqt-core": ("https://mqt.readthedocs.io/projects/core/latest", None),
     "qiskit": ("https://quantum.cloud.ibm.com/docs/api/qiskit", None),
     "numpy": ("https://numpy.org/doc/stable/", None),
     "qiskit-algorithms": ("https://qiskit-community.github.io/qiskit-algorithms", None),
 }
 
-nitpick_ignore = [
-    ("py:class", "Ellipsis"),
-    # This type is available in development builds of MQT Core but absent from its stable inventory.
-    ("py:class", "mqt.core.qdmi.CustomJobParameter"),
-]
+nitpick_ignore = [("py:class", "Ellipsis")]
 
 html_theme = "furo"
 html_static_path = ["_static"] if Path(__file__).with_name("_static").is_dir() else []
