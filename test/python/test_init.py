@@ -19,6 +19,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import json
 from importlib.metadata import distribution
 from pathlib import Path
@@ -26,20 +27,13 @@ from pathlib import Path
 from mqt.core.qdmi import builtin_driver
 
 from iqm.qdmi import (
+    IQM_QDMI_CATALOG_PATH,
     IQM_QDMI_CMAKE_DIR,
     IQM_QDMI_DEVICE_ID,
     IQM_QDMI_INCLUDE_DIR,
     IQM_QDMI_LIBRARY_PATH,
     IQM_QDMI_PREFIX,
-    __version__,
 )
-
-
-def test_version_exists() -> None:
-    """Test that __version__ is defined and non-empty."""
-    assert __version__
-    assert isinstance(__version__, str)
-    assert len(__version__) > 0
 
 
 def test_qdmi_device_metadata() -> None:
@@ -69,11 +63,10 @@ def test_cmake_dir_exists() -> None:
     assert "cmake" in str(IQM_QDMI_CMAKE_DIR)
 
 
-def test_library_path_exists() -> None:
-    """Test that IQM_QDMI_LIBRARY_PATH exists and is a file."""
-    assert IQM_QDMI_LIBRARY_PATH.exists()
-    assert IQM_QDMI_LIBRARY_PATH.is_file()
-    assert "iqm-qdmi-device" in str(IQM_QDMI_LIBRARY_PATH)
+def test_installed_library_loads() -> None:
+    """Load the packaged device library and resolve its QDMI entry point."""
+    library = ctypes.CDLL(str(IQM_QDMI_LIBRARY_PATH))
+    assert callable(library.IQM_QDMI_device_initialize)
 
 
 def test_paths_are_pathlib_objects() -> None:
@@ -81,6 +74,7 @@ def test_paths_are_pathlib_objects() -> None:
     assert isinstance(IQM_QDMI_INCLUDE_DIR, Path)
     assert isinstance(IQM_QDMI_CMAKE_DIR, Path)
     assert isinstance(IQM_QDMI_LIBRARY_PATH, Path)
+    assert isinstance(IQM_QDMI_CATALOG_PATH, Path)
 
 
 def test_paths_are_absolute() -> None:
@@ -88,13 +82,14 @@ def test_paths_are_absolute() -> None:
     assert IQM_QDMI_INCLUDE_DIR.is_absolute()
     assert IQM_QDMI_CMAKE_DIR.is_absolute()
     assert IQM_QDMI_LIBRARY_PATH.is_absolute()
+    assert IQM_QDMI_CATALOG_PATH.is_absolute()
 
 
 def test_installed_manifest() -> None:
     """Publish each Resonance preset and discover it without opening devices."""
     entries = [entry for entry in distribution("iqm-qdmi").entry_points if entry.group == "mqt.core.qdmi.manifests"]
     assert [(entry.name, entry.value) for entry in entries] == [("iqm", "iqm.qdmi")]
-    manifest = IQM_QDMI_LIBRARY_PATH.with_name("iqm-qdmi-device.qdmi.json")
+    manifest = IQM_QDMI_CATALOG_PATH
     devices = json.loads(manifest.read_text())["qdmi"]["devices"]
     aliases = {
         IQM_QDMI_DEVICE_ID: None,

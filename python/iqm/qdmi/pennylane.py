@@ -46,6 +46,7 @@ class IQMDevice(QDMIDevice):
         qc_id: Quantum computer identifier.
         qc_alias: Quantum computer alias.
         calibration_set_id: Calibration UUID used for compilation and execution.
+        request_timeout_ms: Timeout in milliseconds for each transport request.
         job_parameters: QDMI job settings, including IQM run options in ``custom1``.
 
     Endpoint and computer environment defaults apply to ``iqm.default``.
@@ -63,6 +64,7 @@ class IQMDevice(QDMIDevice):
         qc_id: str | None = None,
         qc_alias: str | None = None,
         calibration_set_id: str | UUID | None = None,
+        request_timeout_ms: int | None = None,
         job_parameters: QDMIJobParameters | None = None,
     ) -> None:
         """Open an IQM session with the shared MQT Core execution device."""
@@ -77,6 +79,7 @@ class IQMDevice(QDMIDevice):
                 qc_id=qc_id,
                 qc_alias=qc_alias,
                 calibration_set_id=calibration_set_id,
+                request_timeout_ms=request_timeout_ms,
             ),
             job_parameters=job_parameters,
         )

@@ -18,10 +18,11 @@
 """Command line interface for the IQM QDMI device library."""
 
 import argparse
+import importlib.metadata
 import sys
 from functools import partial
 
-from . import IQM_QDMI_CMAKE_DIR, IQM_QDMI_INCLUDE_DIR, IQM_QDMI_LIBRARY_PATH, __version__
+from . import IQM_QDMI_CATALOG_PATH, IQM_QDMI_CMAKE_DIR, IQM_QDMI_INCLUDE_DIR, IQM_QDMI_LIBRARY_PATH
 
 
 def main() -> None:
@@ -31,7 +32,7 @@ def main() -> None:
 
     .. code-block:: bash
 
-        iqm-qdmi [--version] [--include_dir] [--cmake_dir] [--lib_path]
+        iqm-qdmi [--version] [--include_dir] [--cmake_dir] [--lib_path] [--catalog_path]
 
     It provides the following command line options:
 
@@ -39,6 +40,7 @@ def main() -> None:
     - :code:`--include_dir`: Print the path to the iqm-qdmi C/C++ include directory.
     - :code:`--cmake_dir`: Print the path to the iqm-qdmi CMake module directory.
     - :code:`--lib_path`: Print the path to the iqm-qdmi shared library.
+    - :code:`--catalog_path`: Print the path to the installed IQM QDMI device catalogue.
     """
     make_parser = partial(
         argparse.ArgumentParser, prog="iqm-qdmi", description="Command line interface for the QDMI on IQM library."
@@ -51,7 +53,7 @@ def main() -> None:
     group.add_argument(
         "--version",
         action="version",
-        version=f"{__version__}",
+        version=importlib.metadata.version("iqm-qdmi"),
     )
     group.add_argument(
         "--include_dir",
@@ -68,6 +70,11 @@ def main() -> None:
         action="store_true",
         help="Print the path to the iqm-qdmi shared library",
     )
+    group.add_argument(
+        "--catalog_path",
+        action="store_true",
+        help="Print the path to the installed IQM QDMI device catalogue",
+    )
 
     args = parser.parse_args()
 
@@ -77,6 +84,8 @@ def main() -> None:
         print(IQM_QDMI_CMAKE_DIR)
     elif args.lib_path:
         print(IQM_QDMI_LIBRARY_PATH)
+    elif args.catalog_path:
+        print(IQM_QDMI_CATALOG_PATH)
     else:
         parser.print_help()
 

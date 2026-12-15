@@ -39,10 +39,9 @@ extern "C" {
  * Calibration support is checked during session initialization.
  *
  * On success, use the normal QDMI job check, wait, cancel, and free functions.
- * QDMI_JOB_RESULT_CUSTOM1 returns the new calibration set ID and refreshes the
- * session's calibration data, invalidating previously queried operation
- * handles. Program-format and shot-count queries return
- * QDMI_ERROR_NOTSUPPORTED.
+ * IQM_QDMI_JOB_RESULT_CALIBRATION_SET_ID returns the new calibration set ID.
+ * To use it, open a new session with that ID. Program-format and shot-count
+ * queries return QDMI_ERROR_NOTSUPPORTED.
  *
  * @param job An unsubmitted job belonging to an initialized IQM session.
  * @return QDMI_SUCCESS if the job was submitted; QDMI_ERROR_INVALIDARGUMENT

@@ -39,6 +39,7 @@ def session_parameters(
     qc_id: str | None = None,
     qc_alias: str | None = None,
     calibration_set_id: str | UUID | None = None,
+    request_timeout_ms: int | None = None,
 ) -> QDMISessionParameters:
     """Resolve IQM environment defaults and explicit session settings.
 
@@ -48,15 +49,16 @@ def session_parameters(
     calibration_id = str(UUID(str(calibration_set_id))) if calibration_set_id is not None else None
     if device_id == IQM_QDMI_DEVICE_ID:
         base_url = base_url or os.getenv("IQM_SERVER_URL") or os.getenv("IQM_BASE_URL")
-        if not qc_id and not qc_alias:
+        if not any((qc_id, qc_alias)):
             qc_id = os.getenv("IQM_QC_ID")
             qc_alias = os.getenv("IQM_QUANTUM_COMPUTER") or os.getenv("IQM_QC_ALIAS")
-    tokens_file_value = tokens_file or os.getenv("IQM_TOKENS_FILE")
+    tokens_file_value = tokens_file or os.getenv("IQM_TOKENS_FILE") or None
     return {
         "base_url": base_url or None,
         "token": token or os.getenv("IQM_TOKEN") or None,
-        "auth_file": Path(tokens_file_value) if tokens_file_value else None,
-        "custom1": qc_id,
-        "custom2": qc_alias,
+        "auth_file": Path(tokens_file_value) if tokens_file_value is not None else None,
+        "custom1": qc_id or None,
+        "custom2": qc_alias or None,
         "custom4": calibration_id,
+        "request_timeout_ms": request_timeout_ms,
     }

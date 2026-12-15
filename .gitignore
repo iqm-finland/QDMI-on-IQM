@@ -28,7 +28,7 @@ htmlcov/
 # Documentation
 docs/_build/
 docs/**/build/
-docs/api/
+docs/python-api/
 
 # Environments
 .env
@@ -49,10 +49,8 @@ venv/
 
 # Jupyter
 .ipynb_checkpoints/
-
-# Versioning
-python/**/_version.py
-src/**/_version.py
+.jupyter_cache/
+jupyter_execute/
 
 # CMake
 .ccache/

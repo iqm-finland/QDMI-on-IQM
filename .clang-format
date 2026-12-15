@@ -2,7 +2,7 @@ BasedOnStyle: LLVM
 IncludeBlocks: Regroup
 IncludeCategories:
   # clang-format assigns the matching header priority 0.
-  - Regex: '^"(iqm_qdmi)/'
+  - Regex: '^"(iqm_qdmi|iqm-qdmi-device)/'
     Priority: 1
   - Regex: '^"(cpr|curl|gmock|gtest|nlohmann|qdmi)/'
     Priority: 3

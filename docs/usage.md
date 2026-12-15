@@ -1,13 +1,36 @@
+---
+file_format: mystnb
+kernelspec:
+  name: python3
+language_info:
+  name: python
+---
+
 # Directly Using the QDMI Device Library to Run Quantum Workloads on IQM Hardware via QDMI-on-IQM
 
 This guide demonstrates how to use the IQM QDMI Device library to communicate
 with IQM's quantum computing hardware. See the
-{doc}`C/C++ API reference <capi/index>` for the public interfaces.
+{doc}`C/C++ API reference <c-cpp-api>` for the public interfaces.
 
 ## Configuring the QDMI Device
 
 The QDMI device connects to the unified IQM Server API to communicate with IQM's
 quantum computing hardware.
+
+### Prebuilt C++ device
+
+Download the `iqm-qdmi-device_*.tar.gz` archive for your operating system and
+CPU from the [Releases page] and extract it. Set `CMAKE_PREFIX_PATH` to the
+extracted `iqm-qdmi-device/` directory when configuring your project.
+
+```cmake
+find_package(iqm-qdmi-device CONFIG REQUIRED)
+target_link_libraries(my-application PRIVATE iqm-qdmi-device)
+```
+
+On Windows, add the archive's `bin/` directory to `PATH` before running your
+application. Linux archives require glibc 2.28 or newer, and macOS archives
+require macOS 13.3 or newer.
 
 ### Authentication Methods
 
@@ -68,7 +91,8 @@ and transfers ownership to the caller on success.
 ```
 
 Set optional session parameters, such as the HTTP request timeout, before
-calling `IQM_QDMI_device_session_init`.
+calling `IQM_QDMI_device_session_init`. Include `<iqm-qdmi-device/constants.h>`
+for the IQM-specific parameter, property, and result names.
 
 The `IQM_QDMI_device_session_alloc` function allocates a new session object, and
 the `IQM_QDMI_device_session_set_parameter` function is used to set various
@@ -76,17 +100,20 @@ parameters for the session:
 
 - **Base URL** (`QDMI_DEVICE_SESSION_PARAMETER_BASEURL`): The URL of the IQM
   server.
-- **Quantum Computer ID** (`QDMI_DEVICE_SESSION_PARAMETER_CUSTOM1`): Optional ID
+- **Quantum Computer ID**
+  (`IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ID`): Optional ID of the
+  specific quantum computer to use. If not set, falls back to `IQM_QC_ID`.
+- **Quantum Computer Alias**
+  (`IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS`): Optional alias
   of the specific quantum computer to use. If not set, falls back to
-  `IQM_QC_ID`.
-- **Quantum Computer Alias** (`QDMI_DEVICE_SESSION_PARAMETER_CUSTOM2`): Optional
-  alias of the specific quantum computer to use. If not set, falls back to
   `IQM_QUANTUM_COMPUTER`, then the legacy `IQM_QC_ALIAS` alias.
-- **HTTP Request Timeout** (`QDMI_DEVICE_SESSION_PARAMETER_CUSTOM3`): Optional
-  positive `uint64_t` duration in milliseconds applied to every HTTP request
-  made by the session. If not set, each request uses the default one-hour
-  timeout.
-- **Calibration Set ID** (`QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4`): Optional
+- **HTTP Request Timeout** (`QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT`):
+  Optional positive `uint64_t` duration in milliseconds applied to every HTTP
+  request made by the session. If not set, each request uses the default
+  one-hour timeout. The Python adapters accept the same duration as
+  `request_timeout_ms`.
+- **Calibration Set ID**
+  (`IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID`): Optional
   null-terminated canonical UUID string (lowercase hexadecimal). Set it before
   session initialization to select and pin the architecture, quality metrics,
   and execution calibration. Initialization fails if the server cannot supply
@@ -193,6 +220,14 @@ The helper copies the MQT Core QDMI driver, device library, and manifest beside
 the application. The driver resolves relative library paths from the manifest
 directory.
 
+Use `iqm-qdmi --catalog_path` to print the absolute path to the packaged device
+catalogue. Python code can read the same path from
+`iqm.qdmi.IQM_QDMI_CATALOG_PATH`.
+
+```bash
+export MQT_CORE_QDMI_CONFIG_FILE="$(iqm-qdmi --catalog_path)"
+```
+
 Python consumers use installed entry-point metadata to discover the manifest
 without importing provider code or loading the native library. The Python
 package advertises its manifest with:
@@ -217,10 +252,15 @@ environment-based selection.
 
 List configured IDs offline, then open only the selected device:
 
-```python
+```{code-cell} ipython3
 from mqt.core.qdmi import builtin_driver as qdmi_driver
 
 print(qdmi_driver.registered_device_ids())
+```
+
+```{code-cell} ipython3
+:tags: [skip-execution]
+
 device = qdmi_driver.open_device("iqm.emerald.mock", token="…")
 ```
 
@@ -281,9 +321,9 @@ its lifetime. A calibration job returns a new set ID; open a new session with
 that ID before compiling and running circuits against the new set.
 
 Each local circuit job uses the session calibration for submission. Query
-`QDMI_DEVICE_JOB_PROPERTY_CUSTOM1` for this null-terminated UUID string. This
-property is unavailable for retrieved remote jobs, whose original calibration is
-not inferred from the retrieval session.
+`IQM_QDMI_DEVICE_JOB_PROPERTY_CALIBRATION_SET_ID` for this null-terminated UUID
+string. This property is unavailable for retrieved remote jobs, whose original
+calibration is not inferred from the retrieval session.
 
 ## Querying Device Information
 
@@ -314,10 +354,13 @@ The following properties about the device can be queried via the
 - `QDMI_DEVICE_PROPERTY_SITES`: The list of available sites on the device.
 - `QDMI_DEVICE_PROPERTY_OPERATIONS`: The list of available calibrated operations
   on the device.
-- `QDMI_DEVICE_PROPERTY_COUPLINGMAP`: The coupling map between qubits on the
+- `QDMI_DEVICE_PROPERTY_COUPLINGMAP`: The coupling map between sites on the
   device.
-- `QDMI_DEVICE_PROPERTY_CUSTOM1`: The current calibration set ID used by the
-  session.
+- `QDMI_DEVICE_PROPERTY_ISFULLYCONNECTED`: Reports `false` when the coupling map
+  has fewer entries than ordered pairs. Clients can query the coupling map
+  directly when this property is unavailable.
+- `IQM_QDMI_DEVICE_PROPERTY_CALIBRATION_SET_ID`: The current calibration set ID
+  used by the session.
 
 **Note:** Sites and qubits are not the same quantity. On devices with
 computational resonators, the site list also contains these resonators, so it is
@@ -343,6 +386,12 @@ The following properties about every operation can be queried via the
   on.
 - `QDMI_OPERATION_PROPERTY_PARAMETERSNUM`: The number of parameters the
   operation has.
+- `QDMI_OPERATION_PROPERTY_SITES`: The ordered placements of the default
+  calibrated gate implementation.
+- `QDMI_OPERATION_PROPERTY_ISAPPLICABLEEVERYWHERE`: Reports whether a one-site
+  gate is available on every site or whether the reported tuples rule out
+  universal applicability for a multi-site gate. Both applicability and
+  connectivity include computational resonators among the sites.
 - `QDMI_OPERATION_PROPERTY_FIDELITY`: The fidelity of the operation (if
   available, may be qubit-specific).
 
@@ -360,12 +409,12 @@ Set one or more programs in a common format with
 The device adds the session calibration set ID.
 
 Optional IQM `CircuitJobDefinition` fields go in a JSON object with exactly one
-trailing NUL byte in `QDMI_DEVICE_JOB_PARAMETER_CUSTOM1`:
+trailing NUL byte in `IQM_QDMI_DEVICE_JOB_PARAMETER_RUN_REQUEST_OPTIONS`:
 
 ```cpp
 const std::string options = R"({"dd_mode":"enabled","active_reset_cycles":2})";
 const auto status = IQM_QDMI_device_job_set_parameter(
-    job, QDMI_DEVICE_JOB_PARAMETER_CUSTOM1, options.size() + 1,
+    job, IQM_QDMI_DEVICE_JOB_PARAMETER_RUN_REQUEST_OPTIONS, options.size() + 1,
     options.c_str());
 ```
 
@@ -376,7 +425,9 @@ server defaults. The device validates the JSON object and reserves `circuits`,
 configuration. The IQM service defines the supported optional fields and values
 in its
 [`PostJobsRequest` model](https://docs.iqm.tech/iqm-station-control-client/api/iqm.station_control.interface.models.circuit.PostJobsRequest.html).
-Calibration jobs use a separate request format.
+Set `"use_timeslot": true` in the options to submit the circuit job to the
+reserved timeslot queue. Omit the option or set it to `false` for the on-demand
+queue. Calibration jobs use a separate request format.
 
 Execution requires the requested number of shots. Omit `heralding_mode` or use
 `"none"`. Setting the shot-discarding `"zeros"` mode returns
@@ -548,6 +599,12 @@ Attempting to retrieve these formats will return `QDMI_ERROR_NOTSUPPORTED`.
 
 ## Triggering Calibration Jobs
 
+<!-- Doxygen creates this page in the HTML output directory. -->
+<!-- rumdl-disable MD057 -->
+See the [calibration extension](cpp/calibration_8h.html){.external} for the C
+API.
+<!-- rumdl-enable MD057 -->
+
 Use `IQM_QDMI_device_job_submit_calibration` from `iqm_qdmi/calibration.h`. The
 extension returns `QDMI_ERROR_NOTSUPPORTED` if the server does not support
 calibration jobs, as checked during session initialization.
@@ -560,21 +617,21 @@ program format, shot count, and circuit-specific parameters. After submission,
 program-format and shot-count queries return `QDMI_ERROR_NOTSUPPORTED`. The
 usual job check, wait, cancel, and free functions remain available.
 
-The results can be retrieved via the `QDMI_JOB_RESULT_CUSTOM1` job result
-parameter on a calibration job, which returns the new calibration set ID.
+After the calibration job completes, read its new calibration set ID with
+`IQM_QDMI_JOB_RESULT_CALIBRATION_SET_ID`. The session continues to use its
+original calibration and cached device properties. To use the new set,
+initialize a new session with its ID through
+`IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID`.
 
-Querying the result of a calibration job returns its new calibration set ID. The
-session continues to use its original calibration and cached device properties.
-To use the new set, initialize a new session with its ID through
-`QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4`.
-
-Here's an example of submitting a calibration job:
+The caller supplies a buffer for the resulting UUID (37 bytes including the
+terminating NUL):
 
 ```cpp
+#include "iqm-qdmi-device/constants.h"
 #include "iqm_qdmi/calibration.h"
 
 int calibrate(IQM_QDMI_Device_Session session, const char *config,
-              size_t config_size) {
+              size_t config_size, char *calibration_id, size_t id_size) {
   IQM_QDMI_Device_Job job = nullptr;
   auto status = IQM_QDMI_device_session_create_device_job(session, &job);
   if (status != QDMI_SUCCESS) {
@@ -591,10 +648,9 @@ int calibrate(IQM_QDMI_Device_Session session, const char *config,
     status = IQM_QDMI_device_job_wait(job, 0);
   }
   if (status == QDMI_SUCCESS) {
-    /// Refresh the session's calibration data.
-    size_t size = 0;
     status = IQM_QDMI_device_job_get_results(
-        job, 0, QDMI_JOB_RESULT_CUSTOM1, 0, nullptr, &size);
+        job, 0, IQM_QDMI_JOB_RESULT_CALIBRATION_SET_ID, id_size, calibration_id,
+        nullptr);
   }
   IQM_QDMI_device_job_free(job);
   return status;
@@ -646,9 +702,12 @@ logging entirely. Messages at disabled levels are not constructed.
 Logs are written to standard error. Set `IQM_LOG_LEVEL` before starting the
 application; the logger reads it once, on first use.
 
-`DEBUG` logs raw request and response bodies, including the bodies of failed
-requests and malformed JSON responses, preserving their original formatting.
-Treat that output as sensitive and avoid it in shared logs.
+HTTP failures report the status and available provider error codes, messages and
+request IDs. Unstructured responses report the body size and content type.
+Transport failures report the CPR error name. Provider diagnostics escape
+control characters and redact fields that contain an exact match for the
+request's bearer token. Raw bodies and request URLs stay out of HTTP logs at
+every level.
 
 :::{note}
 `IQM_CPP_API_LOG_LEVEL` is a deprecated alias for `IQM_LOG_LEVEL`. It is only
@@ -673,4 +732,5 @@ request with less time than that left proceeds without waiting. Other clients
 using the same token spend from the same quota, so the device still honors the
 `Retry-After` header of an HTTP 429 response.
 
-[MQT Core installation guide]: https://mqt.readthedocs.io/projects/core/en/latest/installation.html#integrating-mqt-core-into-your-project
+[MQT Core installation guide]: https://mqt.readthedocs.io/projects/core/latest/installation.html#integrating-mqt-core-into-your-project
+[Releases page]: https://github.com/iqm-finland/QDMI-on-IQM/releases

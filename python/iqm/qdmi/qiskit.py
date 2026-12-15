@@ -28,6 +28,7 @@ try:
     from mqt.core.plugins.qiskit.exceptions import CircuitValidationError
     from mqt.core.qdmi import CustomProperty
     from mqt.core.qdmi.builtin_driver import open_device
+    from typing_extensions import override
 except ImportError as e:
     msg = (
         "Failed to import Qiskit plugin. "
@@ -71,15 +72,18 @@ class IQMBackend(QDMIBackend):
         qc_id: Optional IQM quantum computer identifier. Defaults to `IQM_QC_ID`.
         qc_alias: Optional IQM quantum computer alias. Defaults to
             `IQM_QUANTUM_COMPUTER`, then its `IQM_QC_ALIAS` alias.
-        calibration_set_id: Optional calibration UUID to use for target construction
-            and execution. When omitted, resolve the server default at initialization.
+        calibration_set_id: Calibration UUID to use for target construction and
+            execution. Use `None` to resolve the server default at initialization.
+        request_timeout_ms: Timeout in milliseconds for each transport request.
 
     Environment defaults for the endpoint and quantum computer apply only to
     `iqm.default`. An explicit ID or alias takes precedence over either selector
     from the environment. Named presets use their manifest configuration.
+    Empty endpoint, authentication, and quantum computer settings count as unset.
     """
 
     @classmethod
+    @override
     def _default_options(cls) -> Options:
         """Return shot options and optional IQM run-request fields.
 
@@ -90,7 +94,8 @@ class IQMBackend(QDMIBackend):
         options.update_options(memory=True, run_request_options=None)
         return options
 
-    def _job_parameters(self, options: Mapping[str, object]) -> QDMIJobParameters:  # ruff:ignore[no-self-use]
+    @override
+    def _job_parameters(self, options: Mapping[str, object]) -> QDMIJobParameters:
         """Serialize the run-request mapping into QDMI ``custom1``.
 
         Returns:
@@ -106,8 +111,8 @@ class IQMBackend(QDMIBackend):
         if not isinstance(request_options, Mapping):
             msg = "'run_request_options' must be a JSON object"
             raise CircuitValidationError(msg)
-        if reserved := request_options.keys() & {"circuits", "shots", "calibration_set_id"}:
-            msg = f"'run_request_options' cannot override {', '.join(sorted(reserved))}"
+        if reserved := [key for key in ("calibration_set_id", "circuits", "shots") if key in request_options]:
+            msg = f"'run_request_options' cannot override {', '.join(reserved)}"
             raise CircuitValidationError(msg)
         try:
             payload = json.dumps(dict(request_options), allow_nan=False)
@@ -131,6 +136,7 @@ class IQMBackend(QDMIBackend):
         qc_id: str | None = None,
         qc_alias: str | None = None,
         calibration_set_id: str | UUID | None = None,
+        request_timeout_ms: int | None = None,
     ) -> None:
         """Initialize the IQM Qiskit backend.
 
@@ -138,7 +144,11 @@ class IQMBackend(QDMIBackend):
             ValueError: If an already-open device is combined with session overrides.
         """
         if device is not None:
-            if any(value is not None for value in (base_url, token, tokens_file, qc_id, qc_alias, calibration_set_id)):
+            if (
+                any((base_url, token, tokens_file, qc_id, qc_alias))
+                or calibration_set_id is not None
+                or request_timeout_ms is not None
+            ):
                 msg = "An already-open device cannot be combined with session overrides."
                 raise ValueError(msg)
         else:
@@ -153,6 +163,7 @@ class IQMBackend(QDMIBackend):
                     qc_id=qc_id,
                     qc_alias=qc_alias,
                     calibration_set_id=calibration_set_id,
+                    request_timeout_ms=request_timeout_ms,
                 ),
             )
         super().__init__(device=device, provider=provider, device_id=device_id)

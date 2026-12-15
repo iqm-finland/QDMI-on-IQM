@@ -22,11 +22,10 @@
 
 #include "qdmi_client.hpp"
 
-#include "iqm_qdmi/constants.h"
+#include "iqm-qdmi-device/constants.h"
 #include "iqm_qdmi/device.h"
 
 #include <cstddef>
-#include <cstdint>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -105,15 +104,15 @@ auto QDMIClient::get_iqm_session(const std::string &base_url,
 
   if (qc_id.has_value()) {
     ret = IQM_QDMI_device_session_set_parameter(
-        session.get(), QDMI_DEVICE_SESSION_PARAMETER_CUSTOM1, qc_id->size() + 1,
-        qc_id->c_str());
+        session.get(), IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ID,
+        qc_id->size() + 1, qc_id->c_str());
     throw_if_error(
         ret, "Failed to set the quantum computer ID for the device session.");
   }
 
   if (qc_alias.has_value()) {
     ret = IQM_QDMI_device_session_set_parameter(
-        session.get(), QDMI_DEVICE_SESSION_PARAMETER_CUSTOM2,
+        session.get(), IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS,
         qc_alias->size() + 1, qc_alias->c_str());
     throw_if_error(
         ret,
@@ -136,40 +135,6 @@ auto QDMIClient::get_name() const -> std::string {
       session_, QDMI_DEVICE_PROPERTY_NAME, size, name.data(), nullptr);
   throw_if_error(ret2, "Failed to query the device name");
   return name;
-}
-
-auto QDMIClient::get_version() const -> std::string {
-  size_t size = 0;
-  const int ret = IQM_QDMI_device_session_query_device_property(
-      session_, QDMI_DEVICE_PROPERTY_VERSION, 0, nullptr, &size);
-  throw_if_error(ret, "Failed to query the device version size");
-  std::string version(size - 1, '\0');
-  const int ret2 = IQM_QDMI_device_session_query_device_property(
-      session_, QDMI_DEVICE_PROPERTY_VERSION, size, version.data(), nullptr);
-  throw_if_error(ret2, "Failed to query the device version");
-  return version;
-}
-
-auto QDMIClient::get_library_version() const -> std::string {
-  size_t size = 0;
-  const int ret = IQM_QDMI_device_session_query_device_property(
-      session_, QDMI_DEVICE_PROPERTY_LIBRARYVERSION, 0, nullptr, &size);
-  throw_if_error(ret, "Failed to query the library version size");
-  std::string version(size - 1, '\0');
-  const int ret2 = IQM_QDMI_device_session_query_device_property(
-      session_, QDMI_DEVICE_PROPERTY_LIBRARYVERSION, size, version.data(),
-      nullptr);
-  throw_if_error(ret2, "Failed to query the library version");
-  return version;
-}
-
-auto QDMIClient::get_qubits_num() const -> size_t {
-  size_t num_qubits = 0;
-  const int ret = IQM_QDMI_device_session_query_device_property(
-      session_, QDMI_DEVICE_PROPERTY_QUBITSNUM, sizeof(size_t), &num_qubits,
-      nullptr);
-  throw_if_error(ret, "Failed to query the number of qubits.");
-  return num_qubits;
 }
 
 auto QDMIClient::get_operation_map() const
@@ -226,63 +191,17 @@ auto QDMIClient::get_sites() const -> std::vector<IQM_QDMI_Site> {
   return sites;
 }
 
-auto QDMIClient::get_duration_unit() const -> std::string {
-  size_t size = 0;
-  const int ret = IQM_QDMI_device_session_query_device_property(
-      session_, QDMI_DEVICE_PROPERTY_DURATIONUNIT, 0, nullptr, &size);
-  throw_if_error(ret, "Failed to query the duration unit size.");
-  std::string unit(size - 1, '\0');
-  const int ret2 = IQM_QDMI_device_session_query_device_property(
-      session_, QDMI_DEVICE_PROPERTY_DURATIONUNIT, size, unit.data(), nullptr);
-  throw_if_error(ret2, "Failed to query the duration unit.");
-  return unit;
-}
-
-auto QDMIClient::get_duration_scale_factor() const -> double {
-  double scale_factor = 0;
-  const int ret = IQM_QDMI_device_session_query_device_property(
-      session_, QDMI_DEVICE_PROPERTY_DURATIONSCALEFACTOR, sizeof(double),
-      &scale_factor, nullptr);
-  throw_if_error(ret, "Failed to query the duration scale factor.");
-  return scale_factor;
-}
-
 auto QDMIClient::get_calibration_set_id() const -> std::string {
   size_t size = 0;
   const int ret = IQM_QDMI_device_session_query_device_property(
-      session_, QDMI_DEVICE_PROPERTY_CUSTOM1, 0, nullptr, &size);
+      session_, IQM_QDMI_DEVICE_PROPERTY_CALIBRATION_SET_ID, 0, nullptr, &size);
   throw_if_error(ret, "Failed to query the calibration set ID size");
   std::string calibration_set_id(size - 1, '\0');
   const int ret2 = IQM_QDMI_device_session_query_device_property(
-      session_, QDMI_DEVICE_PROPERTY_CUSTOM1, size, calibration_set_id.data(),
-      nullptr);
+      session_, IQM_QDMI_DEVICE_PROPERTY_CALIBRATION_SET_ID, size,
+      calibration_set_id.data(), nullptr);
   throw_if_error(ret2, "Failed to query the calibration set ID");
   return calibration_set_id;
-}
-
-auto QDMIClient::get_site_index(IQM_QDMI_Site site) const -> size_t {
-  size_t site_id = 0;
-  const int ret = IQM_QDMI_device_session_query_site_property(
-      session_, site, QDMI_SITE_PROPERTY_INDEX, sizeof(site_id), &site_id,
-      nullptr);
-  throw_if_error(ret, "Failed to query the site ID");
-  return site_id;
-}
-
-auto QDMIClient::get_site_t1(IQM_QDMI_Site site) const -> uint64_t {
-  uint64_t t1 = 0;
-  const int ret = IQM_QDMI_device_session_query_site_property(
-      session_, site, QDMI_SITE_PROPERTY_T1, sizeof(uint64_t), &t1, nullptr);
-  throw_if_error(ret, "Failed to query the T1 time for " + get_site_name(site));
-  return t1;
-}
-
-auto QDMIClient::get_site_t2(IQM_QDMI_Site site) const -> uint64_t {
-  uint64_t t2 = 0;
-  const int ret = IQM_QDMI_device_session_query_site_property(
-      session_, site, QDMI_SITE_PROPERTY_T2, sizeof(uint64_t), &t2, nullptr);
-  throw_if_error(ret, "Failed to query the T2 time for " + get_site_name(site));
-  return t2;
 }
 
 auto QDMIClient::get_site_name(IQM_QDMI_Site site) const -> std::string {
@@ -321,44 +240,6 @@ auto QDMIClient::get_operation_operands_num(const IQM_QDMI_Operation &op) const
   throw_if_error(ret, "Failed to query the operand number for " +
                           get_operation_name(op));
   return operands_num;
-}
-
-auto QDMIClient::get_operation_parameters_num(
-    const IQM_QDMI_Operation &op) const -> size_t {
-  size_t parameters_num = 0;
-  const int ret = IQM_QDMI_device_session_query_operation_property(
-      session_, op, 0, nullptr, 0, nullptr,
-      QDMI_OPERATION_PROPERTY_PARAMETERSNUM, sizeof(size_t), &parameters_num,
-      nullptr);
-  throw_if_error(ret, "Failed to query the parameter number for " +
-                          get_operation_name(op));
-  return parameters_num;
-}
-
-auto QDMIClient::get_operation_fidelity(const IQM_QDMI_Operation &op,
-                                        const std::vector<IQM_QDMI_Site> &sites,
-                                        const std::vector<double> &params) const
-    -> double {
-  double fidelity = 0;
-  const int ret = IQM_QDMI_device_session_query_operation_property(
-      session_, op, sites.size(), sites.data(), params.size(), params.data(),
-      QDMI_OPERATION_PROPERTY_FIDELITY, sizeof(double), &fidelity, nullptr);
-  throw_if_error(ret, "Failed to query the operation fidelity for " +
-                          get_operation_name(op));
-  return fidelity;
-}
-
-auto QDMIClient::get_operation_duration(const IQM_QDMI_Operation &op,
-                                        const std::vector<IQM_QDMI_Site> &sites,
-                                        const std::vector<double> &params) const
-    -> double {
-  double duration = 0;
-  const int ret = IQM_QDMI_device_session_query_operation_property(
-      session_, op, sites.size(), sites.data(), params.size(), params.data(),
-      QDMI_OPERATION_PROPERTY_DURATION, sizeof(double), &duration, nullptr);
-  throw_if_error(ret, "Failed to query the operation duration for " +
-                          get_operation_name(op));
-  return duration;
 }
 
 auto QDMIClient::get_operation_sites(const IQM_QDMI_Operation &op) const
@@ -414,8 +295,8 @@ auto QDMIClient::submit_job(
   throw_if_error(ret, "Failed to set the number of shots");
   if (run_request_options.has_value()) {
     ret = IQM_QDMI_device_job_set_parameter(
-        job, QDMI_DEVICE_JOB_PARAMETER_CUSTOM1, run_request_options->size() + 1,
-        run_request_options->c_str());
+        job, IQM_QDMI_DEVICE_JOB_PARAMETER_RUN_REQUEST_OPTIONS,
+        run_request_options->size() + 1, run_request_options->c_str());
     throw_if_error(ret, "Failed to set the run-request options");
   }
   ret = IQM_QDMI_device_job_submit(job);
@@ -471,12 +352,12 @@ auto QDMIClient::get_calibration_set_id(IQM_QDMI_Device_Job job)
     -> std::string {
   size_t size = 0;
   const int ret = IQM_QDMI_device_job_get_results(
-      job, 0, QDMI_JOB_RESULT_CUSTOM1, 0, nullptr, &size);
+      job, 0, IQM_QDMI_JOB_RESULT_CALIBRATION_SET_ID, 0, nullptr, &size);
   throw_if_error(ret, "Failed to query the calibration set ID size");
   std::string calibration_set_id(size - 1, '\0');
-  const int ret2 =
-      IQM_QDMI_device_job_get_results(job, 0, QDMI_JOB_RESULT_CUSTOM1, size,
-                                      calibration_set_id.data(), nullptr);
+  const int ret2 = IQM_QDMI_device_job_get_results(
+      job, 0, IQM_QDMI_JOB_RESULT_CALIBRATION_SET_ID, size,
+      calibration_set_id.data(), nullptr);
   throw_if_error(ret2, "Failed to query the calibration set ID");
   return calibration_set_id;
 }

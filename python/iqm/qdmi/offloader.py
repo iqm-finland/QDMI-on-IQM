@@ -79,7 +79,7 @@ def _get_jobs_dir() -> Path:
         Path to the jobs directory. The directory is not created; callers
         are responsible for creating it.
     """
-    env_dir = os.getenv("IQM_JOBS_DIR")
+    env_dir = os.getenv("IQM_JOBS_DIR", "")
     if env_dir:
         return Path(env_dir)
 
@@ -106,9 +106,9 @@ def _qc_selection_args(qc_id: str | None, qc_alias: str | None) -> list[str]:
         IQM quantum-computer selection options for the CLI worker.
     """
     args = []
-    if qc_id:
+    if bool(qc_id):
         args.append(f"--qc-id={qc_id}")
-    if qc_alias:
+    if bool(qc_alias):
         args.append(f"--qc-alias={qc_alias}")
     return args
 
@@ -123,7 +123,7 @@ def _licenses_arg(licenses: str | None) -> list[str]:
         List of `srun` options requesting *licenses*, or an empty list if none
         was given.
     """
-    return [f"--licenses={licenses}"] if licenses else []
+    return [f"--licenses={licenses}"] if bool(licenses) else []
 
 
 def _resolve_partition(partition: str | None) -> str:
