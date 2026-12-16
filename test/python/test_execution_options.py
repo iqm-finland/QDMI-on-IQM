@@ -111,8 +111,7 @@ def test_direct_submission_uses_the_selected_calibration(
 
     assert JobResult.CALIBRATION_SET_ID is JobProperty.CALIBRATION_SET_ID
     assert job.query_custom_property(JobProperty.CALIBRATION_SET_ID, str) == calibration_set_id
-    with pytest.raises(RuntimeError, match="Bad state"):
-        job.query_custom_property(JobProperty.TIMELINE, str)
+    assert job.query_custom_property(JobProperty.TIMELINE, str) is None
     assert job.wait()
     timeline = job.query_custom_property(JobProperty.TIMELINE, str)
     assert timeline is not None

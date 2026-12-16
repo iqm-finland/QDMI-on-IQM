@@ -47,8 +47,9 @@
   QDMI_DEVICE_JOB_PROPERTY_CUSTOM1
 
 /// NUL-terminated JSON array of the latest IQM server timeline events.
-/// Reading the property does not refresh the job. A missing snapshot returns
-/// QDMI_ERROR_BADSTATE until the job terminates, then QDMI_ERROR_NOTSUPPORTED.
+/// Reading the property does not refresh the job. Returns QDMI_ERROR_BADSTATE
+/// before submission and QDMI_ERROR_NOTSUPPORTED for a missing snapshot after
+/// submission or retrieval.
 #define IQM_QDMI_DEVICE_JOB_PROPERTY_TIMELINE QDMI_DEVICE_JOB_PROPERTY_CUSTOM2
 
 /// NUL-terminated UUID of the new calibration set produced by a calibration

@@ -1169,7 +1169,7 @@ TEST_F(DeviceJobMockTest, MissingTimelineDependsOnJobState) {
   http_stub.queue_post(200, R"({"id":"job-123"})");
   ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
   ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
-  EXPECT_EQ(query(), QDMI_ERROR_BADSTATE);
+  EXPECT_EQ(query(), QDMI_ERROR_NOTSUPPORTED);
   http_stub.queue_get(200, R"({"status":"ready"})");
   ASSERT_EQ(IQM_QDMI_device_job_wait(job, 0), QDMI_SUCCESS);
   EXPECT_EQ(query(), QDMI_ERROR_NOTSUPPORTED);

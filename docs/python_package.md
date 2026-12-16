@@ -266,9 +266,9 @@ if timeline is not None:
         print(event["source"], event["status"], event["timestamp"])
 ```
 
-For a running job, call `job.check()` first to refresh the snapshot. If no
-timeline has arrived, querying the property raises `RuntimeError` while the job
-is pending and returns `None` once the job reaches a terminal state.
+For a running job, call `job.check()` first to refresh the snapshot. The
+property returns `None` if the server has yet to provide a timeline. A later
+check can make it available.
 
 ### Queue Length and Queue Position
 

@@ -991,13 +991,6 @@ int IQM_QDMI_device_session_create_device_job(IQM_QDMI_Device_Session session,
 }
 
 namespace {
-bool Is_job_done(IQM_QDMI_Device_Job job) {
-  assert(job != nullptr);
-  return job->status_ == QDMI_JOB_STATUS_DONE ||
-         job->status_ == QDMI_JOB_STATUS_CANCELED ||
-         job->status_ == QDMI_JOB_STATUS_FAILED;
-}
-
 void Update_timeline(IQM_QDMI_Device_Job job, nlohmann::json &response) {
   if (const auto timeline = response.find("timeline");
       timeline != response.end() && timeline->is_array()) {
@@ -1355,13 +1348,17 @@ int IQM_QDMI_device_job_query_property(IQM_QDMI_Device_Job job,
   ADD_STRING_PROPERTY(QDMI_DEVICE_JOB_PROPERTY_ID, job->job_id_.c_str(), prop,
                       size, value, size_ret)
   if (prop == IQM_QDMI_DEVICE_JOB_PROPERTY_TIMELINE) {
-    if (job->timeline_.is_null()) {
-      return Is_job_done(job) ? QDMI_ERROR_NOTSUPPORTED : QDMI_ERROR_BADSTATE;
+    if (job->job_id_.empty()) {
+      return QDMI_ERROR_BADSTATE;
     }
     // Size and value queries share one serialization of the snapshot.
     if (job->serialized_timeline_.empty()) {
+      if (job->timeline_.is_null()) {
+        return QDMI_ERROR_NOTSUPPORTED;
+      }
       try {
         job->serialized_timeline_ = job->timeline_.dump();
+        job->timeline_ = nullptr;
       } catch (...) {
         return QDMI_ERROR_FATAL;
       }
@@ -1734,6 +1731,13 @@ int Check_job(IQM_QDMI_Device_Job job, QDMI_Job_Status *status,
   return QDMI_ERROR_OUTOFMEM;
 } catch (...) {
   return QDMI_ERROR_FATAL;
+}
+
+bool Is_job_done(IQM_QDMI_Device_Job job) {
+  assert(job != nullptr);
+  return job->status_ == QDMI_JOB_STATUS_DONE ||
+         job->status_ == QDMI_JOB_STATUS_CANCELED ||
+         job->status_ == QDMI_JOB_STATUS_FAILED;
 }
 } // namespace
 
