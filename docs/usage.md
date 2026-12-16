@@ -734,12 +734,27 @@ read when `IQM_LOG_LEVEL` is unset or empty, and using it logs a notice at
 `ERROR` level. It will be removed in a future release.
 :::
 
+## Waiting for jobs
+
+`IQM_QDMI_device_job_wait` uses the IQM Server API's long-polling support for
+circuit jobs. The server returns as soon as the job finishes, fails or is
+canceled. Each request asks the server to wait up to ten seconds. If the server
+reports that this interval expired, the device updates the job metadata and
+immediately renews the request within the remaining wait budget.
+
+The device reserves one second of the configured request timeout for transport.
+For request timeouts below two seconds, calibration jobs and servers that ignore
+the long-poll parameters, it waits one second between status checks.
+`IQM_QDMI_device_job_check` and queue position queries always request the
+current status without waiting for completion.
+
 ## Rate limiting
 
-The IQM Server API meters requests against a per-account quota of 2000 units
-over a rolling ten-second window, and blocks the account for 30 seconds once
-that quota is exhausted. Submitting or cancelling a job costs 100 units and a
-read costs 10, so twenty submissions inside one window run the quota out.
+The [IQM Server API](https://resonance.iqm.tech/docs/api-reference) meters
+requests per account. Resonance currently allows 3,000 units per rolling
+ten-second window and blocks requests for 30 seconds if the quota is exceeded. A
+job status request costs 10 units, including a long poll. Submission costs 100
+units plus 100 per 10 MiB of payload. Limits and costs can change.
 
 Every successful response reports `RateLimit-Limit` and `RateLimit-Remaining`. A
 session follows what its own requests were told and waits out the rest of the
@@ -748,7 +763,7 @@ far cheaper than the block it avoids. Set `IQM_RATE_LIMIT_THRESHOLD_PERCENT` to
 another whole percentage to move that point, or to `0` to take the block
 instead. The wait comes out of the timeout of the request that triggered it; a
 request with less time than that left proceeds without waiting. Other clients
-using the same token spend from the same quota, so the device still honors the
+using the same account spend from the same quota, so the device still honors the
 `Retry-After` header of an HTTP 429 response.
 
 [MQT Core installation guide]: https://mqt.readthedocs.io/projects/core/latest/installation.html#integrating-mqt-core-into-your-project

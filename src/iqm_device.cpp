@@ -1658,19 +1658,10 @@ int IQM_QDMI_device_job_cancel(IQM_QDMI_Device_Job job) try {
 namespace {
 using Wait_clock = std::chrono::steady_clock;
 
-int Check_job(IQM_QDMI_Device_Job job, QDMI_Job_Status *status,
+int Check_job(IQM_QDMI_Device_Job job, bool &long_poll,
               const std::optional<Wait_clock::time_point> deadline) try {
-  if (job == nullptr || status == nullptr) {
-    return QDMI_ERROR_INVALIDARGUMENT;
-  }
-  if (job->job_id_.empty() || job->status_ == QDMI_JOB_STATUS_DONE ||
-      job->status_ == QDMI_JOB_STATUS_CANCELED ||
-      job->status_ == QDMI_JOB_STATUS_FAILED) {
-    *status = job->status_;
-    return QDMI_SUCCESS;
-  }
   LOG_DEBUG("Checking status for job with ID: " + job->job_id_);
-  const auto job_status_url =
+  auto job_status_url =
       job->calibration_
           ? job->session_->api_config_->url(
                 iqm::API_ENDPOINT::GET_CALIBRATION_JOB_STATUS, job->job_id_)
@@ -1685,6 +1676,20 @@ int Check_job(IQM_QDMI_Device_Job job, QDMI_Job_Status *status,
       return QDMI_ERROR_TIMEOUT;
     }
     timeout = std::min(timeout, remaining);
+  }
+  if (long_poll) {
+    using std::chrono::seconds;
+    // Reserve one second for transport. The HTTP deadline bounds short waits.
+    const auto budget =
+        std::chrono::floor<seconds>(job->session_->request_timeout_) -
+        seconds{1};
+    const auto hold =
+        std::min({seconds{10}, budget, std::chrono::ceil<seconds>(timeout)});
+    long_poll = hold > seconds::zero();
+    if (long_poll) {
+      job_status_url += "?wait_until_terminal=true&timeout_seconds=" +
+                        std::to_string(hold.count());
+    }
   }
   const auto job_status_response =
       iqm::http::Get(job_status_url, token, *job->session_->connection_pool_,
@@ -1721,7 +1726,12 @@ int Check_job(IQM_QDMI_Device_Job job, QDMI_Job_Status *status,
       job->queue_position_ = position->get<size_t>();
     }
   }
-  *status = job->status_;
+  // Older servers ignore the query parameters and return immediately.
+  if (long_poll) {
+    const auto &headers = job_status_response.header;
+    const auto expired = headers.find("IQM-Long-Poll-Timed-Out");
+    long_poll = expired != headers.end() && expired->second == "true";
+  }
   LOG_DEBUG("Job status: " + std::to_string(job->status_) +
             " (native status: " + job_status + ")");
   return QDMI_SUCCESS;
@@ -1743,7 +1753,18 @@ bool Is_job_done(IQM_QDMI_Device_Job job) {
 
 int IQM_QDMI_device_job_check(IQM_QDMI_Device_Job job,
                               QDMI_Job_Status *status) {
-  return Check_job(job, status, std::nullopt);
+  if (job == nullptr || status == nullptr) {
+    return QDMI_ERROR_INVALIDARGUMENT;
+  }
+  if (!job->job_id_.empty() && !Is_job_done(job)) {
+    bool long_poll = false;
+    if (const auto result = Check_job(job, long_poll, std::nullopt);
+        result != QDMI_SUCCESS) {
+      return result;
+    }
+  }
+  *status = job->status_;
+  return QDMI_SUCCESS;
 }
 
 int IQM_QDMI_device_job_wait(IQM_QDMI_Device_Job job, const size_t timeout) {
@@ -1759,18 +1780,16 @@ int IQM_QDMI_device_job_wait(IQM_QDMI_Device_Job job, const size_t timeout) {
     deadline = now + std::chrono::seconds{
                          std::min(timeout, static_cast<size_t>(maximum))};
   }
-  auto delay = std::chrono::seconds{1};
+  bool long_poll = !job->calibration_;
   while (!Is_job_done(job)) {
-    QDMI_Job_Status status{};
-    if (const auto result = Check_job(job, &status, deadline);
+    if (const auto result = Check_job(job, long_poll, deadline);
         result != QDMI_SUCCESS) {
       return result;
     }
-    if (!Is_job_done(job)) {
-      const auto now = Wait_clock::now();
-      std::this_thread::sleep_until(deadline ? std::min(now + delay, *deadline)
-                                             : now + delay);
-      delay = std::min(delay * 2, std::chrono::seconds{60});
+    if (!long_poll && !Is_job_done(job)) {
+      const auto next = Wait_clock::now() + std::chrono::seconds{1};
+      std::this_thread::sleep_until(deadline ? std::min(next, *deadline)
+                                             : next);
     }
   }
   return QDMI_SUCCESS;
