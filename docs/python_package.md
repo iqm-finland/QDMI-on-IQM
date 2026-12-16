@@ -243,6 +243,32 @@ example, call
 Set the standard HTTP timeout in milliseconds with `request_timeout_ms`. See
 [session configuration](usage.md#session-configuration).
 
+### Job timeline
+
+Read the
+[IQM server timeline](https://docs.iqm.tech/iqm-client/integration_guide.html#job-timeline)
+from an MQT Core QDMI job after waiting for completion. Reading it makes no
+additional request. Each event records the source, execution step and server
+timestamp. The timeline covers the entire job, including all circuits in a
+batch.
+
+```{code-cell} ipython3
+:tags: [skip-execution]
+
+import json
+
+from iqm.qdmi.constants import JobProperty
+
+job.wait()
+timeline = job.query_custom_property(JobProperty.TIMELINE, str)
+if timeline is not None:
+    for event in json.loads(timeline):
+        print(event["source"], event["status"], event["timestamp"])
+```
+
+For a running job, call `job.check()` first to refresh the snapshot. The
+property returns `None` if no timeline has been reported.
+
 ### Queue Length and Queue Position
 
 The device reports how busy the quantum computer is, so a client can decide

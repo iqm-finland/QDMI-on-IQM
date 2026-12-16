@@ -46,6 +46,10 @@
 #define IQM_QDMI_DEVICE_JOB_PROPERTY_CALIBRATION_SET_ID                        \
   QDMI_DEVICE_JOB_PROPERTY_CUSTOM1
 
+/// NUL-terminated JSON array of the latest IQM server timeline events.
+/// Reading the property does not refresh the job.
+#define IQM_QDMI_DEVICE_JOB_PROPERTY_TIMELINE QDMI_DEVICE_JOB_PROPERTY_CUSTOM2
+
 /// NUL-terminated UUID of the new calibration set produced by a calibration
 /// job.
 #define IQM_QDMI_JOB_RESULT_CALIBRATION_SET_ID QDMI_JOB_RESULT_CUSTOM1

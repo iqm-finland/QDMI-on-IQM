@@ -88,7 +88,10 @@ def offline_service(
             if self.path in responses:
                 response = responses[self.path]
             elif self.path == "/api/v1/jobs/offline-job":
-                response = {"status": "ready"}
+                response = {
+                    "status": "ready",
+                    "timeline": [{"source": "iqm", "status": "created", "timestamp": "2026-01-01T00:00:00Z"}],
+                }
             elif self.path in {
                 "/api/v1/jobs/offline-job/artifacts/measurement_counts",
                 "/api/v1/jobs/offline-job/artifacts/measurements",
