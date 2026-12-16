@@ -33,7 +33,7 @@ from qiskit.circuit import QuantumCircuit
 from qiskit.compiler import transpile
 from qiskit.quantum_info import SparsePauliOp
 
-from iqm.qdmi import IQM_QDMI_DEVICE_ID, open_device
+from iqm.qdmi import IQM_QDMI_CATALOG_PATH, IQM_QDMI_DEVICE_ID, open_device
 from iqm.qdmi.qiskit import IQMBackend
 
 
@@ -47,6 +47,12 @@ def driver(monkeypatch: pytest.MonkeyPatch) -> Mock:
     driver = Mock()
     monkeypatch.setattr(builtin_driver, "open_device", driver)
     return driver
+
+
+def test_catalogue_discovery() -> None:
+    """Discover every packaged IQM device through MQT Core without opening a session."""
+    devices = json.loads(IQM_QDMI_CATALOG_PATH.read_text())["qdmi"]["devices"]
+    assert {device["id"] for device in devices} <= set(builtin_driver.registered_device_ids())
 
 
 def test_open_device_session_precedence(monkeypatch: pytest.MonkeyPatch, driver: Mock) -> None:

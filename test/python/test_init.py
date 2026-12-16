@@ -26,8 +26,6 @@ import sys
 from importlib.metadata import distribution
 from pathlib import Path
 
-from mqt.core.qdmi import builtin_driver
-
 from iqm.qdmi import (
     IQM_QDMI_CATALOG_PATH,
     IQM_QDMI_CMAKE_DIR,
@@ -88,7 +86,7 @@ def test_paths_are_absolute() -> None:
 
 
 def test_installed_manifest() -> None:
-    """Publish each Resonance preset and discover it without opening devices."""
+    """Verify the installed entry point and every packaged Resonance preset."""
     entries = [entry for entry in distribution("iqm-qdmi").entry_points if entry.group == "mqt.core.qdmi.manifests"]
     assert [(entry.name, entry.value) for entry in entries] == [("iqm", "iqm.qdmi")]
     manifest = IQM_QDMI_CATALOG_PATH
@@ -104,7 +102,6 @@ def test_installed_manifest() -> None:
     }
     assert len(devices) == len(aliases)
     assert {device["id"] for device in devices} == set(aliases)
-    assert set(aliases) <= set(builtin_driver.registered_device_ids())
     for device in devices:
         assert device["prefix"] == IQM_QDMI_PREFIX
         assert (manifest.parent / device["library"]).resolve() == IQM_QDMI_LIBRARY_PATH.resolve()
