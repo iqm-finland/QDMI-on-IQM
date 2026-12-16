@@ -455,8 +455,10 @@ position.
 Query `IQM_QDMI_DEVICE_JOB_PROPERTY_TIMELINE` for the latest server timeline as
 a NUL-terminated JSON array. Submission, status checks and retrieval by ID
 capture the timeline when IQM supplies one. Reading the property makes no HTTP
-request. The device returns `QDMI_ERROR_NOTSUPPORTED` until it receives an
-array. An empty array (`[]`) is a valid snapshot.
+request. If no snapshot has arrived, the query returns `QDMI_ERROR_BADSTATE`
+while the job can still receive updates and `QDMI_ERROR_NOTSUPPORTED` once the
+job has finished, failed or been canceled. An empty array (`[]`) is a valid
+snapshot.
 
 The QDMI device currently supports the following program formats:
 

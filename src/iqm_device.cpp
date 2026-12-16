@@ -216,6 +216,7 @@ struct IQM_QDMI_Device_Job_impl_d {
   QDMI_Job_Status status_ = QDMI_JOB_STATUS_CREATED;
   /// Latest server timeline, serialized only when queried.
   nlohmann::json timeline_;
+  std::string serialized_timeline_;
   /// The number of jobs ahead while this job is queued.
   std::optional<size_t> queue_position_ = std::nullopt;
 };
@@ -990,10 +991,18 @@ int IQM_QDMI_device_session_create_device_job(IQM_QDMI_Device_Session session,
 }
 
 namespace {
+bool Is_job_done(IQM_QDMI_Device_Job job) {
+  assert(job != nullptr);
+  return job->status_ == QDMI_JOB_STATUS_DONE ||
+         job->status_ == QDMI_JOB_STATUS_CANCELED ||
+         job->status_ == QDMI_JOB_STATUS_FAILED;
+}
+
 void Update_timeline(IQM_QDMI_Device_Job job, nlohmann::json &response) {
-  if (auto timeline = response.find("timeline");
+  if (const auto timeline = response.find("timeline");
       timeline != response.end() && timeline->is_array()) {
     job->timeline_ = std::move(*timeline);
+    job->serialized_timeline_.clear();
   }
 }
 
@@ -1347,17 +1356,19 @@ int IQM_QDMI_device_job_query_property(IQM_QDMI_Device_Job job,
                       size, value, size_ret)
   if (prop == IQM_QDMI_DEVICE_JOB_PROPERTY_TIMELINE) {
     if (job->timeline_.is_null()) {
-      return QDMI_ERROR_NOTSUPPORTED;
+      return Is_job_done(job) ? QDMI_ERROR_NOTSUPPORTED : QDMI_ERROR_BADSTATE;
     }
-    try {
-      const auto timeline = job->timeline_.dump();
-      ADD_STRING_PROPERTY(IQM_QDMI_DEVICE_JOB_PROPERTY_TIMELINE,
-                          timeline.c_str(), prop, size, value, size_ret)
-    } catch (const std::bad_alloc &) {
-      return QDMI_ERROR_OUTOFMEM;
-    } catch (...) {
-      return QDMI_ERROR_FATAL;
+    // Size and value queries share one serialization of the snapshot.
+    if (job->serialized_timeline_.empty()) {
+      try {
+        job->serialized_timeline_ = job->timeline_.dump();
+      } catch (...) {
+        return QDMI_ERROR_FATAL;
+      }
     }
+    ADD_STRING_PROPERTY(IQM_QDMI_DEVICE_JOB_PROPERTY_TIMELINE,
+                        job->serialized_timeline_.c_str(), prop, size, value,
+                        size_ret)
   }
   if (prop == QDMI_DEVICE_JOB_PROPERTY_QUEUEPOSITION) {
     QDMI_Job_Status status = QDMI_JOB_STATUS_CREATED;
@@ -1723,13 +1734,6 @@ int Check_job(IQM_QDMI_Device_Job job, QDMI_Job_Status *status,
   return QDMI_ERROR_OUTOFMEM;
 } catch (...) {
   return QDMI_ERROR_FATAL;
-}
-
-bool Is_job_done(IQM_QDMI_Device_Job job) {
-  assert(job != nullptr);
-  return job->status_ == QDMI_JOB_STATUS_DONE ||
-         job->status_ == QDMI_JOB_STATUS_CANCELED ||
-         job->status_ == QDMI_JOB_STATUS_FAILED;
 }
 } // namespace
 

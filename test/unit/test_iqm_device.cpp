@@ -1160,6 +1160,21 @@ TEST_F(DeviceTest, JobRetrievalRequiresInitializedSession) {
 // INTEGRATION MOCK TESTS - Full lifecycle with mocked dependencies
 // ============================================================================
 
+TEST_F(DeviceJobMockTest, MissingTimelineDependsOnJobState) {
+  const auto query = [this] {
+    return IQM_QDMI_device_job_query_property(
+        job, IQM_QDMI_DEVICE_JOB_PROPERTY_TIMELINE, 0, nullptr, nullptr);
+  };
+  EXPECT_EQ(query(), QDMI_ERROR_BADSTATE);
+  http_stub.queue_post(200, R"({"id":"job-123"})");
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
+  ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
+  EXPECT_EQ(query(), QDMI_ERROR_BADSTATE);
+  http_stub.queue_get(200, R"({"status":"ready"})");
+  ASSERT_EQ(IQM_QDMI_device_job_wait(job, 0), QDMI_SUCCESS);
+  EXPECT_EQ(query(), QDMI_ERROR_NOTSUPPORTED);
+}
+
 TEST_F(DeviceJobMockTest, TimelineUsesLatestServerSnapshotWithoutPolling) {
   constexpr auto property = IQM_QDMI_DEVICE_JOB_PROPERTY_TIMELINE;
   http_stub.queue_post(200, R"({"id":"job-123","timeline":[]})");
