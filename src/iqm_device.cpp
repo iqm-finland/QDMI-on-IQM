@@ -214,6 +214,9 @@ struct IQM_QDMI_Device_Job_impl_d {
   std::string new_calibration_set_id_;
   /// The status of the job.
   QDMI_Job_Status status_ = QDMI_JOB_STATUS_CREATED;
+  /// Latest server timeline, serialized only when queried.
+  nlohmann::json timeline_;
+  std::string serialized_timeline_;
   /// The number of jobs ahead while this job is queued.
   std::optional<size_t> queue_position_ = std::nullopt;
 };
@@ -988,7 +991,15 @@ int IQM_QDMI_device_session_create_device_job(IQM_QDMI_Device_Session session,
 }
 
 namespace {
-int Set_job_status(IQM_QDMI_Device_Job job, const nlohmann::json &response,
+void Update_timeline(IQM_QDMI_Device_Job job, nlohmann::json &response) {
+  if (const auto timeline = response.find("timeline");
+      timeline != response.end() && timeline->is_array()) {
+    job->timeline_ = std::move(*timeline);
+    job->serialized_timeline_.clear();
+  }
+}
+
+int Set_job_status(IQM_QDMI_Device_Job job, nlohmann::json &response,
                    const std::optional<cpr::Bearer> &token) {
   const auto native_status = response.at("status").get<std::string>();
   if (native_status == "received") {
@@ -1038,6 +1049,7 @@ int Set_job_status(IQM_QDMI_Device_Job job, const nlohmann::json &response,
               iqm::http::Diagnostic_text(native_status, token));
     return QDMI_ERROR_FATAL;
   }
+  Update_timeline(job, response);
   return QDMI_SUCCESS;
 }
 
@@ -1106,8 +1118,7 @@ int IQM_QDMI_device_session_retrieve_device_job_by_id(
       return status;
     }
 
-    const auto job_status_json =
-        nlohmann::json::parse(job_status_response.text);
+    auto job_status_json = nlohmann::json::parse(job_status_response.text);
     if (job_status_json.value("type", "circuit") != "circuit") {
       return QDMI_ERROR_NOTSUPPORTED;
     }
@@ -1336,6 +1347,26 @@ int IQM_QDMI_device_job_query_property(IQM_QDMI_Device_Job job,
   }
   ADD_STRING_PROPERTY(QDMI_DEVICE_JOB_PROPERTY_ID, job->job_id_.c_str(), prop,
                       size, value, size_ret)
+  if (prop == IQM_QDMI_DEVICE_JOB_PROPERTY_TIMELINE) {
+    if (job->job_id_.empty()) {
+      return QDMI_ERROR_BADSTATE;
+    }
+    // Size and value queries share one serialization of the snapshot.
+    if (job->serialized_timeline_.empty()) {
+      if (job->timeline_.is_null()) {
+        return QDMI_ERROR_NOTSUPPORTED;
+      }
+      try {
+        job->serialized_timeline_ = job->timeline_.dump();
+        job->timeline_ = nullptr;
+      } catch (...) {
+        return QDMI_ERROR_FATAL;
+      }
+    }
+    ADD_STRING_PROPERTY(IQM_QDMI_DEVICE_JOB_PROPERTY_TIMELINE,
+                        job->serialized_timeline_.c_str(), prop, size, value,
+                        size_ret)
+  }
   if (prop == QDMI_DEVICE_JOB_PROPERTY_QUEUEPOSITION) {
     QDMI_Job_Status status = QDMI_JOB_STATUS_CREATED;
     const auto result = IQM_QDMI_device_job_check(job, &status);
@@ -1429,7 +1460,7 @@ int Submit_circuit(IQM_QDMI_Device_Job job) {
     job->status_ = QDMI_JOB_STATUS_FAILED;
     return QDMI_ERROR_FATAL;
   }
-  const auto job_submission_json_response =
+  auto job_submission_json_response =
       nlohmann::json::parse(job_submission_response.text, nullptr, false);
   if (job_submission_json_response.is_discarded()) {
     LOG_ERROR("Failed to parse the job submission response");
@@ -1438,6 +1469,8 @@ int Submit_circuit(IQM_QDMI_Device_Job job) {
 
   job->job_id_ = job_submission_json_response.at("id").get<std::string>();
   job->status_ = QDMI_JOB_STATUS_SUBMITTED;
+
+  Update_timeline(job, job_submission_json_response);
 
   // Log queue position if available
   std::string log_message = "Submitted job with ID: " + job->job_id_;
@@ -1666,7 +1699,7 @@ int Check_job(IQM_QDMI_Device_Job job, QDMI_Job_Status *status,
               "; keeping its status at " + std::to_string(job->status_));
     return status_code;
   }
-  const auto job_status_json_response =
+  auto job_status_json_response =
       nlohmann::json::parse(job_status_response.text, nullptr, false);
   if (job_status_json_response.is_discarded()) {
     LOG_ERROR("Failed to parse the status response for job " + job->job_id_);

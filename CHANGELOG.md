@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Expose the IQM server timeline as a QDMI job property in C and Python
+  ([#399]) ([**@burgholzer**])
 - ✨ Name IQM-specific QDMI slots in Python and configure sessions and job
   submissions with named arguments ([#388]) ([**@marcelwa**], [**@burgholzer**])
 - ✨ Name IQM-specific QDMI parameters, properties, and results in
@@ -425,6 +427,7 @@ Compatible with QDMI `v1.3.0`.
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#399]: https://github.com/iqm-finland/QDMI-on-IQM/pull/399
 [#391]: https://github.com/iqm-finland/QDMI-on-IQM/pull/391
 [#390]: https://github.com/iqm-finland/QDMI-on-IQM/pull/390
 [#388]: https://github.com/iqm-finland/QDMI-on-IQM/pull/388

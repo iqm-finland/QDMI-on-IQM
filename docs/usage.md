@@ -446,11 +446,19 @@ Execution requires the requested number of shots. Omit `heralding_mode` or use
 intact.
 
 After submission, `QDMI_DEVICE_JOB_PROPERTY_QUEUEPOSITION` reports the number of
-jobs ahead while the job is queued. Every property query refreshes the job
+jobs ahead while the job is queued. Each queue position query refreshes the job
 status and queue position from the IQM server. The query returns
 `QDMI_ERROR_BADSTATE` when the refreshed job is not queued and
 `QDMI_ERROR_NOTSUPPORTED` when the server does not provide a trustworthy queue
 position.
+
+Query `IQM_QDMI_DEVICE_JOB_PROPERTY_TIMELINE` for the latest server timeline as
+a NUL-terminated JSON array. Submission, status checks and retrieval by ID
+capture the timeline when IQM supplies one. Reading the property makes no HTTP
+request. Before submission, the query returns `QDMI_ERROR_BADSTATE`. For a
+submitted or retrieved job, it returns `QDMI_ERROR_NOTSUPPORTED` if the server
+has yet to provide a timeline. A later status check can supply one. An empty
+array (`[]`) is a valid snapshot.
 
 The QDMI device currently supports the following program formats:
 

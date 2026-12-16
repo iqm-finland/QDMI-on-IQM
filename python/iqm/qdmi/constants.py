@@ -51,6 +51,9 @@ class JobProperty:
     #: Calibration set UUID used by the job.
     CALIBRATION_SET_ID: Final = CustomProperty.CUSTOM1
 
+    #: Latest IQM server timeline as a JSON array, without a network request.
+    TIMELINE: Final = CustomProperty.CUSTOM2
+
 
 class JobResult:
     """IQM-specific QDMI job results."""

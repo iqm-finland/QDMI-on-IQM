@@ -111,6 +111,11 @@ def test_direct_submission_uses_the_selected_calibration(
 
     assert JobResult.CALIBRATION_SET_ID is JobProperty.CALIBRATION_SET_ID
     assert job.query_custom_property(JobProperty.CALIBRATION_SET_ID, str) == calibration_set_id
+    assert job.query_custom_property(JobProperty.TIMELINE, str) is None
+    assert job.wait()
+    timeline = job.query_custom_property(JobProperty.TIMELINE, str)
+    assert timeline is not None
+    assert json.loads(timeline) == [{"source": "iqm", "status": "created", "timestamp": "2026-01-01T00:00:00Z"}]
     (submission,) = offline_submissions
     assert submission["calibration_set_id"] == calibration_set_id
     assert submission["active_reset_cycles"] == 2

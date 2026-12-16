@@ -17,6 +17,7 @@
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
 
+#include "iqm-qdmi-device/constants.h"
 #include "iqm_qdmi/calibration.h"
 #include "iqm_qdmi/conformance.hpp"
 #include "iqm_qdmi/device.h"
@@ -1159,9 +1160,59 @@ TEST_F(DeviceTest, JobRetrievalRequiresInitializedSession) {
 // INTEGRATION MOCK TESTS - Full lifecycle with mocked dependencies
 // ============================================================================
 
+TEST_F(DeviceJobMockTest, MissingTimelineDependsOnJobState) {
+  const auto query = [this] {
+    return IQM_QDMI_device_job_query_property(
+        job, IQM_QDMI_DEVICE_JOB_PROPERTY_TIMELINE, 0, nullptr, nullptr);
+  };
+  EXPECT_EQ(query(), QDMI_ERROR_BADSTATE);
+  http_stub.queue_post(200, R"({"id":"job-123"})");
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
+  ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
+  EXPECT_EQ(query(), QDMI_ERROR_NOTSUPPORTED);
+  http_stub.queue_get(200, R"({"status":"ready"})");
+  ASSERT_EQ(IQM_QDMI_device_job_wait(job, 0), QDMI_SUCCESS);
+  EXPECT_EQ(query(), QDMI_ERROR_NOTSUPPORTED);
+}
+
+TEST_F(DeviceJobMockTest, TimelineUsesLatestServerSnapshotWithoutPolling) {
+  constexpr auto property = IQM_QDMI_DEVICE_JOB_PROPERTY_TIMELINE;
+  http_stub.queue_post(200, R"({"id":"job-123","timeline":[]})");
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
+  ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
+  const auto requests = http_stub.get_urls().size();
+  size_t size = 0;
+  ASSERT_EQ(
+      IQM_QDMI_device_job_query_property(job, property, 0, nullptr, &size),
+      QDMI_SUCCESS);
+  EXPECT_EQ(size, sizeof("[]"));
+
+  const auto events = nlohmann::json::parse(
+      R"([{"status":"running","source":"a"},{"status":"running","source":"b"}])");
+  http_stub.queue_get(200, R"({"status":"running","timeline":)" +
+                               events.dump() + "}");
+  QDMI_Job_Status status{};
+  ASSERT_EQ(IQM_QDMI_device_job_check(job, &status), QDMI_SUCCESS);
+  http_stub.queue_get(200, R"({"status":"ready","timeline":null})");
+  ASSERT_EQ(IQM_QDMI_device_job_check(job, &status), QDMI_SUCCESS);
+  ASSERT_EQ(
+      IQM_QDMI_device_job_query_property(job, property, 0, nullptr, &size),
+      QDMI_SUCCESS);
+  std::string buffer(size, 'x');
+  EXPECT_EQ(IQM_QDMI_device_job_query_property(job, property, size - 1,
+                                               buffer.data(), nullptr),
+            QDMI_ERROR_INVALIDARGUMENT);
+  ASSERT_EQ(IQM_QDMI_device_job_query_property(job, property, size,
+                                               buffer.data(), nullptr),
+            QDMI_SUCCESS);
+  ASSERT_EQ(buffer.back(), '\0');
+  EXPECT_EQ(nlohmann::json::parse(buffer.c_str()), events);
+  EXPECT_EQ(http_stub.get_urls().size(), requests + 2);
+}
+
 TEST_F(DeviceJobMockTest, RetrieveExistingJobById) {
   const std::string job_status_response =
-      R"({"id": "job-123", "status": "ready", "type": "circuit"})";
+      R"({"id": "job-123", "status": "ready", "type": "circuit", "timeline":[]})";
   http_stub.queue_get(200, job_status_response);
 
   IQM_QDMI_Device_Job retrieved_job = nullptr;
@@ -1188,6 +1239,13 @@ TEST_F(DeviceJobMockTest, RetrieveExistingJobById) {
                                                QDMI_DEVICE_JOB_PROPERTY_CUSTOM1,
                                                0, nullptr, &id_size),
             QDMI_ERROR_NOTSUPPORTED);
+
+  size_t timeline_size = 0;
+  EXPECT_EQ(IQM_QDMI_device_job_query_property(
+                retrieved_job, IQM_QDMI_DEVICE_JOB_PROPERTY_TIMELINE, 0,
+                nullptr, &timeline_size),
+            QDMI_SUCCESS);
+  EXPECT_EQ(timeline_size, sizeof("[]"));
 
   QDMI_Program_Format program_format = QDMI_PROGRAM_FORMAT_IQMJSON;
   EXPECT_EQ(IQM_QDMI_device_job_query_property(
