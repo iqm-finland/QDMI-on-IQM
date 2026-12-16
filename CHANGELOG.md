@@ -27,6 +27,8 @@ releases may include breaking changes.
 
 ### Changed
 
+- ⚡ Use IQM Server long polling to return circuit job results sooner with fewer
+  status requests ([#400]) ([**@burgholzer**])
 - 💥 Replace the custom session selectors with the standard QDMI backend
   parameter. Pass a UUID or alias as `backend` in Python or `--backend` in the
   sampler and estimator ([#390]) ([**@marcelwa**], [**@burgholzer**])
@@ -427,6 +429,7 @@ Compatible with QDMI `v1.3.0`.
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#400]: https://github.com/iqm-finland/QDMI-on-IQM/pull/400
 [#399]: https://github.com/iqm-finland/QDMI-on-IQM/pull/399
 [#391]: https://github.com/iqm-finland/QDMI-on-IQM/pull/391
 [#390]: https://github.com/iqm-finland/QDMI-on-IQM/pull/390

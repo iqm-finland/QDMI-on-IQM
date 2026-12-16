@@ -1588,6 +1588,41 @@ TEST_F(DeviceJobMockTest, JobCancelPreservesStatusOnServerError) {
   IQM_QDMI_device_job_free(retrieved_job);
 }
 
+TEST_F(DeviceJobMockTest, JobWaitRenewsExpiredLongPollWithinDeadline) {
+  http_stub.queue_post(200, R"({"id":"job-wait"})");
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
+  ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
+
+  // A server timeout is not a QDMI timeout. Sleeping here would consume
+  // the entire remaining wait budget.
+  http_stub
+      .queue_get(200, R"({"status":"waiting"})",
+                 {{"iqm-long-poll-timed-out", "true"}})
+      .queue_get(200, R"({"status":"completed"})");
+  const auto first = http_stub.get_urls().size();
+  ASSERT_EQ(IQM_QDMI_device_job_wait(job, 1), QDMI_SUCCESS);
+  ASSERT_EQ(http_stub.get_urls().size(), first + 2);
+  EXPECT_EQ(http_stub.get_urls().at(first),
+            "https://localhost/api/v1/jobs/"
+            "job-wait?wait_until_terminal=true&timeout_seconds=1");
+  EXPECT_EQ(http_stub.get_urls().back(), http_stub.get_urls().at(first));
+}
+
+TEST_F(DeviceJobMockTest, JobWaitFallsBackWhenServerIgnoresLongPoll) {
+  http_stub.queue_post(200, R"({"id":"job-legacy"})");
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
+  ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
+  http_stub.queue_get(200, R"({"status":"running"})")
+      .queue_get(200, R"({"status":"ready"})");
+  const auto first = http_stub.get_urls().size();
+  ASSERT_EQ(IQM_QDMI_device_job_wait(job, 0), QDMI_SUCCESS);
+  EXPECT_EQ(http_stub.get_urls().at(first),
+            "https://localhost/api/v1/jobs/"
+            "job-legacy?wait_until_terminal=true&timeout_seconds=10");
+  EXPECT_EQ(http_stub.get_urls().back(),
+            "https://localhost/api/v1/jobs/job-legacy");
+}
+
 TEST_F(DeviceJobMockTest,
        JobWaitRemainsRetryableAfterTransportFailureAndTimeout) {
   http_stub.queue_post(200, R"({"id": "job-flaky"})");
@@ -2465,7 +2500,7 @@ TEST_F(DeviceIntegrationMockTest, HTTPTimeoutHandling) {
 }
 
 TEST_F(DeviceIntegrationMockTest,
-       SessionRequestTimeoutAppliesToInitialization) {
+       SessionRequestTimeoutAppliesToInitializationAndWait) {
   const uint64_t timeout_milliseconds = 1'234;
   ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
                 session, QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT,
@@ -2479,6 +2514,19 @@ TEST_F(DeviceIntegrationMockTest,
       std::ranges::all_of(http_stub.get_timeouts(), [](const auto timeout) {
         return timeout == std::chrono::milliseconds{1'234};
       }));
+
+  // There is no room for a whole second of server wait plus transport.
+  IQM_QDMI_Device_Job job = nullptr;
+  ASSERT_EQ(IQM_QDMI_device_session_create_device_job(session, &job),
+            QDMI_SUCCESS);
+  http_stub.queue_post(200, R"({"id":"short"})");
+  http_stub.queue_get(200, R"({"status":"completed"})");
+  EXPECT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
+  EXPECT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
+  EXPECT_EQ(IQM_QDMI_device_job_wait(job, 0), QDMI_SUCCESS);
+  EXPECT_EQ(http_stub.get_urls().back(), "https://localhost/api/v1/jobs/short");
+  EXPECT_EQ(http_stub.get_timeouts().back(), std::chrono::milliseconds{1'234});
+  IQM_QDMI_device_job_free(job);
 }
 
 TEST_F(DeviceIntegrationMockTest, HTTPAuthenticationFailure) {
