@@ -114,14 +114,12 @@ struct IQM_QDMI_Device_Session_impl_d {
   ///          computational resonators.
   size_t num_qubits_ = 0;
 
-  /// Requested backend UUID or alias.
-  std::optional<std::string> backend_;
+  /// UUID or alias requested before discovery.
+  std::optional<std::string> requested_backend_;
 
-  /// Quantum computer ID
-  std::optional<std::string> quantum_computer_id_ = std::nullopt;
-
-  /// Quantum computer alias
-  std::optional<std::string> quantum_computer_alias_ = std::nullopt;
+  /// Identifiers resolved from the same entry in the server's backend list.
+  std::string quantum_computer_id_;
+  std::string quantum_computer_alias_;
 
   /// Optional calibration selected before session initialization.
   std::optional<std::string> requested_calibration_set_id_;
@@ -328,28 +326,8 @@ void Apply_environment_session_defaults(IQM_QDMI_Device_Session session) {
     session->base_url_ = *env_base_url;
   }
 
-  if (session->backend_ || session->quantum_computer_id_ ||
-      session->quantum_computer_alias_) {
-    return;
-  }
-
-  const auto env_qc_id = Get_nonempty_env_var("IQM_QC_ID");
-  LOG_DEBUG(std::string("IQM_QC_ID environment default is ") +
-            (env_qc_id.has_value() ? "set" : "unset"));
-  if (env_qc_id.has_value()) {
-    session->quantum_computer_id_ = env_qc_id;
-    return;
-  }
-
-  auto env_qc_alias = Get_nonempty_env_var("IQM_QUANTUM_COMPUTER");
-  if (!env_qc_alias.has_value()) {
-    env_qc_alias = Get_nonempty_env_var("IQM_QC_ALIAS");
-  }
-  LOG_DEBUG(
-      std::string("IQM_QUANTUM_COMPUTER/IQM_QC_ALIAS environment default is ") +
-      (env_qc_alias.has_value() ? "set" : "unset"));
-  if (env_qc_alias.has_value()) {
-    session->quantum_computer_alias_ = std::move(env_qc_alias);
+  if (!session->requested_backend_) {
+    session->requested_backend_ = Get_nonempty_env_var("IQM_QUANTUM_COMPUTER");
   }
 }
 
@@ -388,34 +366,29 @@ int Process_static_quantum_architecture(IQM_QDMI_Device_Session session) {
 
   const auto &json_qc_list = json_response["quantum_computers"];
 
-  const auto find_backend = [&](const char *key, const std::string &backend) {
-    return std::ranges::find_if(
-        json_qc_list, [&](const auto &qc) { return qc.at(key) == backend; });
-  };
   auto selected = json_qc_list.begin();
-  if (session->quantum_computer_id_) {
-    selected = find_backend("id", *session->quantum_computer_id_);
-  } else if (session->quantum_computer_alias_) {
-    selected = find_backend("alias", *session->quantum_computer_alias_);
-  } else if (session->backend_) {
-    selected = find_backend("id", *session->backend_);
+  if (const auto &backend = session->requested_backend_) {
+    const auto find_backend = [&](const char *key) {
+      return std::ranges::find_if(
+          json_qc_list, [&](const auto &qc) { return qc.at(key) == *backend; });
+    };
+    selected = find_backend("id");
     if (selected == json_qc_list.end()) {
-      selected = find_backend("alias", *session->backend_);
+      selected = find_backend("alias");
     }
-  }
-  if (selected == json_qc_list.end()) {
-    LOG_ERROR("Requested quantum computer not found");
-    return QDMI_ERROR_FATAL;
+    if (selected == json_qc_list.end()) {
+      LOG_ERROR("Requested quantum computer not found");
+      return QDMI_ERROR_FATAL;
+    }
   }
   session->quantum_computer_id_ = selected->at("id").get<std::string>();
   session->quantum_computer_alias_ = selected->at("alias").get<std::string>();
-  LOG_INFO("Using quantum computer ID: " + *session->quantum_computer_id_);
-  LOG_INFO("Using quantum computer alias: " +
-           *session->quantum_computer_alias_);
+  LOG_INFO("Using quantum computer ID: " + session->quantum_computer_id_);
+  LOG_INFO("Using quantum computer alias: " + session->quantum_computer_alias_);
 
   const auto arch_url = session->api_config_->url(
       iqm::API_ENDPOINT::GET_STATIC_QUANTUM_ARCHITECTURE,
-      *session->quantum_computer_alias_);
+      session->quantum_computer_alias_);
   const auto arch_response =
       iqm::http::Get(arch_url, bearer_token, *session->connection_pool_,
                      session->request_timeout_, &session->rate_limit_);
@@ -557,7 +530,7 @@ int Process_calibrated_gates(IQM_QDMI_Device_Session session) {
   const auto bearer_token = session->token_manager_->get_bearer_token();
   const auto dyn_arch_url = session->api_config_->url(
       iqm::API_ENDPOINT::GET_DYNAMIC_QUANTUM_ARCHITECTURE,
-      *session->quantum_computer_alias_, session->calibration_set_id_);
+      session->quantum_computer_alias_, session->calibration_set_id_);
   const auto dyn_arch_response =
       iqm::http::Get(dyn_arch_url, bearer_token, *session->connection_pool_,
                      session->request_timeout_, &session->rate_limit_);
@@ -694,7 +667,7 @@ int Process_calibration_metrics(IQM_QDMI_Device_Session session) {
       session->calibration_set_id_);
   const auto calibration_url = session->api_config_->url(
       iqm::API_ENDPOINT::GET_CALIBRATION_SET_QUALITY_METRICS,
-      *session->quantum_computer_alias_, session->calibration_set_id_);
+      session->quantum_computer_alias_, session->calibration_set_id_);
   const auto bearer_token = session->token_manager_->get_bearer_token();
   const auto calibration_response =
       iqm::http::Get(calibration_url, bearer_token, *session->connection_pool_,
@@ -870,9 +843,7 @@ int IQM_QDMI_device_session_init(IQM_QDMI_Device_Session session) try {
   initialized.request_timeout_ = session->request_timeout_;
   initialized.connection_pool_ =
       std::make_unique<cpr::ConnectionPool>(*session->connection_pool_);
-  initialized.backend_ = session->backend_;
-  initialized.quantum_computer_id_ = session->quantum_computer_id_;
-  initialized.quantum_computer_alias_ = session->quantum_computer_alias_;
+  initialized.requested_backend_ = session->requested_backend_;
   initialized.requested_calibration_set_id_ =
       session->requested_calibration_set_id_;
   if (const auto status = Initialize_device_session(&initialized);
@@ -966,17 +937,9 @@ int IQM_QDMI_device_session_set_parameter(IQM_QDMI_Device_Session session,
     if (end == nullptr || end == text) {
       return QDMI_ERROR_INVALIDARGUMENT;
     }
-    session->backend_.emplace(text, end);
-    session->quantum_computer_id_.reset();
-    session->quantum_computer_alias_.reset();
+    session->requested_backend_.emplace(text, end);
     return QDMI_SUCCESS;
   }
-  case IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ID:
-    value_str = &session->quantum_computer_id_;
-    break;
-  case IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS:
-    value_str = &session->quantum_computer_alias_;
-    break;
   case IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID:
     return Set_uuid(session->requested_calibration_set_id_, size, value);
   case QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT: {
@@ -1448,7 +1411,7 @@ int Submit_circuit(IQM_QDMI_Device_Job job) {
 
   auto job_submission_url =
       job->session_->api_config_->url(iqm::API_ENDPOINT::SUBMIT_CIRCUIT_JOB,
-                                      *job->session_->quantum_computer_alias_);
+                                      job->session_->quantum_computer_alias_);
   if (json_program.value("use_timeslot", false)) {
     job_submission_url += "?use_timeslot=true";
   }
@@ -2175,12 +2138,8 @@ struct Queue_availability {
 std::pair<PROBE_OUTCOME, nlohmann::json>
 Probe_quantum_computer(IQM_QDMI_Device_Session session,
                        const iqm::API_ENDPOINT endpoint) {
-  if (!session->quantum_computer_id_.has_value()) {
-    return {PROBE_OUTCOME::UNSUPPORTED, {}};
-  }
-
   const auto url =
-      session->api_config_->url(endpoint, *session->quantum_computer_id_);
+      session->api_config_->url(endpoint, session->quantum_computer_id_);
   const auto http_response = iqm::http::Get(
       url, session->token_manager_->get_bearer_token(),
       *session->connection_pool_, session->request_timeout_,
@@ -2305,14 +2264,9 @@ int IQM_QDMI_device_session_query_device_property(
   if (session->session_status_ != IQM_QDMI_DEVICE_SESSION_STATUS::INITIALIZED) {
     return QDMI_ERROR_BADSTATE;
   }
-  if (prop == QDMI_DEVICE_PROPERTY_NAME) {
-    if (!session->quantum_computer_alias_.has_value()) {
-      return QDMI_ERROR_BADSTATE;
-    }
-    ADD_STRING_PROPERTY(QDMI_DEVICE_PROPERTY_NAME,
-                        session->quantum_computer_alias_->c_str(), prop, size,
-                        value, size_ret)
-  }
+  ADD_STRING_PROPERTY(QDMI_DEVICE_PROPERTY_NAME,
+                      session->quantum_computer_alias_.c_str(), prop, size,
+                      value, size_ret)
   // NOLINTNEXTLINE(misc-include-cleaner)
   ADD_STRING_PROPERTY(QDMI_DEVICE_PROPERTY_VERSION, IQM_QDMI_DEVICE_VERSION,
                       prop, size, value, size_ret)

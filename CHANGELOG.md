@@ -12,8 +12,6 @@ releases may include breaking changes.
 
 ### Added
 
-- ✨ Select an IQM quantum computer by UUID or alias through the standard QDMI
-  backend parameter ([#390]) ([**@marcelwa**])
 - ✨ Name IQM-specific QDMI slots in Python and configure sessions and job
   submissions with named arguments ([#388]) ([**@marcelwa**], [**@burgholzer**])
 - ✨ Name IQM-specific QDMI parameters, properties, and results in
@@ -27,6 +25,12 @@ releases may include breaking changes.
 
 ### Changed
 
+- 💥 Replace the custom session selectors with the standard QDMI backend
+  parameter. Pass a UUID or alias as `backend` in Python or `--backend` in the
+  sampler and estimator ([#390]) ([**@marcelwa**], [**@burgholzer**])
+- 💥 Use `IQM_QUANTUM_COMPUTER` for backend selection. The device no longer
+  reads `IQM_QC_ID` or `IQM_QC_ALIAS` ([#390]) ([**@marcelwa**],
+  [**@burgholzer**])
 - ♻️ Replace the custom HTTP request timeout with the standard QDMI device
   session parameter. The Python adapters require MQT Core 4.3 ([#386])
   ([**@burgholzer**])

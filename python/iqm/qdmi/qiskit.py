@@ -85,6 +85,7 @@ class IQMBackend(QDMIBackend):
             device = open_device(device_id, **session)
         elif (
             any(session.values())
+            or session.get("backend") is not None
             or session.get("calibration_set_id") is not None
             or session.get("request_timeout_ms") is not None
         ):

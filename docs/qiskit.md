@@ -67,12 +67,12 @@ independent device session. Pass an already-open handle with
 
 `IQMBackend()` uses the configurable `iqm.default` connection. Explicit
 arguments override environment defaults: `IQM_SERVER_URL`, `IQM_TOKEN`,
-`IQM_TOKENS_FILE`, `IQM_QC_ID`, and `IQM_QUANTUM_COMPUTER`. `IQM_BASE_URL` and
-`IQM_QC_ALIAS` are aliases, with canonical variables taking precedence. Empty
-connection arguments and environment variables count as unset. A non-empty
-quantum computer ID or alias suppresses both environment selectors. Pass `None`
-for `calibration_set_id` to use the server default. A supplied calibration set
-ID must be a UUID.
+`IQM_TOKENS_FILE`, and `IQM_QUANTUM_COMPUTER`. The endpoint also accepts
+`IQM_BASE_URL` when `IQM_SERVER_URL` is unset. Pass a UUID or alias with
+`IQMBackend(backend="emerald:mock")` to select a quantum computer explicitly. An
+empty backend is invalid. Empty environment variables count as unset. Pass
+`None` for `calibration_set_id` to use the server default. A supplied
+calibration set ID must be a UUID.
 
 Named presets use their configured endpoint and quantum computer; routing
 environment variables cannot redirect them. Authentication uses the token or

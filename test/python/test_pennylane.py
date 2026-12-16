@@ -32,6 +32,7 @@ def test_pennylane_entrypoint(offline_service: str, offline_submissions: list[di
     device = qml.device(
         "iqm.qdmi",
         base_url=offline_service,
+        backend="default",
         wires=2,
         run_request_options={"active_reset_cycles": 2},
     )

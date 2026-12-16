@@ -50,7 +50,14 @@ def test_sampler_cli_simulator(tmp_path: Path, script_runner: ScriptRunner, regi
     with circuit_path.open("wb") as file_obj:
         qpy.dump(circuit, file_obj)
 
-    result = script_runner.run(["iqm-sampler", str(circuit_path), "--shots", "256", "--simulator"])
+    result = script_runner.run([
+        "iqm-sampler",
+        str(circuit_path),
+        "--shots",
+        "256",
+        "--backend=emerald:mock",
+        "--simulator",
+    ])
     assert result.success
 
     primitive_result = pickle.loads(base64.b64decode(result.stdout))  # ruff:ignore[suspicious-pickle-usage]

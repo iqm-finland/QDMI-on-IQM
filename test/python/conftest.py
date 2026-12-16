@@ -89,7 +89,10 @@ def offline_service(
                 response = responses[self.path]
             elif self.path == "/api/v1/jobs/offline-job":
                 response = {"status": "ready"}
-            elif self.path == "/api/v1/jobs/offline-job/artifacts/measurement_counts":
+            elif self.path in {
+                "/api/v1/jobs/offline-job/artifacts/measurement_counts",
+                "/api/v1/jobs/offline-job/artifacts/measurements",
+            }:
                 submission = offline_submissions[-1]
                 response = []
                 for circuit in submission["circuits"]:
@@ -99,6 +102,9 @@ def offline_service(
                         for inst in circuit["instructions"]
                         if inst["name"] == "measure"
                     }
+                    if self.path.endswith("/measurements"):
+                        response.append({key: [[int(bit)]] * submission["shots"] for key, bit in bits.items()})
+                        continue
                     response.append({
                         "measurement_keys": list(bits),
                         "counts": {"".join(bits.values()): submission["shots"]},
@@ -133,7 +139,6 @@ def offline_service(
         try:
             monkeypatch.setenv("IQM_TOKEN", "offline")
             monkeypatch.setenv("IQM_QUANTUM_COMPUTER", "default")
-            monkeypatch.delenv("IQM_QC_ID", raising=False)
             monkeypatch.delenv("IQM_TOKENS_FILE", raising=False)
             yield f"http://127.0.0.1:{server.server_port}"
         finally:

@@ -60,7 +60,7 @@ def test_open_device_session_precedence(monkeypatch: pytest.MonkeyPatch, driver:
     monkeypatch.setenv("IQM_SERVER_URL", "https://canonical.example")
     monkeypatch.setenv("IQM_BASE_URL", "https://legacy.example")
     monkeypatch.setenv("IQM_QUANTUM_COMPUTER", "native-default")
-    assert open_device(base_url="", qc_alias="") is driver.return_value
+    assert open_device(base_url="") is driver.return_value
     assert driver.call_args.kwargs["base_url"] == "https://canonical.example"
     assert driver.call_args.kwargs["custom_parameters"] is None
 
@@ -74,7 +74,7 @@ def test_open_device_session_precedence(monkeypatch: pytest.MonkeyPatch, driver:
         base_url="https://explicit.example",
         token=explicit,
         tokens_file=Path("explicit.json"),
-        qc_alias="selected",
+        backend="selected",
         calibration_set_id=calibration,
         request_timeout_ms=750,
     )
@@ -88,12 +88,6 @@ def test_open_device_session_precedence(monkeypatch: pytest.MonkeyPatch, driver:
         request_timeout_ms=750,
     )
 
-    open_device(qc_id="selected-id")
-    assert driver.call_args.kwargs["backend"] == "selected-id"
-
-    open_device(backend="new", qc_id="old-id", qc_alias="old-alias")
-    assert driver.call_args.kwargs["backend"] == "new"
-
     open_device("iqm.named")
     assert driver.call_args.kwargs["base_url"] is None
     assert driver.call_args.kwargs["custom_parameters"] is None
@@ -103,16 +97,30 @@ def test_open_device_session_precedence(monkeypatch: pytest.MonkeyPatch, driver:
     assert driver.call_args.kwargs["base_url"] is None
 
 
+def test_empty_backend_is_rejected(driver: Mock) -> None:
+    """An explicit empty backend cannot fall back to a catalogue or environment default."""
+    with pytest.raises(ValueError, match="nonempty"):
+        open_device(backend="")
+    driver.assert_not_called()
+
+
+def test_backend_overrides_catalogue_and_environment(offline_service: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Resolve a UUID through the installed driver and the native IQM device."""
+    monkeypatch.setenv("IQM_QUANTUM_COMPUTER", "missing")
+    device = open_device("iqm.garnet.mock", base_url=offline_service, backend="01966208-f3ec-73b7-890d-100000000000")
+    assert device.name() == "default"
+
+
 def test_iqm_backend_reuses_open_device() -> None:
     """Reuse the given handle and reject conflicting session selectors."""
     device = ddsim.open_device(1)
-    backend = IQMBackend(device=device, qc_alias="", run_request_options={"active_reset_cycles": 2})
+    backend = IQMBackend(device=device, token="", run_request_options={"active_reset_cycles": 2})
     assert backend.device is device
     assert backend.options.run_request_options == {"active_reset_cycles": 2}
     with pytest.raises(RuntimeError, match="did not report"):
         _ = backend.calibration_set_id
     with pytest.raises(ValueError, match="already-open device"):
-        IQMBackend(device=device, qc_alias="garnet")
+        IQMBackend(device=device, backend="garnet")
 
 
 def test_iqm_backend_propagates_disabled_device(driver: Mock) -> None:

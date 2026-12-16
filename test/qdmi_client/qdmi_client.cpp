@@ -71,8 +71,7 @@ auto QDMIClient::throw_if_error(const int status, const std::string &message)
 auto QDMIClient::get_iqm_session(const std::string &base_url,
                                  const std::optional<std::string> &token,
                                  const std::optional<std::string> &tokens_file,
-                                 const std::optional<std::string> &qc_id,
-                                 const std::optional<std::string> &qc_alias)
+                                 const std::optional<std::string> &backend)
     -> IQM_QDMI_Device_Session {
   IQM_QDMI_Device_Session raw_session = nullptr;
   auto ret = IQM_QDMI_device_session_alloc(&raw_session);
@@ -102,7 +101,6 @@ auto QDMIClient::get_iqm_session(const std::string &base_url,
                    "Failed to set the tokens file for the device session.");
   }
 
-  const auto &backend = qc_id.has_value() ? qc_id : qc_alias;
   if (backend.has_value()) {
     ret = IQM_QDMI_device_session_set_parameter(
         session.get(), QDMI_DEVICE_SESSION_PARAMETER_BACKEND,

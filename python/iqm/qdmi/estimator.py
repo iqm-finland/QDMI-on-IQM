@@ -44,14 +44,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--simulator", action="store_true", help="Use the simulator instead of the actual backend.")
     parser.add_argument("--base-url", type=str, dest="base_url", help="IQM server base URL.", default=None)
     parser.add_argument("--tokens-file", type=str, help="IQM tokens file for authentication.", default=None)
-    parser.add_argument("--qc-id", type=str, dest="qc_id", help="Quantum computer ID to use.", default=None)
-    parser.add_argument(
-        "--qc-alias",
-        type=str,
-        dest="qc_alias",
-        help="Quantum computer alias to use (e.g., 'emerald:mock').",
-        default=None,
-    )
+    parser.add_argument("--backend", help="IQM quantum computer UUID or alias (e.g., 'emerald:mock').")
 
     args = parser.parse_args(list(argv) if argv is not None else None)
 
@@ -80,8 +73,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         num_qubits=ansatz.num_qubits,
         base_url=args.base_url,
         tokens_file=args.tokens_file,
-        qc_id=args.qc_id,
-        qc_alias=args.qc_alias,
+        backend=args.backend,
     )
 
     vqe = VQE(backend.estimator(), ansatz, L_BFGS_B(maxiter=args.maxiter))

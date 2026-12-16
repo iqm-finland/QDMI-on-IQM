@@ -32,6 +32,7 @@ import pennylane as qp
 device = qp.device("iqm.qdmi", device_id="iqm.emerald.mock", wires=2)
 ```
 
+Pass `backend="emerald:mock"` or a quantum computer UUID to select the backend.
 Authentication defaults to `IQM_TOKEN` or `IQM_TOKENS_FILE`. Pass `token`,
 `tokens_file`, or `calibration_set_id` to configure the session explicitly.
 `iqm.default` also reads the endpoint and quantum computer environment variables

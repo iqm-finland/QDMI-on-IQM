@@ -36,10 +36,19 @@ class SessionOptions(TypedDict, total=False):
     token: str | None
     tokens_file: str | os.PathLike[str] | None
     backend: str | None
-    qc_id: str | None
-    qc_alias: str | None
     calibration_set_id: str | UUID | None
     request_timeout_ms: int | None
+
+
+def validate_backend(backend: str | None) -> None:
+    """Reject an empty selector before opening a session or submitting a job.
+
+    Raises:
+        ValueError: If the backend is empty.
+    """
+    if backend is not None and not backend:
+        msg = "The backend must be a nonempty UUID or alias."
+        raise ValueError(msg)
 
 
 def open_device(
@@ -49,8 +58,6 @@ def open_device(
     token: str | None = None,
     tokens_file: str | os.PathLike[str] | None = None,
     backend: str | None = None,
-    qc_id: str | None = None,
-    qc_alias: str | None = None,
     calibration_set_id: str | UUID | None = None,
     request_timeout_ms: int | None = None,
 ) -> Device:
@@ -64,9 +71,7 @@ def open_device(
         base_url: IQM service endpoint. For ``iqm.default``, overrides ``IQM_SERVER_URL`` and ``IQM_BASE_URL``.
         token: Authentication token. Defaults to ``IQM_TOKEN``.
         tokens_file: Authentication file. Defaults to ``IQM_TOKENS_FILE``.
-        backend: Quantum computer UUID or alias. Takes precedence over ``qc_id`` and ``qc_alias``.
-        qc_id: Legacy quantum computer ID argument.
-        qc_alias: Legacy quantum computer alias argument.
+        backend: Quantum computer UUID or alias. Defaults to the catalogue setting or ``IQM_QUANTUM_COMPUTER``.
         calibration_set_id: Calibration UUID used by the session.
         request_timeout_ms: Timeout in milliseconds for each transport request.
 
@@ -77,6 +82,7 @@ def open_device(
 
     from .constants import SessionParameter  # ruff:ignore[import-outside-top-level] MQT Core is optional.
 
+    validate_backend(backend)
     calibration_id = str(UUID(str(calibration_set_id))) if calibration_set_id is not None else None
     # Only the endpoint needs to override a default in the packaged manifest.
     # The native device resolves authentication and computer selectors.
@@ -87,7 +93,7 @@ def open_device(
         base_url=base_url or None,
         token=token or None,
         auth_file=tokens_file or None,
-        backend=backend or qc_id or qc_alias or None,
+        backend=backend,
         custom_parameters={SessionParameter.CALIBRATION_SET_ID: calibration_id} if calibration_id is not None else None,
         request_timeout_ms=request_timeout_ms,
     )
