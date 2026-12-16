@@ -52,6 +52,21 @@ _ESTIMATE_RESULT.optimal_parameters = {ESTIMATE_PARAMETER: 0.125}
 ESTIMATE_STDOUT = base64.b64encode(pickle.dumps(_ESTIMATE_RESULT))
 
 
+def test_empty_backend_rejected_before_offloading() -> None:
+    """Reject empty selectors before creating a Slurm job."""
+    with pytest.raises(ValueError, match="nonempty"):
+        offloader.sample(QuantumCircuit(1), backend="")
+
+
+def test_local_backend_selection(offline_service: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A local IQM job uses the requested backend even when the environment selects another."""
+    monkeypatch.setenv("IQM_SERVER_URL", offline_service)
+    monkeypatch.setenv("IQM_QUANTUM_COMPUTER", "missing")
+    circuit = QuantumCircuit(2)
+    circuit.measure_all()
+    assert sum(offloader.sample(circuit, local=True, backend="default", shots=4).values()) == 4
+
+
 def test_sample_local_simulator() -> None:
     """Test sampling locally using the DDSIM simulator."""
     circuit = QuantumCircuit(2)
@@ -118,7 +133,7 @@ def test_sample_slurm_mock(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
     circuit = QuantumCircuit(1)
     circuit.measure_all()
 
-    counts = offloader.sample(circuit, shots=7, local=False, simulator=True, qc_alias="emerald:mock")
+    counts = offloader.sample(circuit, shots=7, local=False, simulator=True, backend="emerald:mock")
 
     assert counts == {"0": 1}
     assert "srun" in captured_command
@@ -127,7 +142,7 @@ def test_sample_slurm_mock(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
     assert "7" in captured_command
     for argument in ("--base-url", "--tokens-file", "--token", "https://resonance.example", "tokens_path"):
         assert argument not in captured_command
-    assert captured_command.index("--qc-alias=emerald:mock") > captured_command.index("iqm-sampler")
+    assert captured_command.index("--backend=emerald:mock") > captured_command.index("iqm-sampler")
 
 
 def test_estimate_slurm_mock(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -157,8 +172,8 @@ def test_estimate_slurm_mock(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
     ansatz.ry(ESTIMATE_PARAMETER, 0)
     operator = SparsePauliOp.from_list([("Z", 1.0)])
 
-    qc_id = "12345678-1234-1234-1234-123456789abc"
-    result = offloader.estimate(ansatz, operator, maxiter=3, local=False, simulator=True, qc_id=qc_id)
+    backend = "12345678-1234-1234-1234-123456789abc"
+    result = offloader.estimate(ansatz, operator, maxiter=3, local=False, simulator=True, backend=backend)
 
     assert result.optimal_parameters == {ansatz.parameters[0]: 0.125}
     assert "srun" in captured_command
@@ -167,7 +182,7 @@ def test_estimate_slurm_mock(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
     assert "3" in captured_command
     for argument in ("--base-url", "--tokens-file", "--token", "https://resonance.example", "tokens_path"):
         assert argument not in captured_command
-    assert captured_command.index(f"--qc-id={qc_id}") > captured_command.index("iqm-estimator")
+    assert captured_command.index(f"--backend={backend}") > captured_command.index("iqm-estimator")
 
 
 def test_sample_slurm_forwards_licenses(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -195,7 +210,7 @@ def test_sample_slurm_forwards_licenses(monkeypatch: pytest.MonkeyPatch, tmp_pat
     circuit.measure_all()
 
     counts = offloader.sample(
-        circuit, shots=7, local=False, simulator=True, qc_alias="emerald:mock", licenses="iqm_qc_emerald_mock:1"
+        circuit, shots=7, local=False, simulator=True, backend="emerald:mock", licenses="iqm_qc_emerald_mock:1"
     )
 
     worker_index = captured_command.index("iqm-sampler")
@@ -264,7 +279,7 @@ def test_estimate_slurm_forwards_licenses(monkeypatch: pytest.MonkeyPatch, tmp_p
         maxiter=3,
         local=False,
         simulator=True,
-        qc_alias="emerald:mock",
+        backend="emerald:mock",
         licenses="iqm_qc_emerald_mock:1",
     )
 

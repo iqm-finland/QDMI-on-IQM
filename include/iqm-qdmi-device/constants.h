@@ -30,14 +30,6 @@
  * @{
  */
 
-/// NUL-terminated IQM quantum computer ID used to select the session target.
-#define IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ID                  \
-  QDMI_DEVICE_SESSION_PARAMETER_CUSTOM1
-
-/// NUL-terminated IQM quantum computer alias used to select the session target.
-#define IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS               \
-  QDMI_DEVICE_SESSION_PARAMETER_CUSTOM2
-
 /// NUL-terminated calibration set UUID to select during session initialization.
 #define IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID                   \
   QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4

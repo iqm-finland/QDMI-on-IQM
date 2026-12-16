@@ -25,6 +25,12 @@ releases may include breaking changes.
 
 ### Changed
 
+- 💥 Replace the custom session selectors with the standard QDMI backend
+  parameter. Pass a UUID or alias as `backend` in Python or `--backend` in the
+  sampler and estimator ([#390]) ([**@marcelwa**], [**@burgholzer**])
+- 💥 Use `IQM_QUANTUM_COMPUTER` for backend selection. The device no longer
+  reads `IQM_QC_ID` or `IQM_QC_ALIAS` ([#390]) ([**@marcelwa**],
+  [**@burgholzer**])
 - ♻️ Replace the custom HTTP request timeout with the standard QDMI device
   session parameter. The Python adapters require MQT Core 4.3 ([#386])
   ([**@burgholzer**])
@@ -417,6 +423,7 @@ Compatible with QDMI `v1.3.0`.
 <!-- PR links (sorted by PR number in descending order) -->
 
 [#391]: https://github.com/iqm-finland/QDMI-on-IQM/pull/391
+[#390]: https://github.com/iqm-finland/QDMI-on-IQM/pull/390
 [#388]: https://github.com/iqm-finland/QDMI-on-IQM/pull/388
 [#386]: https://github.com/iqm-finland/QDMI-on-IQM/pull/386
 [#384]: https://github.com/iqm-finland/QDMI-on-IQM/pull/384

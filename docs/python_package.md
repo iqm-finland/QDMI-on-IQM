@@ -91,7 +91,7 @@ route through computational resonators.
 For example, to execute a QPY circuit file (`bell.qpy`):
 
 ```console
-iqm-sampler bell.qpy --shots 128
+iqm-sampler bell.qpy --shots 128 --backend emerald:mock
 ```
 
 ### `iqm-estimator` Usage
@@ -99,7 +99,7 @@ iqm-sampler bell.qpy --shots 128
 To run a parameter estimation job:
 
 ```console
-iqm-estimator ansatz.qpy observable.pkl --maxiter 10
+iqm-estimator ansatz.qpy observable.pkl --maxiter 10 --backend emerald:mock
 ```
 
 The estimator CLI and `offloader.estimate` use Qiskit's default precision of
@@ -182,12 +182,11 @@ accessible by both the login node and all Slurm compute nodes.
 
 ### Selecting a Quantum Computer per Job
 
-For remote execution (`local=False`), pass an IQM quantum-computer UUID as
-`qc_id` or an IQM alias such as `emerald:mock` as `qc_alias`. These values are
-forwarded to the `iqm-sampler` and `iqm-estimator` workers. When neither is
-provided, the worker uses the [backend's environment defaults](qiskit.md). These
-arguments identify the IQM quantum computer; request its Slurm license
-separately with `licenses`. Credentials come from the job environment.
+Pass a UUID or alias as `backend` to `sample` or `estimate` for local IQM
+execution or Slurm. For example, `sample(qc, backend="emerald:mock")` forwards
+`--backend=emerald:mock` to the sampler worker. If omitted, the worker uses the
+[backend's environment defaults](qiskit.md). Credentials come from the job
+environment. Request the Slurm license separately with `licenses`.
 
 ### Requesting a Slurm License
 
@@ -224,7 +223,7 @@ Open a session with {py:func}`iqm.qdmi.open_device` and query the device.
 
 from iqm.qdmi import open_device
 
-device = open_device(token="…", qc_alias="emerald")
+device = open_device(token="…", backend="emerald")
 print(device.status())
 print(device.supported_program_formats())
 ```
