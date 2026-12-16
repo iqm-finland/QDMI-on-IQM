@@ -42,6 +42,9 @@ releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Reject site and operation queries on uninitialized sessions or with foreign
+  handles. Report operation query failures through QDMI status codes ([#367])
+  ([**@marcelwa**])
 - 🐛 Submit circuit jobs to the reserved timeslot queue when `use_timeslot` is
   enabled ([#391]) ([**@burgholzer**])
 - 🐛 Treat empty Python connection settings as unset so they do not override
@@ -432,6 +435,7 @@ Compatible with QDMI `v1.3.0`.
 [#379]: https://github.com/iqm-finland/QDMI-on-IQM/pull/379
 [#377]: https://github.com/iqm-finland/QDMI-on-IQM/pull/377
 [#368]: https://github.com/iqm-finland/QDMI-on-IQM/pull/368
+[#367]: https://github.com/iqm-finland/QDMI-on-IQM/pull/367
 [#355]: https://github.com/iqm-finland/QDMI-on-IQM/pull/355
 [#341]: https://github.com/iqm-finland/QDMI-on-IQM/pull/341
 [#334]: https://github.com/iqm-finland/QDMI-on-IQM/pull/334
