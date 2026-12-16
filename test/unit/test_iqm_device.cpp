@@ -2585,10 +2585,11 @@ TEST_F(DeviceIntegrationMockTest,
 }
 
 TEST_F(DeviceIntegrationMockTest, BackendIdTakesPrecedenceOverMatchingAlias) {
-  constexpr char id[] = "01966208-f3ec-73b7-890d-100000000001";
-  ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
-                session, QDMI_DEVICE_SESSION_PARAMETER_BACKEND, sizeof(id), id),
-            QDMI_SUCCESS);
+  constexpr auto id = std::to_array("01966208-f3ec-73b7-890d-100000000001");
+  ASSERT_EQ(
+      IQM_QDMI_device_session_set_parameter(
+          session, QDMI_DEVICE_SESSION_PARAMETER_BACKEND, id.size(), id.data()),
+      QDMI_SUCCESS);
   queue_successful_initialization();
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
   EXPECT_EQ(QDMIClient{session}.get_name(), "other");
