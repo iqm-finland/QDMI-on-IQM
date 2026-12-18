@@ -393,8 +393,7 @@ uvx nox -s minimums-3.14
 Normal and minimum-version sessions exclude `live` tests, including in a
 credentialed shell. Use `uvx nox -s live-tests` for an explicitly selected mock
 or QPU. Provide `IQM_TOKEN` or `IQM_TOKENS_FILE` and select the backend with
-`IQM_QUANTUM_COMPUTER` or `IQM_QC_ID`. The legacy `IQM_QC_ALIAS` alias is also
-supported.
+`IQM_QUANTUM_COMPUTER` (UUID or alias).
 
 ### Running the Python examples
 
