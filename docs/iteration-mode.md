@@ -31,7 +31,7 @@ your first circuit before requesting time. Inside the `with` block, use
 from iqm.qdmi.qiskit import IQMBackend
 from qiskit import QuantumCircuit
 
-backend = IQMBackend(qc_alias="emerald:mock")
+backend = IQMBackend(backend="emerald:mock")
 circuit = QuantumCircuit(1)
 circuit.h(0)
 circuit.measure_all()
@@ -52,7 +52,7 @@ To join an existing reservation, pass its UUID to
 [MQT Core directly](python_package.md#querying-the-device-directly), import
 `reservation` from `iqm.qdmi.iteration`. The context
 `with reservation(device, max_duration_seconds=60) as reservation_id:` yields
-the UUID to pass as `custom2=reservation_id` on each circuit submission.
+the UUID to pass as `reservation_id=reservation_id` on each circuit submission.
 
 If cleanup fails, keep the UUID from the error for [recovery](#handle-failures).
 If the workload also raised an exception, its cleanup details appear in a note
@@ -88,11 +88,11 @@ if (status == QDMI_SUCCESS)
 char iteration_id[37];
 if (status == QDMI_SUCCESS)
     status = IQM_QDMI_device_job_query_property(
-        owner, QDMI_DEVICE_JOB_PROPERTY_ID,
+        owner, QDMI_DEVICE_JOB_PROPERTY_RESERVATIONID,
         sizeof(iteration_id), iteration_id, NULL);
 ```
 
-The reservation job's UUID is the iteration ID. Set it on each circuit job that
+Use the reservation ID to attach circuits. Set it on each circuit job that
 should run in this reservation. Keep `owner` alive while you use the reservation
 and save the UUID if you may need to recover after a restart.
 
@@ -106,7 +106,7 @@ request to IQM immediately.
 ```c
 if (status == QDMI_SUCCESS)
     status = IQM_QDMI_device_job_set_parameter(
-        circuit, IQM_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ID,
+        circuit, QDMI_DEVICE_JOB_PARAMETER_RESERVATIONID,
         strlen(iteration_id) + 1, iteration_id);
 if (status == QDMI_SUCCESS)
     status = IQM_QDMI_device_job_submit(circuit);
@@ -134,14 +134,16 @@ If you only need to release the reservation, call
 
 ## Handle failures
 
-In Python, reopen the same target and retrieve the job by its saved UUID. Check
-its format before canceling, since circuit jobs can also be retrieved by ID.
+IQM uses the reservation UUID (`job.reservation_id`) as the retrieval ID for the
+reservation job. Reopen the same target and retrieve it by that UUID. Check its
+format before canceling, since circuit jobs can also be retrieved by ID.
 
 ```python
-from mqt.core.qdmi import Job, ProgramFormat
+from iqm.qdmi.constants import ProgramFormat
+from mqt.core.qdmi import Job
 
 job = backend.device.retrieve_job_by_id(reservation_id)
-if job.program_format != ProgramFormat.CUSTOM1:
+if job.program_format != ProgramFormat.RESERVATION:
     raise ValueError(f"{reservation_id} does not identify an IQM reservation")
 status = job.check()
 if status not in (Job.Status.DONE, Job.Status.CANCELED, Job.Status.FAILED):

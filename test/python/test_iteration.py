@@ -26,14 +26,15 @@ from pathlib import Path
 from threading import Thread
 from typing import TYPE_CHECKING
 from unittest.mock import Mock, call
-from uuid import UUID
 
 import pytest
-from mqt.core.plugins.qiskit import CircuitValidationError
+from mqt.core.mlir import CompiledProgram, submit_program
 from mqt.core.qdmi import Device, Job, ProgramFormat
 from qiskit import QuantumCircuit
 from typing_extensions import override
 
+from iqm.qdmi import job_parameters
+from iqm.qdmi.constants import ProgramFormat as IQMProgramFormat
 from iqm.qdmi.iteration import reservation
 from iqm.qdmi.qiskit import IQMBackend
 
@@ -110,7 +111,7 @@ def iteration_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[str, lis
                 state = "completed"
             elif self.path.split("?", 1)[0] == CIRCUIT_JOBS:
                 payload = json.loads(body)
-                if payload.get("dd_mode") != "disabled":
+                if payload.get("dd_mode") != "disabled" or "use_timeslot" in payload:
                     self.send_error(400)
                     return
                 job_id = f"job-{len(jobs) + 1}"
@@ -140,7 +141,7 @@ def iteration_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[str, lis
 def test_reserved_runs_and_primitives(iteration_server: tuple[str, list[str]]) -> None:
     """Exercise creation, per-job attachment and graceful end through the installed device."""
     base_url, requests = iteration_server
-    backend = IQMBackend(base_url=base_url, qc_alias="default")
+    backend = IQMBackend(base_url=base_url, backend="default")
     backend.set_options(run_request_options={"dd_mode": "disabled"})
     circuit = QuantumCircuit(1)
     circuit.measure_all()
@@ -152,27 +153,34 @@ def test_reserved_runs_and_primitives(iteration_server: tuple[str, list[str]]) -
         assert reserved.run(circuit, shots=2).result().get_counts() == {"0": 2}
         assert reserved.sampler().run([circuit], shots=3).result()[0].data["meas"].get_counts() == {"0": 3}
         assert backend.run(circuit, shots=1).result().get_counts() == {"0": 1}
-        assert backend.run(circuit, shots=1, reservation_id=UUID(ITERATION_ID)).result().get_counts() == {"0": 1}
+        compiled = backend.compile(circuit)
+        assert isinstance(compiled, CompiledProgram)
+        job = submit_program(
+            compiled,
+            target=backend.device,
+            num_shots=1,
+            reservation_id=ITERATION_ID,
+            custom_parameters=job_parameters(run_request_options={"dd_mode": "disabled", "use_timeslot": True}),
+        )
+        assert job.reservation_id == ITERATION_ID
+        assert job.wait()
 
     attached = f"POST {CIRCUIT_JOBS}?iteration_id={ITERATION_ID}"
     assert [request for request in requests if request.startswith(f"POST {CIRCUIT_JOBS}")] == [
         attached,
         attached,
         f"POST {CIRCUIT_JOBS}",
-        attached,
+        f"{attached}&use_timeslot=true",
     ]
     assert requests.count(f"POST {ITERATION}/end") == 1
     assert requests[-3:] == [f"GET {ITERATION}", f"POST {ITERATION}/end", f"GET {ITERATION}"]
     assert backend.options.reservation_id is None
 
 
-@pytest.mark.parametrize("value", ["invalid", 17])
-def test_invalid_reservation_id(
-    offline_backend: IQMBackend, offline_submissions: list[dict[str, object]], value: object
-) -> None:
-    """Reject an invalid per-run reservation ID before circuit submission."""
-    with pytest.raises(CircuitValidationError, match="reservation_id"):
-        offline_backend.run(QuantumCircuit(1), reservation_id=value)
+def test_invalid_reservation_id(offline_backend: IQMBackend, offline_submissions: list[dict[str, object]]) -> None:
+    """Reject a malformed IQM reservation UUID before circuit submission."""
+    with pytest.raises(ValueError, match="reservation ID"):
+        offline_backend.device.submit_job("{}", ProgramFormat.IQM_JSON, num_shots=1, reservation_id="invalid")
     assert not offline_submissions
 
 
@@ -180,25 +188,27 @@ def test_bare_device_reservation(caplog: pytest.LogCaptureFixture) -> None:
     """The MQT context creates, cancels and waits on the same job."""
     device = Mock(spec=Device)
     job = device.submit_job.return_value
-    job.id = ITERATION_ID
+    job.id = "retrieval-only"
+    job.reservation_id = ITERATION_ID
     job.check.side_effect = [Job.Status.RUNNING, Job.Status.CANCELED]
     caplog.set_level(logging.INFO, logger="iqm.qdmi.iteration")
     with reservation(device, max_duration_seconds=60) as reservation_id:
         assert ITERATION_ID in caplog.text
         assert reservation_id == ITERATION_ID
         assert not job.method_calls
-    device.submit_job.assert_called_once_with(json.dumps({"max_duration_seconds": 60}), ProgramFormat.CUSTOM1)
+    device.submit_job.assert_called_once_with(json.dumps({"max_duration_seconds": 60}), IQMProgramFormat.RESERVATION)
     assert job.method_calls == [call.check(), call.cancel(), call.wait(300), call.check()]
 
 
 def test_recovered_reservation(iteration_server: tuple[str, list[str]]) -> None:
     """A second session can end a reservation without the owner ending it again."""
     base_url, requests = iteration_server
-    owner = IQMBackend(base_url=base_url, qc_alias="default")
-    recovery = IQMBackend(base_url=base_url, qc_alias="default")
+    owner = IQMBackend(base_url=base_url, backend="default")
+    recovery = IQMBackend(base_url=base_url, backend="default")
     with reservation(owner.device, max_duration_seconds=60, idle_timeout_seconds=30) as reservation_id:
         job = recovery.device.retrieve_job_by_id(reservation_id)
-        assert job.program_format == ProgramFormat.CUSTOM1
+        assert job.reservation_id == reservation_id
+        assert job.program_format == IQMProgramFormat.RESERVATION
         assert job.check() == Job.Status.QUEUED
         job.cancel()
         assert job.wait(300)
@@ -211,7 +221,7 @@ def test_cleanup_failure_keeps_id(*, completed: bool, error: type[Exception]) ->
     """Expose the reservation UUID on a timeout or failed terminal state."""
     device = Mock(spec=Device)
     job = device.submit_job.return_value
-    job.id = ITERATION_ID
+    job.reservation_id = ITERATION_ID
     job.wait.return_value = completed
     job.check.side_effect = [Job.Status.RUNNING, Job.Status.FAILED]
     with pytest.raises(error, match=ITERATION_ID), reservation(device, max_duration_seconds=60):
@@ -226,7 +236,7 @@ def test_failed_cleanup_preserves_workload_error(cleanup_error: BaseException, d
     """Keep the original error if waiting for graceful end fails or is interrupted."""
     device = Mock(spec=Device)
     job = device.submit_job.return_value
-    job.id = ITERATION_ID
+    job.reservation_id = ITERATION_ID
     job.check.return_value = Job.Status.RUNNING
     job.wait.side_effect = cleanup_error
     workload_error = ValueError("workload failed")

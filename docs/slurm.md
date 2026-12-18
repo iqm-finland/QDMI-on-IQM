@@ -83,7 +83,6 @@ cmake --build --preset release --target slurm_reservation
 
 From the same checkout on the login node, submit one task. The fixed Slurm
 resource `iqm.emerald.mock` corresponds to the IQM alias `emerald:mock`.
-Clearing `IQM_QC_ID` prevents a configured UUID from overriding that alias.
 
 ```bash
 workload="$PWD/build/release/examples/slurm/slurm_reservation"
@@ -94,7 +93,7 @@ export IQM_SERVER_URL=https://resonance.iqm.tech
 
 srun --partition=quantum --licenses=iqm.emerald.mock:1 \
   --nodes=1 --ntasks=1 --time=00:10:00 --job-name=iqm-iteration-smoke \
-  --export=ALL env -u IQM_QC_ID IQM_QUANTUM_COMPUTER=emerald:mock \
+  --export=ALL env IQM_QUANTUM_COMPUTER=emerald:mock \
   IQM_LOG_LEVEL=ERROR "$workload" --circuits
 ```
 
@@ -130,7 +129,7 @@ uses the same server and Emerald mock as the original task.
   if [[ -s "$IQM_ITERATION_SCRATCH_FILE" ]]; then
     srun --partition=quantum --licenses=iqm.emerald.mock:1 \
       --nodes=1 --ntasks=1 --time=00:10:00 --job-name=iqm-iteration-cleanup \
-      --export=ALL env -u IQM_QC_ID IQM_QUANTUM_COMPUTER=emerald:mock \
+      --export=ALL env IQM_QUANTUM_COMPUTER=emerald:mock \
       IQM_LOG_LEVEL=ERROR "$workload" --cleanup-only
   else
     printf 'No saved reservation IDs at %s. Check the recovery directory if creation was interrupted.\n' \

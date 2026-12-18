@@ -56,7 +56,6 @@ protected:
   QDMIClient client{};
   /// TearDown owns cleanup, including fatal assertions and skipped tests.
   std::vector<IQM_QDMI_Device_Job> jobs;
-  std::optional<std::string> requested_qc_alias = std::nullopt;
 
   void SetUp() override {
     ASSERT_EQ(IQM_QDMI_device_initialize(), QDMI_SUCCESS);
@@ -83,24 +82,13 @@ protected:
             ? base_url_env
             : "https://resonance.iqm.tech";
 
-    const auto *qc_id_env = std::getenv("IQM_QC_ID");
-    const std::optional<std::string> qc_id =
-        (qc_id_env != nullptr) ? std::make_optional<std::string>(qc_id_env)
-                               : std::nullopt;
-
-    const auto *qc_alias_env = std::getenv("IQM_QUANTUM_COMPUTER");
-    if (qc_alias_env == nullptr || *qc_alias_env == '\0') {
-      qc_alias_env = std::getenv("IQM_QC_ALIAS");
-    }
-    const std::optional<std::string> qc_alias =
-        (qc_alias_env != nullptr && *qc_alias_env != '\0')
-            ? std::make_optional<std::string>(qc_alias_env)
-            : std::nullopt;
-    requested_qc_alias = qc_alias;
-
-    session = QDMIClient::get_iqm_session(base_url, token, tokens_file, qc_id,
-                                          qc_alias);
+    session = QDMIClient::get_iqm_session(base_url, token, tokens_file);
     client = QDMIClient{session};
+    // Verify the mock target before any test can submit a job.
+    if (const auto *backend = std::getenv("IQM_QUANTUM_COMPUTER");
+        backend != nullptr && std::string_view{backend}.ends_with(":mock")) {
+      ASSERT_EQ(client.get_name(), backend);
+    }
   }
 
   void TearDown() override {
@@ -350,8 +338,7 @@ attributes #1 = { "irreversible" }
   }
 
   [[nodiscard]] auto expects_mock_job_failures() const -> bool {
-    return requested_qc_alias.has_value() &&
-           *requested_qc_alias == "sirius:mock";
+    return client.get_name() == "sirius:mock";
   }
 
   [[nodiscard]] auto
@@ -381,16 +368,12 @@ attributes #1 = { "irreversible" }
 } // namespace
 
 TEST_F(QDMIIntegrationTest, SelectedBackendProvidesCalibrationId) {
-  const auto device_name = client.get_name();
-  EXPECT_FALSE(device_name.empty());
-  if (requested_qc_alias.has_value()) {
-    EXPECT_EQ(device_name, *requested_qc_alias);
-  }
+  EXPECT_FALSE(client.get_name().empty());
   EXPECT_FALSE(client.get_calibration_set_id().empty());
 }
 
 TEST_F(QDMIIntegrationTest, QueuePropertiesOnGarnetMock) {
-  if (!requested_qc_alias.has_value() || *requested_qc_alias != "garnet:mock") {
+  if (client.get_name() != "garnet:mock") {
     GTEST_SKIP() << "Queue-property integration coverage targets garnet:mock";
   }
 
@@ -605,7 +588,7 @@ TEST_F(QDMIIntegrationTest, ReservationLifecycle) {
       R"({"max_duration_seconds":60,"idle_timeout_seconds":15})",
       IQM_QDMI_PROGRAM_FORMAT_RESERVATION);
   ASSERT_EQ(IQM_QDMI_device_job_submit(owner.get()), QDMI_SUCCESS);
-  const auto id = QDMIClient::get_job_id(owner.get());
+  const auto id = QDMIClient::get_reservation_id(owner.get());
   constexpr size_t shots = 16;
   const auto prepare_circuit = [&](const bool flip) {
     std::string program = R"({"name":"feedback","instructions":[)";
@@ -618,7 +601,7 @@ TEST_F(QDMIIntegrationTest, ReservationLifecycle) {
     job = client.prepare_job(program, QDMI_PROGRAM_FORMAT_IQMJSON, shots)
               .release();
     return IQM_QDMI_device_job_set_parameter(
-        job, IQM_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ID, id.size() + 1,
+        job, QDMI_DEVICE_JOB_PARAMETER_RESERVATIONID, id.size() + 1,
         id.c_str());
   };
 
@@ -825,7 +808,7 @@ TEST_F(QDMIIntegrationTest, FailedJobErrorLog) {
       strlen(invalid_options) + 1, invalid_options);
   ASSERT_EQ(ret, QDMI_SUCCESS);
   ret = IQM_QDMI_device_job_submit(job);
-  ASSERT_EQ(ret, QDMI_ERROR_FATAL);
+  ASSERT_EQ(ret, QDMI_ERROR_INVALIDARGUMENT);
   const std::string output = testing::internal::GetCapturedStderr();
   EXPECT_NE(output.find("Job payload is not valid"), std::string::npos)
       << "Expected error message was not found in stderr output";

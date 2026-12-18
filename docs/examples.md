@@ -41,8 +41,9 @@ git clone https://github.com/iqm-finland/QDMI-on-IQM.git
 
 For a native C++ workload that submits two dependent circuits in one reservation
 and retrieves the saved reservation by UUID for cleanup after an interruption,
-see
-[Run an IQM iteration on Slurm](slurm.md#run-an-iqm-iteration-on-slurm).
+see [Run an IQM iteration on Slurm](slurm.md#run-an-iqm-iteration-on-slurm). The
+example reads `QDMI_DEVICE_JOB_PROPERTY_RESERVATIONID` from the reservation job
+and passes that UUID to each circuit job.
 
 ## Configure Your Environment
 
@@ -53,16 +54,18 @@ the following variables are set as needed:
 - `IQM_SERVER_URL`: The endpoint of the IQM server you are targeting (e.g.,
   `https://resonance.iqm.tech` for IQM Resonance).
 - `IQM_TOKEN`: Your authentication token.
-- `IQM_QUANTUM_COMPUTER`: Optional explicit selection of the target quantum
-  computer.
+- `IQM_QUANTUM_COMPUTER`: Optional UUID or alias of the target quantum computer.
 
-`IQM_BASE_URL` and `IQM_QC_ALIAS` remain supported as legacy aliases.
+`IQM_BASE_URL` remains supported as an alias for `IQM_SERVER_URL`.
 
 For the full set of authentication options available when configuring C++
 sessions directly, see [Authentication Methods](usage.md#authentication-methods)
 in the Usage Guide. Its
 [session configuration example](usage.md#session-configuration) is taken from
 the internal C++ test helper; it is not an installed client API.
+
+With `--backend sim`, the examples use MQT Core's `DDSIMBackend`. The simulator
+target matches the benchmark size or the number of qubits in the QSCI ansatz.
 
 You can either run the full suite of examples using the dedicated `nox` session
 or individually execute the scripts from the command line. For cluster jobs, see

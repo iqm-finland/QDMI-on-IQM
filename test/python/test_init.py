@@ -21,10 +21,10 @@ from __future__ import annotations
 
 import ctypes
 import json
+import subprocess
+import sys
 from importlib.metadata import distribution
 from pathlib import Path
-
-from mqt.core.qdmi import builtin_driver
 
 from iqm.qdmi import (
     IQM_QDMI_CATALOG_PATH,
@@ -86,7 +86,7 @@ def test_paths_are_absolute() -> None:
 
 
 def test_installed_manifest() -> None:
-    """Publish each Resonance preset and discover it without opening devices."""
+    """Verify the installed entry point and every packaged Resonance preset."""
     entries = [entry for entry in distribution("iqm-qdmi").entry_points if entry.group == "mqt.core.qdmi.manifests"]
     assert [(entry.name, entry.value) for entry in entries] == [("iqm", "iqm.qdmi")]
     manifest = IQM_QDMI_CATALOG_PATH
@@ -102,9 +102,20 @@ def test_installed_manifest() -> None:
     }
     assert len(devices) == len(aliases)
     assert {device["id"] for device in devices} == set(aliases)
-    assert set(aliases) <= set(builtin_driver.registered_device_ids())
     for device in devices:
         assert device["prefix"] == IQM_QDMI_PREFIX
         assert (manifest.parent / device["library"]).resolve() == IQM_QDMI_LIBRARY_PATH.resolve()
         assert device["session"]["base-url"] == "https://resonance.iqm.tech"
-        assert device["session"].get("custom2") == aliases[device["id"]]
+        assert device["session"].get("backend") == aliases[device["id"]]
+
+
+def test_package_imports_without_mqt_core() -> None:
+    """Keep the session and job helpers importable in a base installation."""
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; sys.modules['mqt'] = None; from iqm.qdmi import job_parameters, open_device",
+        ],
+        check=True,
+    )

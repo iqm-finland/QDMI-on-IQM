@@ -67,12 +67,12 @@ independent device session. Pass an already-open handle with
 
 `IQMBackend()` uses the configurable `iqm.default` connection. Explicit
 arguments override environment defaults: `IQM_SERVER_URL`, `IQM_TOKEN`,
-`IQM_TOKENS_FILE`, `IQM_QC_ID`, and `IQM_QUANTUM_COMPUTER`. `IQM_BASE_URL` and
-`IQM_QC_ALIAS` are aliases, with canonical variables taking precedence. Empty
-connection arguments and environment variables count as unset. A non-empty
-quantum computer ID or alias suppresses both environment selectors. Pass `None`
-for `calibration_set_id` to use the server default. A supplied calibration set
-ID must be a UUID.
+`IQM_TOKENS_FILE`, and `IQM_QUANTUM_COMPUTER`. The endpoint also accepts
+`IQM_BASE_URL` when `IQM_SERVER_URL` is unset. Pass a UUID or alias with
+`IQMBackend(backend="emerald:mock")` to select a quantum computer explicitly. An
+empty backend is invalid. Empty environment variables count as unset. Pass
+`None` for `calibration_set_id` to use the server default. A supplied
+calibration set ID must be a UUID.
 
 Named presets use their configured endpoint and quantum computer; routing
 environment variables cannot redirect them. Authentication uses the token or
@@ -174,8 +174,8 @@ print(f"Standard deviations: {data['stds']}")
 
 ## IQM run-request options
 
-Configure execution with IQM `CircuitJobDefinition` fields in
-`run_request_options`:
+Set defaults with `IQMBackend(run_request_options=...)` or update an existing
+backend with `set_options`. The same keyword works on a single `run` call.
 
 ```{code-cell} ipython3
 :tags: [skip-execution]
@@ -192,6 +192,9 @@ The mapping on `run` replaces the backend default for that run and applies to
 every circuit in the job. Use `None` or `{}` to use server defaults. Set `shots`
 on `run` and select `calibration_set_id` when constructing the backend;
 `circuits`, `shots`, and `calibration_set_id` are reserved request fields.
+
+Set `run_request_options={"use_timeslot": True}` to submit to the reserved
+timeslot queue. Omit the option or set it to `False` for the on-demand queue.
 
 Values must be JSON-compatible and numbers must be finite. The IQM service
 defines the supported fields and values; consult your server's
@@ -221,7 +224,7 @@ and submitted jobs use the same calibrated architecture and metrics:
 :tags: [skip-execution]
 
 backend = IQMBackend(
-    qc_alias="your-device",
+    backend="your-device",
     calibration_set_id="f0fb4be5-e913-4a04-8c94-18d1bd842def",
 )
 ```

@@ -54,9 +54,9 @@ name = "IQM Finland Oy"
 email = "developers@iqm.tech"
 
 [project.optional-dependencies]
-pennylane = [ "mqt-core[pennylane]>=4.2.1" ]
+pennylane = [ "mqt-core[pennylane]>=4.3.0.dev0" ]
 qiskit = [
-  "mqt-core[qiskit]>=4.2.1",
+  "mqt-core[qiskit]>=4.3.0.dev0",
   "numpy>=2.1; python_version>='3.13'",
   "numpy>=2.3.2; python_version>='3.14'",
   "numpy>=2.5.2; python_version>='3.15'",
@@ -92,7 +92,7 @@ dev = [
 ]
 test = [
   "coverage>=7.15.4",
-  "mqt-core[pennylane]>=4.2.1",
+  "mqt-core[pennylane]>=4.3.0.dev0",
   "pennylane>=0.45.1",
   "pytest>=9.0.1",
   "pytest-console-scripts>=1.4.1",
@@ -105,7 +105,7 @@ docs = [
   "cmake>=3.28",
   "furo>=2025.12.19",
   "mqt-bench>=2.2.2",
-  "mqt-core[pennylane]>=4.2.1",
+  "mqt-core[pennylane]>=4.3.0.dev0",
   "myst-nb>=1.4",
   "sphinx>=9.0.4",
   "sphinx-autoapi>=3.6.1",
@@ -115,7 +115,7 @@ docs = [
 ]
 build = [ "scikit-build-core>=1.1" ]
 qiskit = [
-  "mqt-core[qiskit]>=4.2.1",
+  "mqt-core[qiskit]>=4.3.0.dev0",
   "numpy>=2.1",
   "numpy>=2.1; python_version>='3.13'",
   "numpy>=2.3.2; python_version>='3.14'",
@@ -170,8 +170,7 @@ cache-keys = [
 
 [tool.uv.sources]
 iqm-qdmi = { workspace = true }
-# Exercise QDMI 1.4.1 metadata until MQT Core 4.3.0 is released.
-mqt-core = { git = "https://github.com/munich-quantum-toolkit/core.git", rev = "61008519169035e1a677c8591af795f2cad08a53" }
+mqt-core = { git = "https://github.com/munich-quantum-toolkit/core.git", rev = "0a281afb65902a5fd9d93759329d48d945a525d8" }
 
 
 [tool.cibuildwheel]
@@ -207,7 +206,7 @@ before-all = "apk add openssl-dev zlib-dev"
 select = [ "cp3??-win_arm64", "cp3??t-*" ]
 before-test = ""
 test-command = "pytest -n 0 test/python/test_init.py test/python/test_main.py"
-test-requires = [ "mqt-core>=4.2.1", "pytest>=9.0.1", "pytest-console-scripts>=1.4.1", "pytest-xdist>=3.8" ]
+test-requires = [ "mqt-core", "pytest>=9.0.1", "pytest-console-scripts>=1.4.1", "pytest-xdist>=3.8" ]
 
 [[tool.cibuildwheel.overrides]]
 select = "cp3??t-*"
@@ -233,7 +232,7 @@ ignore = [
   "PLR2004", # Magic value used in comparison
   "S101",    # Use of assert detected
   "S404",    # `subprocess` module is possibly insecure
-  "TID252"  # Prefer absolute imports over relative imports from parent modules
+  "TID252",  # Prefer absolute imports over relative imports from parent modules
 ]
 per-file-ignores."docs/**" = [ "INP001", "T20" ]
 per-file-ignores."examples/**" = [ "INP001", "T20" ]

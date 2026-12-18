@@ -12,12 +12,18 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Name the IQM reservation creation format and use the standard job argument
+  for reservation IDs in Python ([#389]) ([**@marcelwa**])
 - ✨ Reserve an IQM device with a Python context manager and attach Qiskit runs
   or primitives to the reservation ([#357]) ([**@marcelwa**])
 - ✨ Run dependent circuits in an IQM reservation on Slurm and recover an
   interrupted reservation from a new allocation ([#347]) ([**@marcelwa**])
+- ✨ Attach circuit jobs to IQM reservations through the standard QDMI
+  reservation identifier ([#396]) ([**@burgholzer**])
 - ✨ Add support for IQM Iteration Mode. Reserve a quantum computer and submit
   circuits to it through QDMI jobs ([#326]) ([**@marcelwa**])
+- ✨ Name IQM-specific QDMI slots in Python and configure sessions and job
+  submissions with named arguments ([#388]) ([**@marcelwa**], [**@burgholzer**])
 - ✨ Name IQM-specific QDMI parameters, properties, and results in
   `iqm-qdmi-device/constants.h` ([#384]) ([**@marcelwa**])
 - ✨ Report full connectivity and operation applicability through standard QDMI
@@ -29,6 +35,15 @@ releases may include breaking changes.
 
 ### Changed
 
+- 💥 Replace the custom session selectors with the standard QDMI backend
+  parameter. Pass a UUID or alias as `backend` in Python or `--backend` in the
+  sampler and estimator ([#390]) ([**@marcelwa**], [**@burgholzer**])
+- 💥 Use `IQM_QUANTUM_COMPUTER` for backend selection. The device no longer
+  reads `IQM_QC_ID` or `IQM_QC_ALIAS` ([#390]) ([**@marcelwa**],
+  [**@burgholzer**])
+- ♻️ Replace the custom HTTP request timeout with the standard QDMI device
+  session parameter. The Python adapters require MQT Core 4.3 ([#386])
+  ([**@burgholzer**])
 - 🧪 Run shared QDMI device conformance tests with the offline fixture ([#313])
   ([**@marcelwa**], [**@burgholzer**])
 - ⬆️ Update [munich-quantum-toolkit/workflows] to `v3.0.0` ([#270])
@@ -37,6 +52,8 @@ releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Submit circuit jobs to the reserved timeslot queue when `use_timeslot` is
+  enabled ([#391]) ([**@burgholzer**])
 - 🐛 Treat empty Python connection settings as unset so they do not override
   device selection or prevent reuse of an open device ([#377]) ([**@marcelwa**])
 - 🔒 Redact bearer tokens in HTTP diagnostics and omit raw request URLs and
@@ -415,6 +432,12 @@ Compatible with QDMI `v1.3.0`.
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#396]: https://github.com/iqm-finland/QDMI-on-IQM/pull/396
+[#391]: https://github.com/iqm-finland/QDMI-on-IQM/pull/391
+[#390]: https://github.com/iqm-finland/QDMI-on-IQM/pull/390
+[#389]: https://github.com/iqm-finland/QDMI-on-IQM/pull/389
+[#388]: https://github.com/iqm-finland/QDMI-on-IQM/pull/388
+[#386]: https://github.com/iqm-finland/QDMI-on-IQM/pull/386
 [#384]: https://github.com/iqm-finland/QDMI-on-IQM/pull/384
 [#383]: https://github.com/iqm-finland/QDMI-on-IQM/pull/383
 [#380]: https://github.com/iqm-finland/QDMI-on-IQM/pull/380

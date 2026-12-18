@@ -32,15 +32,25 @@ import pennylane as qp
 device = qp.device("iqm.qdmi", device_id="iqm.emerald.mock", wires=2)
 ```
 
+Pass `backend="emerald:mock"` or a quantum computer UUID to select the backend.
 Authentication defaults to `IQM_TOKEN` or `IQM_TOKENS_FILE`. Pass `token`,
 `tokens_file`, or `calibration_set_id` to configure the session explicitly.
 `iqm.default` also reads the endpoint and quantum computer environment variables
 listed in the [Qiskit guide](qiskit.md); named devices use their manifest
 settings.
 
-Use `job_parameters={"custom1": json.dumps(options)}` for IQM run-request
-fields. The native device validates these fields and rejects shot-discarding
-heralding; see [IQM run-request options](qiskit.md#iqm-run-request-options).
+Pass the same `run_request_options` mapping as in Qiskit when creating the
+device.
+
+```python
+device = qp.device(
+    "iqm.qdmi",
+    wires=2,
+    run_request_options={"active_reset_cycles": 2},
+)
+```
+
+See the [IQM run-request options](qiskit.md#iqm-run-request-options).
 
 ## Run a QNode
 

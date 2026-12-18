@@ -100,18 +100,14 @@ parameters for the session:
 
 - **Base URL** (`QDMI_DEVICE_SESSION_PARAMETER_BASEURL`): The URL of the IQM
   server.
-- **Quantum Computer ID**
-  (`IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ID`): Optional ID of the
-  specific quantum computer to use. If not set, falls back to `IQM_QC_ID`.
-- **Quantum Computer Alias**
-  (`IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS`): Optional alias
-  of the specific quantum computer to use. If not set, falls back to
-  `IQM_QUANTUM_COMPUTER`, then the legacy `IQM_QC_ALIAS` alias.
-- **HTTP Request Timeout**
-  (`IQM_QDMI_DEVICE_SESSION_PARAMETER_REQUEST_TIMEOUT`): Optional positive
-  `uint64_t` duration in milliseconds applied to every HTTP request made by the
-  session. If not set, the timeout is one hour for ordinary requests and 30
-  seconds for requests to create, inspect, or end a reservation.
+- **Backend** (`QDMI_DEVICE_SESSION_PARAMETER_BACKEND`): Optional nonempty
+  quantum computer UUID or alias. Include the terminating null character in the
+  size. In Python, pass `backend`.
+- **HTTP Request Timeout** (`QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT`):
+  Optional positive `uint64_t` duration in milliseconds applied to every HTTP
+  request made by the session. The default is one hour for ordinary requests and
+  30 seconds for requests to create, inspect, or end a reservation. The Python
+  adapters accept the same duration as `request_timeout_ms`.
 - **Calibration Set ID**
   (`IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID`): Optional
   null-terminated canonical UUID string (lowercase hexadecimal). Set it before
@@ -129,14 +125,15 @@ parameters for the session:
 explicitly, the corresponding environment variable will be ignored. This allows
 you to override environment-based authentication when needed.
 
-If neither quantum computer ID nor alias is specified, the first available
-quantum computer from the server will be used.
+An explicit backend overrides the catalogue preset. If neither selects a
+backend, the device reads `IQM_QUANTUM_COMPUTER`. If that variable is unset or
+empty, the device uses the first quantum computer returned by the server. An
+explicitly empty backend is invalid. An unknown UUID or alias fails
+initialization.
 
 If the base URL is not specified explicitly, the session initialization path
 falls back to `IQM_SERVER_URL`, then its `IQM_BASE_URL` alias, before using the
-standard Resonance endpoint. A quantum computer alias similarly falls back to
-`IQM_QUANTUM_COMPUTER`, then its `IQM_QC_ALIAS` alias. `IQM_QC_ID` remains a
-separate quantum computer ID selector.
+standard Resonance endpoint.
 
 The session is initialized with `IQM_QDMI_device_session_init`, which:
 
@@ -160,11 +157,9 @@ When `IQM_QDMI_device_session_init` is called, the following steps occur:
 
 2. **Quantum Computer Selection**:
    - The system fetches the list of available quantum computers from the server.
-   - If a quantum computer ID was specified, it searches for that ID and
-     retrieves the corresponding alias.
-   - If a quantum computer alias was specified, it searches for that alias and
-     retrieves the corresponding ID.
-   - If neither was specified, the first available quantum computer is selected.
+   - The device looks for a matching UUID first, then a matching alias.
+   - It uses the selected computer's alias for architecture and job requests and
+     its UUID for availability queries.
 
 3. **Static Architecture Retrieval**:
    - The static quantum architecture is fetched, containing the qubits and their
@@ -199,16 +194,16 @@ in the Contributing guide.
 
 The installed CMake target identifies its device manifest through
 `QDMI_MANIFEST_NAME`. The manifest contains stable device IDs, session defaults,
-the symbol prefix and relative library path. Applications using MQT Core 4.2 or
-later can copy the device library and manifest beside their executables. This
-integration requires CMake 3.28 or later.
+the symbol prefix and relative library path. With CMake 3.28 or later, you can
+copy the device library and manifest beside your executable. Use MQT Core 4.3.0
+or later to submit jobs with a reservation ID.
 
 The C++ example requires MQT Core installed from source, with its `Development`
 component and a matching LLVM SDK. Follow the [MQT Core installation guide] for
 the build and install steps.
 
 ```cmake
-find_package(mqt-core 4.2.1 CONFIG REQUIRED COMPONENTS Development)
+find_package(mqt-core 4.3.0 CONFIG REQUIRED COMPONENTS Development)
 find_package(iqm-qdmi-device CONFIG REQUIRED)
 
 add_executable(my_app main.cpp)
@@ -267,8 +262,24 @@ device = qdmi_driver.open_device("iqm.emerald.mock", token="…")
 An explicit configuration augments built-in and installed device definitions and
 overrides definitions with the same stable ID. See
 [Python Package](python_package.md) for Qiskit integration and device queries.
-An explicitly configured quantum computer ID or alias takes precedence over both
-`IQM_QC_ID` and `IQM_QUANTUM_COMPUTER` environment defaults.
+
+### Migrating backend selection
+
+Use the same UUID or alias with the new selector. For example, replace
+`open_device(qc_alias="emerald:mock")` with
+`open_device(backend="emerald:mock")`.
+
+| Interface                     | Removed                           | Replacement                             |
+| ----------------------------- | --------------------------------- | --------------------------------------- |
+| QDMI session                  | `CUSTOM1` (ID), `CUSTOM2` (alias) | `QDMI_DEVICE_SESSION_PARAMETER_BACKEND` |
+| Catalogue session             | `custom1`, `custom2`              | `backend`                               |
+| Python adapters and offloader | `qc_id`, `qc_alias`               | `backend`                               |
+| Sampler and estimator         | `--qc-id`, `--qc-alias`           | `--backend`                             |
+| Environment                   | `IQM_QC_ID`, `IQM_QC_ALIAS`       | `IQM_QUANTUM_COMPUTER`                  |
+
+Update existing environments before submitting jobs. The device ignores the
+removed variables, so leaving them unchanged can select the first computer
+returned by the server.
 
 ## Running Jobs via Slurm
 
@@ -425,7 +436,9 @@ server defaults. The device validates the JSON object and reserves `circuits`,
 configuration. The IQM service defines the supported optional fields and values
 in its
 [`PostJobsRequest` model](https://docs.iqm.tech/iqm-station-control-client/api/iqm.station_control.interface.models.circuit.PostJobsRequest.html).
-Calibration jobs use a separate request format.
+Set `"use_timeslot": true` in the options to submit the circuit job to the
+reserved timeslot queue. Omit the option or set it to `false` for the on-demand
+queue. Calibration jobs use a separate request format.
 
 Execution requires the requested number of shots. Omit `heralding_mode` or use
 `"none"`. Setting the shot-discarding `"zeros"` mode returns
@@ -597,10 +610,11 @@ Attempting to retrieve these formats will return `QDMI_ERROR_NOTSUPPORTED`.
 
 ## Triggering Calibration Jobs
 
-<!-- rumdl-disable MD033 -->
-See the <a href="cpp/calibration_8h.html">calibration extension</a> for the C
+<!-- Doxygen creates this page in the HTML output directory. -->
+<!-- rumdl-disable MD057 -->
+See the [calibration extension](cpp/calibration_8h.html){.external} for the C
 API.
-<!-- rumdl-enable MD033 -->
+<!-- rumdl-enable MD057 -->
 
 Use `IQM_QDMI_device_job_submit_calibration` from `iqm_qdmi/calibration.h`. The
 extension returns `QDMI_ERROR_NOTSUPPORTED` if the server does not support
