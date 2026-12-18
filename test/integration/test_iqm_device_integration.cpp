@@ -701,10 +701,7 @@ TEST_F(QDMIIntegrationTest, OptionalJobParameters) {
   EXPECT_LE(sum, shots_num);
 }
 
-// Resonance currently rejects valid QIR programs with an internal server error.
-// Track re-enabling this test in
-// https://github.com/iqm-finland/QDMI-on-IQM/issues/170.
-TEST_F(QDMIIntegrationTest, DISABLED_JobCycleQIR) {
+TEST_F(QDMIIntegrationTest, JobCycleQIR) {
   constexpr size_t shots_num = 64;
   const std::string qir_program{build_qir_test_circuit()};
   auto &job = jobs.emplace_back();
