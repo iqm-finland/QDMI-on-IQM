@@ -808,7 +808,7 @@ TEST_F(QDMIIntegrationTest, FailedJobErrorLog) {
       strlen(invalid_options) + 1, invalid_options);
   ASSERT_EQ(ret, QDMI_SUCCESS);
   ret = IQM_QDMI_device_job_submit(job);
-  ASSERT_EQ(ret, QDMI_ERROR_FATAL);
+  ASSERT_EQ(ret, QDMI_ERROR_INVALIDARGUMENT);
   const std::string output = testing::internal::GetCapturedStderr();
   EXPECT_NE(output.find("Job payload is not valid"), std::string::npos)
       << "Expected error message was not found in stderr output";
