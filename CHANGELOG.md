@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Support PennyLane 2 alongside PennyLane Classic ([#403])
+  ([**@burgholzer**])
 - ✨ Expose the IQM server timeline as a QDMI job property in C and Python
   ([#399]) ([**@burgholzer**])
 - ✨ Name IQM-specific QDMI slots in Python and configure sessions and job
@@ -429,6 +431,7 @@ Compatible with QDMI `v1.3.0`.
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#403]: https://github.com/iqm-finland/QDMI-on-IQM/pull/403
 [#400]: https://github.com/iqm-finland/QDMI-on-IQM/pull/400
 [#399]: https://github.com/iqm-finland/QDMI-on-IQM/pull/399
 [#391]: https://github.com/iqm-finland/QDMI-on-IQM/pull/391

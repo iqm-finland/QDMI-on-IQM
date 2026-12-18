@@ -175,5 +175,6 @@ repos:
     rev: v1.2.0
     hooks:
       - id: ty
-        args: [--isolated, --no-install-project]
+        # Check both SDKs without replacing the project environment.
+        args: [--isolated, --python=3.14, --only-group=typing]
         priority: 8
