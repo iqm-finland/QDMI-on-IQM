@@ -19,12 +19,13 @@
 
 from __future__ import annotations
 
+from importlib.util import find_spec
 from typing import TYPE_CHECKING, Any
 
-import pennylane as qml
-
-if TYPE_CHECKING:
-    from pennylane.measurements import CountsMP
+if TYPE_CHECKING or find_spec("pennylane2") is not None:
+    import pennylane2 as qml
+else:
+    import pennylane as qml
 
 
 def test_pennylane_entrypoint(offline_service: str, offline_submissions: list[dict[str, Any]]) -> None:
@@ -37,13 +38,13 @@ def test_pennylane_entrypoint(offline_service: str, offline_submissions: list[di
         run_request_options={"active_reset_cycles": 2},
     )
 
-    @qml.qnode(device)
-    def circuit() -> tuple[CountsMP, CountsMP]:
+    @qml.qnode(device, shots=4)
+    def circuit() -> tuple[qml.measurements.CountsMP, qml.measurements.CountsMP]:
         qml.Hadamard(0)
         qml.PauliX(1)
         return qml.counts(wires=[0, 1]), qml.counts(wires=[1, 0])
 
-    forward, reverse = qml.set_shots(circuit, shots=4)()
+    forward, reverse = circuit()
     ((outcome, shots),) = forward.items()
     assert outcome in {"01", "10"}
     assert shots == 4

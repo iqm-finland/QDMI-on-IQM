@@ -13,9 +13,17 @@ compilation, submission, and measurement results.
 
 ## Install
 
+The PennyLane 2 beta requires a standard CPython 3.12–3.14 build on a
+[platform supported by MQT Core](https://mqt.readthedocs.io/projects/core/latest/qdmi/pennylane_device.html#install).
+
 ```console
-uv pip install "iqm-qdmi[pennylane]"
+uv pip install "iqm-qdmi[pennylane2]"
 ```
+
+For PennyLane Classic, install `iqm-qdmi[pennylane]` and use
+`import pennylane as qp`. Both SDKs use the same device names. If both are
+installed, import the SDK you want before loading the device. Restart the Python
+process to switch SDKs.
 
 ## Configure a device
 
@@ -23,7 +31,7 @@ Select a device from the
 [installed catalogue](usage.md#using-the-device-with-mqt-core):
 
 ```{code-cell} ipython3
-import pennylane as qp
+import pennylane2 as qp
 ```
 
 ```{code-cell} ipython3
@@ -57,14 +65,14 @@ See the [IQM run-request options](qiskit.md#iqm-run-request-options).
 ```{code-cell} ipython3
 :tags: [skip-execution]
 
-@qp.qnode(device)
+@qp.qnode(device, shots=1000)
 def bell():
     qp.Hadamard(0)
     qp.CNOT([0, 1])
     return qp.sample(wires=[0, 1])
 
 
-samples = qp.set_shots(bell, shots=1000)()
+samples = bell()
 ```
 
 ## Supported scope

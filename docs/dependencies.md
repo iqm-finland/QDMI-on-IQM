@@ -28,10 +28,11 @@ The base package requires Python 3.11.5 or newer and has no Python runtime
 dependencies. Python execution uses [MQT Core]'s QDMI client. Framework extras
 install packages into the Python environment, not into the device wheel.
 
-| Extra       | Dependencies                                       | Purpose                                                     |
-| :---------- | :------------------------------------------------- | :---------------------------------------------------------- |
-| `qiskit`    | MQT Core with Qiskit support and Qiskit Algorithms | Qiskit backend, primitives, and sampler/estimator utilities |
-| `pennylane` | MQT Core with PennyLane support                    | Finite-shot QNodes                                          |
+| Extra        | Dependencies                                       | Purpose                                                     |
+| :----------- | :------------------------------------------------- | :---------------------------------------------------------- |
+| `qiskit`     | MQT Core with Qiskit support and Qiskit Algorithms | Qiskit backend, primitives, and sampler/estimator utilities |
+| `pennylane2` | MQT Core with PennyLane 2                          | Finite-shot QNodes                                          |
+| `pennylane`  | MQT Core with PennyLane Classic                    | Finite-shot QNodes                                          |
 
 Qiskit and PennyLane can be installed independently. MQT Core's extras define
 their supported versions; [package metadata] records all dependency bounds. See
