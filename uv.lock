@@ -897,6 +897,7 @@ dev = [
     { name = "pytest-xdist" },
     { name = "qiskit" },
     { name = "qiskit-algorithms" },
+    { name = "requests" },
     { name = "scikit-build-core" },
     { name = "typing-extensions" },
 ]
@@ -940,6 +941,7 @@ test = [
     { name = "pytest-xdist" },
     { name = "qiskit" },
     { name = "qiskit-algorithms" },
+    { name = "requests" },
     { name = "typing-extensions" },
 ]
 typing = [
@@ -995,6 +997,7 @@ dev = [
     { name = "pytest-xdist", specifier = ">=3.8" },
     { name = "qiskit", specifier = ">=2.5" },
     { name = "qiskit-algorithms", specifier = ">=0.4" },
+    { name = "requests", specifier = ">=2.31" },
     { name = "scikit-build-core", specifier = ">=1.1" },
     { name = "typing-extensions", specifier = ">=4.14" },
 ]
@@ -1044,6 +1047,7 @@ test = [
     { name = "pytest-xdist", specifier = ">=3.8" },
     { name = "qiskit", specifier = ">=2.5" },
     { name = "qiskit-algorithms", specifier = ">=0.4" },
+    { name = "requests", specifier = ">=2.31" },
     { name = "typing-extensions", specifier = ">=4.14" },
 ]
 typing = [
