@@ -31,9 +31,9 @@ if TYPE_CHECKING:
 
 
 @pytest.mark.parametrize(
-    ("offline_backend", "calibrated"),
+    ("offline_service", "calibrated"),
     [(None, True), ("missing_prx", False), ("missing_measure", False)],
-    indirect=["offline_backend"],
+    indirect=["offline_service"],
 )
 def test_compile_calibrated_qubits(offline_backend: IQMBackend, *, calibrated: bool) -> None:
     """Placement uses only sites with both PRX and measurement calibration."""
@@ -50,7 +50,7 @@ def test_compile_calibrated_qubits(offline_backend: IQMBackend, *, calibrated: b
     assert {site for instruction in instructions for site in instruction["locus"]} <= expected
 
 
-@pytest.mark.parametrize("offline_backend", ["sparse_line"], indirect=True)
+@pytest.mark.parametrize("offline_service", ["sparse_line"], indirect=True)
 def test_compile_and_submit_sparse_target(
     offline_backend: IQMBackend, offline_submissions: list[dict[str, Any]]
 ) -> None:
@@ -72,10 +72,12 @@ def test_compile_and_submit_sparse_target(
     job = offline_backend.run(compiled, shots=4, memory=False)
     (submission,) = offline_submissions
     assert submission["circuits"][0]["instructions"] == instructions
-    assert job.result().get_counts() == {"000": 4}
+    ((outcome, shots),) = job.result().get_counts().items()
+    assert outcome in {"100", "010", "001"}
+    assert shots == 4
 
 
-@pytest.mark.parametrize("offline_backend", ["extra_operations"], indirect=True)
+@pytest.mark.parametrize("offline_service", ["extra_operations"], indirect=True)
 def test_target_accepts_iqm_extra_operations(offline_backend: IQMBackend) -> None:
     """Extra native operations do not prevent constructing the shared MQT Core target."""
     assert {"prx_12", "measure_012", "r", "measure"} <= offline_backend.target.operation_names

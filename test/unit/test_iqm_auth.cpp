@@ -277,9 +277,9 @@ TEST(TokenManagerTest, ConstructorWithInvalidEnvironmentParameters) {
   EXPECT_THROW(iqm::TokenManager(), iqm::ClientConfigurationError);
 }
 
-TEST(TokenManagerTest, GetBearerTokenNoProvider) {
-  const ScopedEnvVar env_token("IQM_TOKEN", nullptr);
-  const ScopedEnvVar env_tokens_file("IQM_TOKENS_FILE", nullptr);
+TEST(TokenManagerTest, EmptyAuthenticationEnvironment) {
+  const ScopedEnvVar env_token("IQM_TOKEN", "");
+  const ScopedEnvVar env_tokens_file("IQM_TOKENS_FILE", "");
 
   iqm::TokenManager tm;
   EXPECT_FALSE(tm.get_bearer_token().has_value());

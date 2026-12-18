@@ -29,13 +29,15 @@ import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+from ._session import validate_backend
+
 _IMPORT_ERROR: ImportError | None = None
 try:
     from qiskit import qpy, transpile
     from qiskit_algorithms import VQE
     from qiskit_algorithms.optimizers import L_BFGS_B
 
-    from ._backends import TRANSPILE_OPTIMIZATION_LEVEL, build_estimator, build_sampler
+    from ._backends import TRANSPILE_OPTIMIZATION_LEVEL, build_backend
 except ImportError as e:
     _IMPORT_ERROR = e
 
@@ -99,25 +101,11 @@ def _new_job_dir() -> Path:
     return job_dir
 
 
-def _qc_selection_args(qc_id: str | None, qc_alias: str | None) -> list[str]:
-    """Build worker options for an explicit per-job quantum computer selection.
-
-    Returns:
-        IQM quantum-computer selection options for the CLI worker.
-    """
-    args = []
-    if bool(qc_id):
-        args.append(f"--qc-id={qc_id}")
-    if bool(qc_alias):
-        args.append(f"--qc-alias={qc_alias}")
-    return args
-
-
 def _licenses_arg(licenses: str | None) -> list[str]:
     """Build `srun` options for an optional Slurm license request.
 
     Forward the site's license names and counts unchanged. The IQM worker
-    selects its quantum computer independently through `qc_id` or `qc_alias`.
+    selects its quantum computer independently through `backend`.
 
     Returns:
         List of `srun` options requesting *licenses*, or an empty list if none
@@ -202,8 +190,7 @@ def sample(
     local: bool = False,
     simulator: bool = False,
     timeout: float | None = None,
-    qc_id: str | None = None,
-    qc_alias: str | None = None,
+    backend: str | None = None,
     licenses: str | None = None,
     partition: str | None = None,
     nodes: int = _DEFAULT_NODES,
@@ -224,9 +211,7 @@ def sample(
         simulator: If True, run the job on the simulator instead of the quantum computer.
         timeout: How long to wait for the Slurm job to complete, in seconds,
             before giving up. Only used when `local=False`.
-        qc_id: If given, passed as `--qc-id` to the IQM CLI worker.
-            Only used when `local=False`.
-        qc_alias: If given, passed as `--qc-alias` to the IQM CLI worker. Only used when `local=False`.
+        backend: IQM quantum computer UUID or alias for local or Slurm execution.
         licenses: If given, passed as `--licenses` to `srun`, requesting the
             named Slurm license(s) (Slurm's own `name[:count][,name[:count]
             ...]` syntax) that a site administrator may have configured to
@@ -253,10 +238,11 @@ def sample(
             "Ensure that `iqm-qdmi` is installed with the `qiskit` extra, e.g., via `uv pip install iqm-qdmi[qiskit]`."
         )
         raise ImportError(msg) from _IMPORT_ERROR
+    validate_backend(backend)
     if local:
-        sampler = build_sampler(simulator=simulator, num_qubits=qc.num_qubits)
-        qc_for_execution = transpile(qc, sampler.backend, optimization_level=TRANSPILE_OPTIMIZATION_LEVEL)
-        job = sampler.run([(qc_for_execution,)], shots=shots)
+        target = build_backend(simulator=simulator, num_qubits=qc.num_qubits, backend=backend)
+        qc_for_execution = transpile(qc, target, optimization_level=TRANSPILE_OPTIMIZATION_LEVEL)
+        job = target.sampler().run([(qc_for_execution,)], shots=shots)
         return extract_counts(job.result())
 
     # Make sure the `jobs` directory exists on the shared filesystem
@@ -281,8 +267,9 @@ def sample(
         str(qc_path.absolute()),
         "--shots",
         str(shots),
-        *_qc_selection_args(qc_id, qc_alias),
     ]
+    if backend is not None:
+        command.append(f"--backend={backend}")
     if simulator:
         command.append("--simulator")
 
@@ -305,8 +292,7 @@ def estimate(
     local: bool = False,
     simulator: bool = False,
     timeout: float | None = None,
-    qc_id: str | None = None,
-    qc_alias: str | None = None,
+    backend: str | None = None,
     licenses: str | None = None,
     partition: str | None = None,
     nodes: int = _DEFAULT_NODES,
@@ -334,9 +320,7 @@ def estimate(
         simulator: If True, run the job on the simulator instead of the quantum computer.
         timeout: How long to wait for the Slurm job to complete, in seconds,
             before giving up. Only used when `local=False`.
-        qc_id: If given, passed as `--qc-id` to the IQM CLI worker.
-            Only used when `local=False`.
-        qc_alias: If given, passed as `--qc-alias` to the IQM CLI worker. Only used when `local=False`.
+        backend: IQM quantum computer UUID or alias for local or Slurm execution.
         licenses: If given, passed as `--licenses` to `srun`, requesting the
             named Slurm license(s) (Slurm's own `name[:count][,name[:count]
             ...]` syntax) that a site administrator may have configured to
@@ -363,10 +347,11 @@ def estimate(
             "Ensure that `iqm-qdmi` is installed with the `qiskit` extra, e.g., via `uv pip install iqm-qdmi[qiskit]`."
         )
         raise ImportError(msg) from _IMPORT_ERROR
+    validate_backend(backend)
     if local:
         num_qubits = max(ansatz.num_qubits, operator.num_qubits)
-        estimator = build_estimator(simulator=simulator, num_qubits=num_qubits)
-        vqe = VQE(estimator, ansatz, L_BFGS_B(maxiter=maxiter))
+        target = build_backend(simulator=simulator, num_qubits=num_qubits, backend=backend)
+        vqe = VQE(target.estimator(), ansatz, L_BFGS_B(maxiter=maxiter))
         return vqe.compute_minimum_eigenvalue(operator=operator)
 
     # Make sure the `jobs` directory exists on the shared filesystem
@@ -396,8 +381,9 @@ def estimate(
         str(operator_path.absolute()),
         "--maxiter",
         str(maxiter),
-        *_qc_selection_args(qc_id, qc_alias),
     ]
+    if backend is not None:
+        command.append(f"--backend={backend}")
     if simulator:
         command.append("--simulator")
 
