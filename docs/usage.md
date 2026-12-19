@@ -107,7 +107,8 @@ parameters for the session:
   Optional positive `uint64_t` duration in milliseconds applied to every HTTP
   request made by the session. If not set, each request uses the default
   one-hour timeout. The Python adapters accept the same duration as
-  `request_timeout_ms`.
+  `request_timeout_ms`. With CUDA-Q, pass it in
+  [MQT Core’s session settings](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#set-session-parameters).
 - **Calibration Set ID**
   (`IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID`): Optional
   null-terminated canonical UUID string (lowercase hexadecimal). Set it before
@@ -194,16 +195,16 @@ in the Contributing guide.
 
 The installed CMake target identifies its device manifest through
 `QDMI_MANIFEST_NAME`. The manifest contains stable device IDs, session defaults,
-the symbol prefix and relative library path. Applications using MQT Core 4.2 or
-later can copy the device library and manifest beside their executables. This
-integration requires CMake 3.28 or later.
+the symbol prefix and relative library path. Use MQT Core to copy the device
+library and manifest beside your executable. This integration requires CMake
+3.28 or later.
 
 The C++ example requires MQT Core installed from source, with its `Development`
 component and a matching LLVM SDK. Follow the [MQT Core installation guide] for
 the build and install steps.
 
 ```cmake
-find_package(mqt-core 4.2.1 CONFIG REQUIRED COMPONENTS Development)
+find_package(mqt-core 4.3 CONFIG REQUIRED COMPONENTS Development)
 find_package(iqm-qdmi-device CONFIG REQUIRED)
 
 add_executable(my_app main.cpp)
@@ -215,22 +216,17 @@ The helper copies the MQT Core QDMI driver, device library, and manifest beside
 the application. The driver resolves relative library paths from the manifest
 directory.
 
-Use `iqm-qdmi --catalog_path` to print the absolute path to the packaged device
-catalogue. Python code can read the same path from
-`iqm.qdmi.IQM_QDMI_CATALOG_PATH`.
+Python discovers the installed catalogue automatically. For a native
+installation outside the driver's search paths, set `MQT_CORE_QDMI_CONFIG_FILE`
+to the catalogue path before opening a device.
 
 ```bash
 export MQT_CORE_QDMI_CONFIG_FILE="$(iqm-qdmi --catalog_path)"
 ```
 
-Python consumers use installed entry-point metadata to discover the manifest
-without importing provider code or loading the native library. The Python
-package advertises its manifest with:
-
-```toml
-[project.entry-points]
-"mqt.core.qdmi.manifests".iqm = "iqm.qdmi"
-```
+The same path is available as `iqm.qdmi.IQM_QDMI_CATALOG_PATH` in Python. See
+[device discovery](https://mqt.readthedocs.io/projects/core/latest/qdmi/configuration.html#installed-device-manifests)
+for details.
 
 The catalogue defines the following Resonance connections:
 
@@ -261,7 +257,15 @@ device = qdmi_driver.open_device("iqm.emerald.mock", token="…")
 
 An explicit configuration augments built-in and installed device definitions and
 overrides definitions with the same stable ID. See
-[Python Package](python_package.md) for Qiskit integration and device queries.
+[Choose your SDK](index.md#choose-your-sdk) for Qiskit, PennyLane, and CUDA-Q,
+and the [Python package](python_package.md) for device queries.
+
+With `iqm.default`, set `IQM_SERVER_URL` (or `IQM_BASE_URL` as a fallback) and
+`IQM_QUANTUM_COMPUTER` to select the server and quantum computer. Empty
+environment variables count as unset. Named catalogue entries keep their
+endpoint and quantum computer. Both use `IQM_TOKEN` or `IQM_TOKENS_FILE` for
+authentication. Explicit session settings override catalogue defaults. An
+explicit backend must be a nonempty alias or UUID.
 
 ### Migrating backend selection
 

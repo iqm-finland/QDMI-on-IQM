@@ -34,10 +34,9 @@ install packages into the Python environment, not into the device wheel.
 | `pennylane2` | MQT Core with PennyLane 2                          | Finite-shot QNodes                                          |
 | `pennylane`  | MQT Core with PennyLane Classic                    | Finite-shot QNodes                                          |
 
-Qiskit and PennyLane can be installed independently. MQT Core's extras define
-their supported versions; [package metadata] records all dependency bounds. See
-[Qiskit](qiskit.md) and [PennyLane](pennylane.md) for installation and usage.
-The native C/C++ library does not depend on MQT Core or a Python framework.
+For [CUDA-Q](cudaq.md), install `mqt-core[cudaq]>=4.3` alongside `iqm-qdmi`. See
+[Choose your SDK](index.md#choose-your-sdk) for installation and usage.
+[Package metadata] records the dependency bounds.
 
 ## Build dependencies
 
