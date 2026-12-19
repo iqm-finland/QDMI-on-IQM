@@ -231,7 +231,7 @@ def sample(
     Raises:
         ImportError: If Qiskit or the QDMI backend plugins are not installed.
         RuntimeError: Propagated from job submission or result decoding.
-    """  # ruff:ignore[docstring-extraneous-exception]
+    """  # ruff:ignore[extraneous-docstring-exception]
     if _IMPORT_ERROR is not None:
         msg = (
             "Failed to import Qiskit and QDMI backend plugins. "
@@ -340,7 +340,7 @@ def estimate(
     Raises:
         ImportError: If Qiskit or the QDMI backend plugins are not installed.
         RuntimeError: If there is an error while submitting the job to Slurm or parsing the output.
-    """  # ruff:ignore[docstring-extraneous-exception]
+    """  # ruff:ignore[extraneous-docstring-exception]
     if _IMPORT_ERROR is not None:
         msg = (
             "Failed to import Qiskit and QDMI backend plugins. "
