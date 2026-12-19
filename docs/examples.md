@@ -105,9 +105,9 @@ Its standalone dependencies exclude Qiskit 2.6.0 because its
 can prevent PySCF's OpenMP runtime from loading on Linux.
 :::
 
-The QSCI example uses native Qiskit sampler and estimator primitives. Its
-positive `--shots` value sets the sampler shot count and the estimator precision
-to `1 / sqrt(shots)`. Qiskit rounds the estimator shot count up from
+The QSCI example uses the IQM backend’s sampler and estimator. Its positive
+`--shots` value sets the sampler shot count and the estimator precision to
+`1 / sqrt(shots)`. The estimator rounds the shot count up from
 `1 / precision**2` for each measurement circuit and groups compatible
 observables, so this value is not a total VQE shot budget.
 
@@ -118,8 +118,8 @@ To understand how the backend behaves on standard programs, we move on to
 collects representative quantum algorithms across several abstraction levels. In
 this repository, the benchmark scripts show how to generate those programs,
 transpile them for the selected target, execute them through
-{py:class}`~qiskit.primitives.BackendSamplerV2`, and inspect the resulting
-bitstring distributions.
+[the IQM backend’s sampler](qiskit.md#use-qiskit-primitives), and inspect the
+resulting bitstring distributions.
 
 The `examples/mqt_bench.py` entrypoint currently covers the following
 algorithms:
