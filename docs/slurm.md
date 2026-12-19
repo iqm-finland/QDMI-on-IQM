@@ -53,19 +53,13 @@ out of command arguments, Slurm configuration, and committed scripts.
 
 The
 [offloader](python_package.md#programmatic-offloading-with-the-offloader-module)
-also submits IQM sampler and estimator jobs through `srun`. IQM supports IQM
-JSON and QIR. The
-[MQT Core PennyLane device](https://mqt.readthedocs.io/projects/core/latest/qdmi/pennylane_device.html)
-also compiles to IQM JSON and reconstructs the requested measurement results.
+also submits IQM sampler and estimator jobs through `srun`. You can also use the
+allocated device ID with [PennyLane](pennylane.md) or [CUDA-Q](cudaq.md).
 
 ## Prepare the cluster
 
-Install the [Python package](python_package.md) with its Qiskit adapter in the
-workload environment on login and quantum access nodes:
-
-```bash
-uv pip install 'iqm-qdmi[qiskit]'
-```
+Install the [provider package and your SDK](index.md#choose-your-sdk) on login
+and quantum access nodes.
 
 The driver discovers the package's catalogue, including `iqm.emerald`,
 `iqm.garnet`, and their `.mock` variants. Native installations need a readable

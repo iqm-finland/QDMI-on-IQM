@@ -9,13 +9,11 @@ mystnb:
   number_source_lines: true
 ---
 
-# Easy Integration with the `iqm-qdmi` Python Package
+# Python package
 
-To ease the distribution and integration of the IQM QDMI Device library, we have
-packaged it as a Python module available on PyPI under the name `iqm-qdmi`. This
-package provides a convenient way to discover installation paths and metadata
-that are useful when integrating the IQM QDMI Device into downstream build
-systems, such as CMake-based projects or Python workflows.
+The `iqm-qdmi` package includes the native device library, headers, and device
+catalogue. [Choose your SDK](index.md#choose-your-sdk) for instructions on using
+Qiskit, PennyLane, or CUDA-Q.
 
 ## Install From PyPI
 
@@ -104,7 +102,7 @@ iqm-estimator ansatz.qpy observable.pkl --maxiter 10 --backend emerald:mock
 
 The estimator CLI and `offloader.estimate` use Qiskit's default precision of
 `1/64`, corresponding to 4,096 shots per measurement circuit. See the
-[primitive options](qiskit.md#sampler-and-estimator-primitives).
+[primitive options](qiskit.md#use-qiskit-primitives).
 
 ## Programmatic Offloading with the `offloader` Module
 
