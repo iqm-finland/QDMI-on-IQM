@@ -17,24 +17,20 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 # /// script
-# requires-python = ">=3.11"
+# requires-python = ">=3.11.5"
 # dependencies = [
 #   "iqm-qdmi",
-#   "mqt-core>=4.2.1",
+#   "mqt-core @ git+https://github.com/munich-quantum-toolkit/core.git@0a281afb65902a5fd9d93759329d48d945a525d8",
 #   "requests>=2.31",
 # ]
 # [tool.uv.sources]
 # iqm-qdmi = { path = ".." }
 # ///
 
-"""List IQM quantum computers and select the largest meeting a qubit constraint.
+"""Discover IQM quantum computers and select the largest with enough qubits.
 
-The IQM Server REST API supplies the inventory. MQT Core 4's QDMI driver
-opens a fresh session for each computer by ID and exposes status, qubit count,
-T1/T2, and gate fidelity. The driver registry alone cannot enumerate an IQM
-server: each registered IQM device opens one quantum computer.
-
-This example queries properties only; it does not submit quantum jobs.
+The IQM Server lists the available computers. QDMI reports their properties
+without submitting jobs. Use --backend sim to try DDSIM offline.
 """
 
 from __future__ import annotations
@@ -43,85 +39,72 @@ import argparse
 import ipaddress
 import json
 import logging
-import operator
 import os
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
-from urllib.parse import urlsplit
+from statistics import fmean
+from typing import TYPE_CHECKING
+from urllib.parse import SplitResult, urlsplit
 
 import requests
-from mqt.core.qdmi.builtin_driver import open_device
+from mqt.core import ddsim
 
-from iqm.qdmi import IQM_QDMI_DEVICE_ID
+from iqm.qdmi import open_device
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from mqt.core.qdmi import Device
 
 log = logging.getLogger(__name__)
 
-_SIMULATOR_DEVICE = "mqt.ddsim.default"
-_DEFAULT_BASE_URL = "https://resonance.iqm.tech"
+_REQUEST_TIMEOUT = 30
 
 
 class InvalidServerResponseError(TypeError):
-    """The IQM Server returned a response with an unexpected type or shape."""
-
-
-class InventoryRedirectError(requests.HTTPError):
-    """The IQM Server inventory endpoint redirected instead of returning data."""
+    """The IQM Server returned an unexpected inventory format."""
 
 
 class _PreserveAuthorizationHeader(requests.auth.AuthBase):
-    """Prevent Requests from replacing an explicit Authorization header with netrc credentials."""
+    """Keep Requests from replacing the IQM credentials with netrc credentials."""
 
     def __call__(self, request: requests.PreparedRequest) -> requests.PreparedRequest:
         return request
 
 
-def resolve_base_url(base_url: str | None) -> str:
-    """Resolve the IQM Server endpoint.
+def resolve_base_url(base_url: str | None) -> SplitResult:
+    """Resolve and validate the endpoint before logging it or sending credentials.
 
     Returns:
         The explicit URL, environment URL, or Resonance endpoint.
-    """
-    if base_url is not None:
-        return validate_base_url(base_url)
-    return validate_base_url(os.getenv("IQM_SERVER_URL") or os.getenv("IQM_BASE_URL") or _DEFAULT_BASE_URL)
-
-
-def validate_base_url(base_url: str) -> str:
-    """Require an HTTP(S) server URL without embedded credentials.
-
-    Returns:
-        The validated URL.
 
     Raises:
-        ValueError: If the URL is malformed, unsupported, contains credentials, or has a query or fragment.
+        ValueError: If the URL is malformed or contains credentials, a query, or a fragment.
     """
-    if "\\" in base_url or any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in base_url):
+    if base_url is None:
+        base_url = os.getenv("IQM_SERVER_URL") or os.getenv("IQM_BASE_URL") or "https://resonance.iqm.tech"
+    if "\\" in base_url or not base_url.isprintable() or any(char.isspace() for char in base_url):
         msg = "The server URL must be a valid HTTP or HTTPS URL."
         raise ValueError(msg)
     try:
-        parsed_url = urlsplit(base_url)
-        hostname = parsed_url.hostname
-        port = parsed_url.port
+        server = urlsplit(base_url.rstrip("/"))
+        port = server.port
     except ValueError as exc:
         msg = "The server URL must be a valid HTTP or HTTPS URL."
         raise ValueError(msg) from exc
-    if parsed_url.scheme not in {"http", "https"} or not hostname:
+    if server.scheme not in {"http", "https"} or not server.hostname:
         msg = "The server URL must include an HTTP or HTTPS scheme and a hostname."
         raise ValueError(msg)
     if port == 0:
         msg = "The server URL must use a valid port."
         raise ValueError(msg)
-    if parsed_url.username is not None or parsed_url.password is not None:
-        msg = "Credentials in server URLs are not supported; use --token or --tokens-file."
+    if server.username is not None:
+        msg = "Credentials in server URLs are not supported. Use --token or --tokens-file."
         raise ValueError(msg)
-    if parsed_url.query or parsed_url.fragment or "?" in base_url or "#" in base_url:
+    if "?" in base_url or "#" in base_url:
         msg = "The server URL must not include a query or fragment."
         raise ValueError(msg)
-    return base_url
+    return server
 
 
 def resolve_credentials(token: str | None, tokens_file: str | None) -> tuple[str | None, str | None]:
@@ -131,110 +114,94 @@ def resolve_credentials(token: str | None, tokens_file: str | None) -> tuple[str
         A token or tokens-file path, with the other source unset.
 
     Raises:
-        ValueError: If an authentication source is empty or both are configured.
+        ValueError: If a supplied option is empty or both sources are configured.
     """
-    if (token is not None and not token) or (tokens_file is not None and not tokens_file):
+    if "" in {token, tokens_file}:
         msg = "Authentication options must not be empty."
         raise ValueError(msg)
-    if token or tokens_file:
-        resolved_token, resolved_file = token or None, tokens_file or None
-    else:
-        env_token = os.getenv("IQM_TOKEN")
-        env_tokens_file = os.getenv("IQM_TOKENS_FILE")
-        if env_token is not None and not env_token and not env_tokens_file:
-            msg = "IQM_TOKEN must not be empty."
+    if token is None and tokens_file is None:
+        token, tokens_file = os.getenv("IQM_TOKEN"), os.getenv("IQM_TOKENS_FILE")
+        if not token and not tokens_file and "" in {token, tokens_file}:
+            msg = "IQM_TOKEN and IQM_TOKENS_FILE must not be empty when used."
             raise ValueError(msg)
-        if env_tokens_file is not None and not env_tokens_file and not env_token:
-            msg = "IQM_TOKENS_FILE must not be empty."
-            raise ValueError(msg)
-        resolved_token, resolved_file = env_token or None, env_tokens_file or None
-    if resolved_token and resolved_file:
+    if token and tokens_file:
         msg = "Provide only one of --token/$IQM_TOKEN or --tokens-file/$IQM_TOKENS_FILE."
         raise ValueError(msg)
-    return resolved_token, resolved_file
+    return token or None, tokens_file or None
 
 
-def list_quantum_computers(base_url: str, bearer_token: str | None) -> list[dict[str, Any]]:
-    """Fetch the quantum computers available on an IQM Server.
+def _ca_bundle() -> str | None:
+    """Return the CA bundle used by the native IQM client, if configured."""
+    if bundle := os.getenv("CURL_CA_BUNDLE") or os.getenv("SSL_CERT_FILE"):
+        return bundle
+    if sys.platform.startswith("linux"):
+        for path in (
+            "/etc/ssl/certs/ca-certificates.crt",
+            "/etc/pki/tls/certs/ca-bundle.crt",
+            "/etc/ssl/ca-bundle.pem",
+            "/etc/ssl/cert.pem",
+        ):
+            if Path(path).is_file():
+                return path
+    return None
+
+
+def list_quantum_computers(server: SplitResult, bearer_token: str | None) -> list[tuple[str, str]]:
+    """Fetch quantum computer IDs and aliases in IQM Server order.
 
     Returns:
-        The raw `quantum_computers` entries reported by the server.
+        Pairs of ID and alias.
 
     Raises:
-        InventoryRedirectError: If the inventory endpoint redirects.
-        InvalidServerResponseError: If the response has an unexpected type or shape.
-        ValueError: If an inventory entry is malformed or a bearer token would be sent over cleartext HTTP.
+        InvalidServerResponseError: If the server omits the inventory array.
+        ValueError: If transport is unsafe or an inventory entry is invalid.
     """
-    base_url = validate_base_url(base_url)
-    url = base_url.rstrip("/") + "/api/v1/quantum-computers"
-    parsed_url = urlsplit(base_url)
-    hostname = parsed_url.hostname or ""
+    hostname = server.hostname or ""
     try:
-        is_loopback = ipaddress.ip_address(hostname).is_loopback
+        loopback = ipaddress.ip_address(hostname).is_loopback
     except ValueError:
-        is_loopback = hostname == "localhost"
-    is_loopback_http = parsed_url.scheme == "http" and is_loopback
-    if bearer_token and parsed_url.scheme != "https" and not is_loopback_http:
-        msg = "Bearer tokens require HTTPS (HTTP is allowed for loopback URLs only)."
+        loopback = hostname == "localhost"
+    local_http = server.scheme == "http" and loopback
+    if bearer_token and (not bearer_token.isascii() or not bearer_token.isprintable() or " " in bearer_token):
+        msg = "The bearer token must contain only visible ASCII characters."
         raise ValueError(msg)
-    if (
-        bearer_token
-        and is_loopback_http
-        and any(value for name, value in os.environ.items() if name.lower() in {"http_proxy", "all_proxy"})
-    ):
-        msg = "Bearer tokens with loopback HTTP are not supported when HTTP_PROXY or ALL_PROXY is set."
-        raise ValueError(msg)
-    headers = {"Authorization": f"Bearer {bearer_token}"} if bearer_token else {}
-    if is_loopback_http:
-        with requests.Session() as session:
-            session.trust_env = False
-            response = session.get(
-                url, headers=headers, timeout=30, auth=_PreserveAuthorizationHeader(), allow_redirects=False
-            )
-    else:
-        ca_bundle = os.getenv("CURL_CA_BUNDLE") or os.getenv("SSL_CERT_FILE")
-        if not ca_bundle and sys.platform.startswith("linux"):
-            ca_bundle = next(
-                (
-                    path
-                    for path in (
-                        "/etc/ssl/certs/ca-certificates.crt",
-                        "/etc/pki/tls/certs/ca-bundle.crt",
-                        "/etc/ssl/ca-bundle.pem",
-                        "/etc/ssl/cert.pem",
-                    )
-                    if Path(path).is_file()
-                ),
-                None,
-            )
-        response = requests.get(
-            url,
-            headers=headers,
-            timeout=30,
+    if bearer_token and server.scheme == "http":
+        if not loopback:
+            msg = "Bearer tokens require HTTPS (HTTP is allowed for loopback URLs only)."
+            raise ValueError(msg)
+        if any(value for name, value in os.environ.items() if name.lower() in {"http_proxy", "all_proxy"}):
+            msg = "Bearer tokens with loopback HTTP are not supported when HTTP_PROXY or ALL_PROXY is set."
+            raise ValueError(msg)
+
+    with requests.Session() as session:
+        session.trust_env = not local_http
+        response = session.get(
+            f"{server.geturl()}/api/v1/quantum-computers",
+            headers={"Authorization": f"Bearer {bearer_token}"} if bearer_token else {},
+            timeout=_REQUEST_TIMEOUT,
             auth=_PreserveAuthorizationHeader(),
             allow_redirects=False,
-            verify=ca_bundle,
+            verify=_ca_bundle(),
         )
     if 300 <= response.status_code < 400:
         msg = "Redirects are not supported for the server inventory."
-        raise InventoryRedirectError(msg)
+        raise ValueError(msg)
     response.raise_for_status()
     data = response.json()
-    if not isinstance(data, dict) or not isinstance(data.get("quantum_computers"), list):
+    computers = data.get("quantum_computers") if isinstance(data, dict) else None
+    if not isinstance(computers, list):
         msg = "Expected a quantum_computers array in the IQM Server response."
         raise InvalidServerResponseError(msg)
-    quantum_computers = data["quantum_computers"]
-    if any(
-        not isinstance(qc, dict)
-        or not isinstance(qc.get("id"), str)
-        or not qc["id"]
-        or not isinstance(qc.get("alias"), str)
-        or not qc["alias"]
-        for qc in quantum_computers
-    ):
-        msg = "Expected every quantum computer to have nonempty string ID and alias values."
-        raise ValueError(msg)
-    return quantum_computers
+    inventory = []
+    for qc in computers:
+        if not isinstance(qc, dict) or not all(
+            isinstance(qc.get(key), str) and qc[key] and "\0" not in qc[key] for key in ("id", "alias")
+        ):
+            msg = "Expected every quantum computer to have nonempty string ID and alias values."
+            raise ValueError(msg)
+        log.info("id=%r alias=%r display_name=%r", qc["id"], qc["alias"], qc.get("display_name"))
+        inventory.append((qc["id"], qc["alias"]))
+    return inventory
 
 
 def calibration_summary(device: Device) -> str:
@@ -249,8 +216,7 @@ def calibration_summary(device: Device) -> str:
             continue
         fidelities = [fidelity for pair in site_pairs if (fidelity := op.fidelity(sites=pair)) is not None]
         if fidelities:
-            mean_fidelity = sum(fidelities) / len(fidelities)
-            return f"'{op.name()}' mean 2-qubit fidelity {mean_fidelity:.4f} over {len(fidelities)} pair(s)"
+            return f"{op.name()!r} mean 2-qubit fidelity {fmean(fidelities):.4f} over {len(fidelities)} pair(s)"
     return "no two-qubit gate fidelity exposed by the device"
 
 
@@ -268,36 +234,37 @@ def coherence_summary(device: Device) -> str:
     unit = device.duration_unit() or "device time units"
     parts = []
     if t1_values:
-        parts.append(f"mean T1 {sum(t1_values) / len(t1_values):.1f} {unit}")
+        parts.append(f"mean T1 {fmean(t1_values):.1f} {unit}")
     if t2_values:
-        parts.append(f"mean T2 {sum(t2_values) / len(t2_values):.1f} {unit}")
+        parts.append(f"mean T2 {fmean(t2_values):.1f} {unit}")
     return ", ".join(parts)
+
+
+def _report(device: Device, label: str, query: Callable[[Device], object]) -> None:
+    """Report one optional property without affecting backend selection."""
+    try:
+        value = query(device)
+    except (RuntimeError, ValueError):
+        value = None
+    log.info("  %s: %s", label, value if value is not None else "unavailable")
 
 
 def run_simulator(min_qubits: int) -> None:
     """Select local DDSIM if it meets the constraint, without contacting IQM."""
-    log.info("Simulator backend selected: skipping IQM Server discovery.")
-    device = open_device(_SIMULATOR_DEVICE)
-    log.info("Backend ready: '%s' | %d qubits", device.name(), device.qubits_num())
-
-    if device.qubits_num() < min_qubits:
-        sys.exit(f"Simulator exposes {device.qubits_num()} qubits, fewer than --min-qubits={min_qubits}.")
-
-    log.info("Calibration quality: n/a (simulator devices are noiseless)")
-    log.info("Selected backend: '%s'", device.name())
-    log.info("Done.")
+    device = ddsim.open_device()
+    qubits = device.qubits_num()
+    if qubits < min_qubits:
+        sys.exit(f"Simulator exposes {qubits} qubits, fewer than --min-qubits={min_qubits}.")
+    log.info("Selected backend: %r | %d qubits", device.name(), qubits)
 
 
 def run_discovery(*, base_url: str | None, token: str | None, tokens_file: str | None, min_qubits: int) -> None:
-    """Query candidates and select the largest meeting the qubit constraint.
+    """Select the largest accessible quantum computer, keeping the first in a tie.
 
     Raises:
         ValueError: If credentials or the inventory are invalid.
     """
-    resolved_base_url = resolve_base_url(base_url)
-    server = urlsplit(resolved_base_url)
-    safe_base_url = f"{server.scheme}://{server.netloc}"
-    log.info("Discovering quantum computers available at '%s'...", safe_base_url)
+    server = resolve_base_url(base_url)
     token, tokens_file = resolve_credentials(token, tokens_file)
     bearer_token = token
     if tokens_file:
@@ -306,58 +273,38 @@ def run_discovery(*, base_url: str | None, token: str | None, tokens_file: str |
         if not isinstance(bearer_token, str) or not bearer_token:
             msg = "The tokens file must contain a nonempty string access_token."
             raise ValueError(msg)
-    quantum_computers = list_quantum_computers(resolved_base_url, bearer_token)
-    if not quantum_computers:
-        sys.exit(f"No quantum computers reported by '{safe_base_url}'.")
+    inventory = list_quantum_computers(server, bearer_token)
+    if not inventory:
+        sys.exit("No quantum computers reported by the IQM Server.")
 
-    log.info("Found %d quantum computer(s):", len(quantum_computers))
-    for qc in quantum_computers:
-        log.info(
-            "  - id=%r alias=%r display_name=%r",
-            qc.get("id"),
-            qc.get("alias"),
-            qc.get("display_name"),
-        )
-
-    candidates: list[tuple[str, int, str]] = []
-    for qc in quantum_computers:
-        name = qc["alias"]
-        log.info("Querying properties of %r...", name)
+    best: tuple[str, int] | None = None
+    for backend, alias in inventory:
         try:
             device = open_device(
-                IQM_QDMI_DEVICE_ID,
-                base_url=resolved_base_url,
+                backend=backend,
+                base_url=server.geturl(),
                 token=token,
-                auth_file=tokens_file,
-                custom1=qc["id"],
+                tokens_file=tokens_file,
+                request_timeout_ms=_REQUEST_TIMEOUT * 1000,
             )
             qubits = device.qubits_num()
-            status = device.status().name
-            quality = calibration_summary(device)
-            coherence = coherence_summary(device)
         except (RuntimeError, ValueError) as exc:
-            log.warning("Skipping %r: failed to query device properties (%s).", name, type(exc).__name__)
+            log.warning("Skipping %r: failed to query qubits (%s).", alias, type(exc).__name__)
             continue
-        log.info("  %r: status=%s, %d qubits, %s, %s", name, status, qubits, quality, coherence)
-        candidates.append((name, qubits, quality))
+        if best is None or qubits > best[1]:
+            best = alias, qubits
+        log.info("%r: %d qubits", alias, qubits)
+        _report(device, "Status", lambda d: d.status().name)
+        _report(device, "Fully connected", lambda d: d.is_fully_connected())
+        _report(device, "Gate fidelity", calibration_summary)
+        _report(device, "Coherence", coherence_summary)
 
-    if not candidates:
-        sys.exit(f"Could not query properties for any of {len(quantum_computers)} quantum computers.")
-
-    matching = [candidate for candidate in candidates if candidate[1] >= min_qubits]
-    if not matching:
-        largest = max((candidate[1] for candidate in candidates), default=0)
-        sys.exit(f"No discovered quantum computer meets --min-qubits={min_qubits} (largest available: {largest}).")
-
-    selected_alias, selected_qubits, selected_quality = max(matching, key=operator.itemgetter(1))
-    log.info(
-        "Selected %r: %d qubits (>= --min-qubits=%d), %s",
-        selected_alias,
-        selected_qubits,
-        min_qubits,
-        selected_quality,
-    )
-    log.info("Done.")
+    if best is None:
+        sys.exit(f"Could not query properties for any of {len(inventory)} quantum computers.")
+    alias, qubits = best
+    if qubits < min_qubits:
+        sys.exit(f"No discovered quantum computer meets --min-qubits={min_qubits} (largest available: {qubits}).")
+    log.info("Selected %r: %d qubits", alias, qubits)
 
 
 def main() -> None:
@@ -393,9 +340,7 @@ def main() -> None:
             tokens_file=args.tokens_file,
             min_qubits=args.min_qubits,
         )
-    except InventoryRedirectError as exc:
-        sys.exit(f"Discovery failed: {exc}")
-    except (requests.RequestException, OSError) as exc:
+    except (requests.RequestException, OSError, UnicodeError, json.JSONDecodeError) as exc:
         sys.exit(f"Discovery failed ({type(exc).__name__}). Check the server URL and authentication settings.")
     except (InvalidServerResponseError, ValueError) as exc:
         sys.exit(f"Discovery failed: {exc}")
