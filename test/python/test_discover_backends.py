@@ -19,51 +19,62 @@
 
 from __future__ import annotations
 
-import importlib.util
+import importlib
 import json
 import logging
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
-from unittest.mock import MagicMock, Mock
+from unittest.mock import Mock
 
 import pytest
 import requests
-from mqt.core.qdmi import Device
+from mqt.core.qdmi import Device, builtin_driver
 
-EXAMPLE_VALUE = "example-token"
+from iqm.qdmi import IQM_QDMI_DEVICE_ID
 
 if TYPE_CHECKING:
     from types import ModuleType
 
+EXAMPLE_VALUE = "example-token"
+
 
 @pytest.fixture
 def discovery(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    """Load the example with isolated credentials and no server access.
-
-    Returns:
-        The discovery example module.
-    """
-    for name in ("IQM_TOKEN", "IQM_TOKENS_FILE", "IQM_SERVER_URL", "IQM_BASE_URL"):
+    """Return the example with isolated credentials and proxy settings."""
+    for name in (
+        "IQM_TOKEN",
+        "IQM_TOKENS_FILE",
+        "IQM_SERVER_URL",
+        "IQM_BASE_URL",
+        "HTTP_PROXY",
+        "http_proxy",
+        "all_proxy",
+        "ALL_PROXY",
+    ):
         monkeypatch.delenv(name, raising=False)
-    path = Path(__file__).resolve().parents[2] / "examples" / "discover_backends.py"
-    spec = importlib.util.spec_from_file_location("discover_backends", path)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    monkeypatch.setattr(module.requests, "get", Mock(side_effect=AssertionError("Unexpected server access")))
-    return module
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "examples"))
+    return importlib.import_module("discover_backends")
+
+
+@pytest.fixture
+def send(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    """Return a mock that captures prepared requests before they reach the network."""
+    response = Mock(status_code=200)
+    response.json.return_value = {"quantum_computers": [{"id": "qc-1", "alias": "QC 1"}]}
+    send = Mock(return_value=response)
+    monkeypatch.setattr(requests.Session, "send", send)
+    return send
 
 
 def test_base_url_precedence(discovery: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     """The discovery URL follows the IQM backend's environment precedence."""
-    assert discovery.resolve_base_url(None) == "https://resonance.iqm.tech"
+    assert discovery.resolve_base_url(None).geturl() == "https://resonance.iqm.tech"
     monkeypatch.setenv("IQM_BASE_URL", "https://alias.example")
-    assert discovery.resolve_base_url(None) == "https://alias.example"
+    assert discovery.resolve_base_url(None).geturl() == "https://alias.example"
     monkeypatch.setenv("IQM_SERVER_URL", "https://server.example")
-    assert discovery.resolve_base_url(None) == "https://server.example"
-    assert discovery.resolve_base_url("https://explicit.example") == "https://explicit.example"
+    assert discovery.resolve_base_url(None).geturl() == "https://server.example"
+    assert discovery.resolve_base_url("https://explicit.example").geturl() == "https://explicit.example"
 
 
 def test_empty_explicit_base_url_is_rejected(discovery: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -115,111 +126,90 @@ def test_empty_environment_credentials_are_rejected(
 @pytest.mark.parametrize(
     "payload",
     [
+        {},
+        {"quantum_computers": {}},
         {"quantum_computers": [None]},
-        {"quantum_computers": [{"id": ""}]},
+        {"quantum_computers": [{"id": "", "alias": "a"}]},
+        {"quantum_computers": [{"id": "id\0suffix", "alias": "a"}]},
         {"quantum_computers": [{"id": "qc-1"}]},
         {"quantum_computers": [{"id": "qc-1", "alias": ""}]},
         {"quantum_computers": [{"id": "qc-1", "alias": 1}]},
     ],
 )
-def test_inventory_validation(discovery: ModuleType, monkeypatch: pytest.MonkeyPatch, payload: object) -> None:
+def test_inventory_validation(discovery: ModuleType, send: Mock, payload: object) -> None:
     """Reject malformed inventories instead of selecting an unintended computer."""
-    response = Mock(status_code=200)
-    response.json.return_value = payload
-    monkeypatch.setattr(discovery.requests, "get", Mock(return_value=response))
-    with pytest.raises(ValueError, match="Expected"):
-        discovery.list_quantum_computers("https://server.example", None)
+    send.return_value.json.return_value = payload
+    with pytest.raises((discovery.InvalidServerResponseError, ValueError), match="Expected"):
+        discovery.list_quantum_computers(discovery.resolve_base_url(None), None)
 
 
-def test_inventory_uses_driver_ca_bundle(discovery: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Use the driver's SSL_CERT_FILE fallback for the inventory request."""
+def test_inventory_uses_driver_ca_bundle(discovery: ModuleType, monkeypatch: pytest.MonkeyPatch, send: Mock) -> None:
+    """Use the native driver's CA bundle precedence."""
+    server = discovery.resolve_base_url(None)
     monkeypatch.delenv("CURL_CA_BUNDLE", raising=False)
     monkeypatch.setenv("SSL_CERT_FILE", "private-ca.pem")
-    response = Mock(status_code=200)
-    response.json.return_value = {"quantum_computers": []}
-    get = Mock(return_value=response)
-    monkeypatch.setattr(discovery.requests, "get", get)
-    discovery.list_quantum_computers("https://server.example", None)
-    assert get.call_args.kwargs["verify"] == "private-ca.pem"
+    monkeypatch.setenv("REQUESTS_CA_BUNDLE", "requests-ca.pem")
+    discovery.list_quantum_computers(server, None)
+    assert send.call_args.kwargs["verify"] == "private-ca.pem"
     monkeypatch.setenv("CURL_CA_BUNDLE", "curl-ca.pem")
-    discovery.list_quantum_computers("https://server.example", None)
-    assert get.call_args.kwargs["verify"] == "curl-ca.pem"
+    discovery.list_quantum_computers(server, None)
+    assert send.call_args.kwargs["verify"] == "curl-ca.pem"
     monkeypatch.delenv("CURL_CA_BUNDLE")
     monkeypatch.delenv("SSL_CERT_FILE")
     monkeypatch.setattr(discovery.sys, "platform", "linux")
     monkeypatch.setattr(
         Path, "is_file", lambda self: self.as_posix() in {"/etc/ssl/cert.pem", "/etc/ssl/ca-bundle.pem"}
     )
-    discovery.list_quantum_computers("https://server.example", None)
-    assert get.call_args.kwargs["verify"] == "/etc/ssl/ca-bundle.pem"
+    discovery.list_quantum_computers(server, None)
+    assert send.call_args.kwargs["verify"] == "/etc/ssl/ca-bundle.pem"
 
 
-@pytest.mark.parametrize("payload", [{}, {"quantum_computers": {}}])
-def test_invalid_inventory_shape(discovery: ModuleType, monkeypatch: pytest.MonkeyPatch, payload: object) -> None:
-    """Report unexpected inventory types without hiding unrelated TypeErrors."""
-    response = Mock(status_code=200)
-    response.json.return_value = payload
-    monkeypatch.setattr(discovery.requests, "get", Mock(return_value=response))
-    with pytest.raises(discovery.InvalidServerResponseError, match="Expected"):
-        discovery.list_quantum_computers("https://server.example", None)
-
-
-def test_inventory_request(discovery: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Send the inventory request with credentials, timeout, and HTTP validation."""
-    response = Mock(status_code=200)
-    response.json.return_value = {"quantum_computers": [{"id": "qc-1", "alias": "QC 1"}]}
-    get = Mock(return_value=response)
-    monkeypatch.setattr(discovery.requests, "get", get)
-    assert discovery.list_quantum_computers("https://server.example/", EXAMPLE_VALUE) == [
-        {"id": "qc-1", "alias": "QC 1"}
-    ]
-    get.assert_called_once()
-    (request_url,) = get.call_args.args
-    assert request_url == "https://server.example/api/v1/quantum-computers"
-    assert get.call_args.kwargs["headers"] == {"Authorization": "Bearer example-token"}
-    assert get.call_args.kwargs["timeout"] == 30
-    assert get.call_args.kwargs["allow_redirects"] is False
-    auth = get.call_args.kwargs["auth"]
-    assert isinstance(auth, discovery.requests.auth.AuthBase)
-    request = discovery.requests.PreparedRequest()
-    request.headers = {"Authorization": "Bearer example-token"}
-    assert auth(request) is request
-    assert request.headers["Authorization"] == "Bearer example-token"
+def test_inventory_request(discovery: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, send: Mock) -> None:
+    """Check authentication, timeout, proxy support, redirects and response handling."""
     netrc = tmp_path / "netrc"
     netrc.write_text("machine server.example login user password netrc-token\n", encoding="utf-8")
     monkeypatch.setenv("NETRC", str(netrc))
-    session = discovery.requests.Session()
-    prepared = session.prepare_request(
-        discovery.requests.Request(
-            "GET",
-            "https://server.example/api/v1/quantum-computers",
-            headers={"Authorization": "Bearer example-token"},
-            auth=auth,
-        )
-    )
-    assert prepared.headers["Authorization"] == "Bearer example-token"
-    response.raise_for_status.assert_called_once_with()
-    response.raise_for_status.side_effect = requests.HTTPError("Unauthorized")
+    monkeypatch.delenv("https_proxy", raising=False)
+    monkeypatch.delenv("no_proxy", raising=False)
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.example:8080")
+    monkeypatch.setenv("NO_PROXY", "")
+    server = discovery.resolve_base_url("https://server.example/prefix/")
+    assert discovery.list_quantum_computers(server, EXAMPLE_VALUE) == [("qc-1", "QC 1")]
+    send.assert_called_once()
+    request = send.call_args.args[0]
+    assert request.url == "https://server.example/prefix/api/v1/quantum-computers"
+    assert request.headers["Authorization"] == "Bearer example-token"
+    assert send.call_args.kwargs["timeout"] == 30
+    assert send.call_args.kwargs["allow_redirects"] is False
+    assert send.call_args.kwargs["proxies"]["https"] == "http://proxy.example:8080"
+    send.return_value.raise_for_status.assert_called_once_with()
+    send.return_value.raise_for_status.side_effect = requests.HTTPError("Unauthorized")
     with pytest.raises(requests.HTTPError):
-        discovery.list_quantum_computers("https://server.example", None)
+        discovery.list_quantum_computers(server, None)
+    assert "Authorization" not in send.call_args.args[0].headers
 
 
-def test_inventory_redirect_is_rejected(discovery: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Do not send the explicit auth header to a redirect target."""
-    response = Mock(status_code=302)
-    monkeypatch.setattr(discovery.requests, "get", Mock(return_value=response))
-    with pytest.raises(discovery.InventoryRedirectError, match="Redirects are not supported"):
-        discovery.list_quantum_computers("https://server.example", EXAMPLE_VALUE)
+@pytest.mark.parametrize("offline_service", ["sparse_line"], indirect=True)
+def test_offline_discovery(
+    discovery: ModuleType, offline_service: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Select by server ID through the installed driver, ignoring the environment selector."""
+    monkeypatch.setenv("IQM_QUANTUM_COMPUTER", "missing")
+    caplog.set_level(logging.INFO)
+    discovery.run_discovery(base_url=offline_service, token=EXAMPLE_VALUE, tokens_file=None, min_qubits=3)
+    assert "Selected 'default': 3 qubits" in caplog.text
+    assert "Fully connected: False" in caplog.text
+    assert "mean 2-qubit fidelity 0.9700" in caplog.text
+    assert "mean T1" in caplog.text
 
 
-@pytest.mark.parametrize("min_qubits", [5, 11])
+@pytest.mark.parametrize("min_qubits", [10, 11])
 def test_selection_and_failed_properties(
     discovery: ModuleType, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, min_qubits: int
 ) -> None:
-    """Use explicit IDs, skip failures, and select by size with stable ties."""
-    inventory = [{"id": name, "alias": name} for name in ("broken", "small", "large", "tied")]
+    """Use explicit IDs, skip failed counts and keep stable ties despite missing optional properties."""
+    inventory = [(f"id-{name}", name) for name in ("broken", "small", "large", "tied")]
     monkeypatch.setattr(discovery, "list_quantum_computers", Mock(return_value=inventory))
-    monkeypatch.setenv("IQM_QC_ID", "unrelated-computer")
     broken = Mock(spec=Device)
     broken.qubits_num.side_effect = RuntimeError("Property unavailable")
     devices = [broken]
@@ -227,43 +217,48 @@ def test_selection_and_failed_properties(
         device = Mock(spec=Device)
         device.qubits_num.return_value = size
         device.status.return_value = Device.Status.BUSY
+        device.is_fully_connected.return_value = False
         device.operations.return_value = []
         device.regular_sites.return_value = []
         devices.append(device)
+    devices[2].status.side_effect = RuntimeError(EXAMPLE_VALUE)
+    devices[2].operations.side_effect = ValueError(EXAMPLE_VALUE)
     opened = Mock(side_effect=devices)
-    monkeypatch.setattr(discovery, "open_device", opened)
+    monkeypatch.setattr(builtin_driver, "open_device", opened)
     caplog.set_level(logging.INFO)
-    if min_qubits <= 10:
-        discovery.run_discovery(
-            base_url="https://server.example", token=EXAMPLE_VALUE, tokens_file=None, min_qubits=min_qubits
-        )
+    if min_qubits == 10:
+        discovery.run_discovery(base_url=None, token=EXAMPLE_VALUE, tokens_file=None, min_qubits=min_qubits)
         assert "Selected 'large': 10 qubits" in caplog.text
         assert "Selected 'tied'" not in caplog.text
     else:
         with pytest.raises(SystemExit, match="largest available: 10"):
-            discovery.run_discovery(
-                base_url="https://server.example", token=EXAMPLE_VALUE, tokens_file=None, min_qubits=min_qubits
-            )
+            discovery.run_discovery(base_url=None, token=EXAMPLE_VALUE, tokens_file=None, min_qubits=min_qubits)
     assert "Skipping 'broken'" in caplog.text
-    assert [call.kwargs["custom1"] for call in opened.call_args_list] == [qc["id"] for qc in inventory]
-    assert all(
-        call.kwargs["token"] == EXAMPLE_VALUE and call.kwargs["auth_file"] is None for call in opened.call_args_list
-    )
+    assert "Status: unavailable" in caplog.text
+    assert "Gate fidelity: unavailable" in caplog.text
+    assert EXAMPLE_VALUE not in caplog.text
+    devices[2].regular_sites.assert_called_once_with()
+    assert [call.kwargs["backend"] for call in opened.call_args_list] == [backend for backend, _ in inventory]
+    for call in opened.call_args_list:
+        assert call.args == (IQM_QDMI_DEVICE_ID,)
+        assert call.kwargs["token"] == EXAMPLE_VALUE
+        assert call.kwargs["auth_file"] is None
+        assert call.kwargs["request_timeout_ms"] == 30000
 
 
 def test_tokens_file(discovery: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Read the listing token and pass the same file to the native device session."""
     tokens_file = tmp_path / "tokens.json"
     tokens_file.write_text(json.dumps({"access_token": EXAMPLE_VALUE}), encoding="utf-8")
-    listing = Mock(return_value=[{"id": "qc-1", "alias": "QC 1"}])
+    listing = Mock(return_value=[("qc-1", "QC 1")])
     monkeypatch.setattr(discovery, "list_quantum_computers", listing)
     opened = Mock(side_effect=RuntimeError("Cannot open device"))
-    monkeypatch.setattr(discovery, "open_device", opened)
+    monkeypatch.setattr(builtin_driver, "open_device", opened)
     with pytest.raises(SystemExit, match="Could not query properties for any of 1 quantum computers"):
         discovery.run_discovery(
             base_url="https://server.example", token=None, tokens_file=str(tokens_file), min_qubits=5
         )
-    listing.assert_called_once_with("https://server.example", EXAMPLE_VALUE)
+    listing.assert_called_once_with(discovery.resolve_base_url("https://server.example"), EXAMPLE_VALUE)
     assert opened.call_args.kwargs["auth_file"] == str(tokens_file)
     assert opened.call_args.kwargs["token"] is None
     tokens_file.write_text(json.dumps({"access_token": 123}), encoding="utf-8")
@@ -276,7 +271,7 @@ def test_empty_inventory(discovery: ModuleType, monkeypatch: pytest.MonkeyPatch)
     """Report an empty server inventory before opening devices."""
     monkeypatch.setattr(discovery, "list_quantum_computers", Mock(return_value=[]))
     opened = Mock()
-    monkeypatch.setattr(discovery, "open_device", opened)
+    monkeypatch.setattr(builtin_driver, "open_device", opened)
     with pytest.raises(SystemExit, match="No quantum computers reported"):
         discovery.run_discovery(base_url=None, token=None, tokens_file=None, min_qubits=5)
     opened.assert_not_called()
@@ -324,75 +319,25 @@ def test_positive_minimum(
     assert "--min-qubits must be positive" in capsys.readouterr().err
 
 
-def test_http_error_redacts_credentials(discovery: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_http_error_redacts_credentials(discovery: ModuleType, monkeypatch: pytest.MonkeyPatch, send: Mock) -> None:
     """Do not expose exception text containing authentication data."""
     monkeypatch.setenv("IQM_TOKEN", EXAMPLE_VALUE)
     monkeypatch.setattr(sys, "argv", ["discover_backends.py"])
-    monkeypatch.setattr(discovery.requests, "get", Mock(side_effect=requests.HTTPError(EXAMPLE_VALUE)))
+    send.side_effect = requests.HTTPError(EXAMPLE_VALUE)
     with pytest.raises(SystemExit, match="Check the server URL") as exc_info:
         discovery.main()
     assert EXAMPLE_VALUE not in str(exc_info.value)
 
 
 @pytest.mark.parametrize(
-    "base_url",
-    [
-        "https://alice:password@example.com",
-        "http://alice:password@example.com",
-        "https://@example.com",
-        "https://:password@example.com",
-    ],
-)
-def test_url_credentials_are_rejected_before_transport(
-    discovery: ModuleType, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, base_url: str
-) -> None:
-    """Never forward credentials embedded in the server URL."""
-    get = Mock()
-    open_device = Mock()
-    monkeypatch.setattr(discovery.requests, "get", get)
-    monkeypatch.setattr(discovery, "open_device", open_device)
-    caplog.set_level(logging.INFO)
-    with pytest.raises(ValueError, match="Credentials in server URLs are not supported"):
-        discovery.list_quantum_computers(base_url, None)
-    get.assert_not_called()
-    with pytest.raises(ValueError, match="Credentials in server URLs are not supported"):
-        discovery.run_discovery(base_url=base_url, token=None, tokens_file=None, min_qubits=5)
-    get.assert_not_called()
-    open_device.assert_not_called()
-    assert "alice" not in caplog.text
-    assert "password" not in caplog.text
-
-
-def test_server_inventory_values_are_escaped_in_logs(
-    discovery: ModuleType, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    """Keep server-controlled newlines from forging log records."""
-    inventory = [{"id": "id\nforged", "alias": "alias\nforged", "display_name": "name\nforged"}]
-    monkeypatch.setattr(discovery, "list_quantum_computers", Mock(return_value=inventory))
-    monkeypatch.setattr(discovery, "open_device", Mock(side_effect=RuntimeError))
-    caplog.set_level(logging.INFO)
-    with pytest.raises(SystemExit, match="Could not query properties"):
-        discovery.run_discovery(base_url="https://example.com", token=None, tokens_file=None, min_qubits=5)
-    messages = [record.getMessage() for record in caplog.records]
-    assert any(
-        r"id='id\nforged'" in message
-        and r"alias='alias\nforged'" in message
-        and r"display_name='name\nforged'" in message
-        for message in messages
-    )
-    assert all("\nforged" not in message for message in messages)
-
-
-@pytest.mark.parametrize("base_url", ["example.com", "ftp://example.com"])
-def test_base_url_requires_http_scheme_and_host(discovery: ModuleType, base_url: str) -> None:
-    """Reject malformed endpoints before logging or sending requests."""
-    with pytest.raises(ValueError, match="HTTP or HTTPS scheme and a hostname"):
-        discovery.resolve_base_url(base_url)
-
-
-@pytest.mark.parametrize(
     ("base_url", "message"),
     [
+        ("https://alice:password@example.com", "Credentials"),
+        ("http://alice:password@example.com", "Credentials"),
+        ("https://@example.com", "Credentials"),
+        ("https://:password@example.com", "Credentials"),
+        ("example.com", "scheme and a hostname"),
+        ("ftp://example.com", "scheme and a hostname"),
         ("https://example.com:abc", "valid HTTP or HTTPS URL"),
         ("https://example.com:0", "valid port"),
         ("https://example.com:65536", "valid HTTP or HTTPS URL"),
@@ -408,90 +353,68 @@ def test_base_url_requires_http_scheme_and_host(discovery: ModuleType, base_url:
         ("https://example.com#", "query or fragment"),
     ],
 )
-def test_base_url_rejects_invalid_port_query_and_fragment(discovery: ModuleType, base_url: str, message: str) -> None:
-    """Reject malformed or ambiguous endpoints before they can reach a request or device."""
+def test_invalid_endpoints(
+    discovery: ModuleType, send: Mock, caplog: pytest.LogCaptureFixture, base_url: str, message: str
+) -> None:
+    """Reject malformed endpoints before logging or sending requests."""
+    caplog.set_level(logging.INFO)
     with pytest.raises(ValueError, match=message) as exc_info:
-        discovery.resolve_base_url(base_url)
-    assert "secret" not in str(exc_info.value)
+        discovery.run_discovery(base_url=base_url, token=EXAMPLE_VALUE, tokens_file=None, min_qubits=5)
+    send.assert_not_called()
+    for secret in ("alice", "password", "secret", EXAMPLE_VALUE):
+        assert secret not in caplog.text + str(exc_info.value)
+
+
+def test_escaped_inventory(discovery: ModuleType, send: Mock, caplog: pytest.LogCaptureFixture) -> None:
+    """Keep control characters in server-provided names out of log records."""
+    send.return_value.json.return_value = {
+        "quantum_computers": [{"id": "id\nforged", "alias": "alias\nforged", "display_name": "name\nforged"}]
+    }
+    caplog.set_level(logging.INFO)
+    discovery.list_quantum_computers(discovery.resolve_base_url(None), None)
+    assert "name\\nforged" in caplog.text
+    assert "\nforged" not in caplog.text
 
 
 @pytest.mark.parametrize("base_url", ["http://example.com", "http://192.0.2.1"])
-def test_bearer_token_requires_tls(discovery: ModuleType, base_url: str) -> None:
+def test_bearer_token_requires_tls(discovery: ModuleType, base_url: str, send: Mock) -> None:
     """Never send bearer credentials to a non-loopback HTTP endpoint."""
     with pytest.raises(ValueError, match="HTTPS"):
-        discovery.list_quantum_computers(base_url, EXAMPLE_VALUE)
+        discovery.list_quantum_computers(discovery.resolve_base_url(base_url), EXAMPLE_VALUE)
+    send.assert_not_called()
 
 
-@pytest.mark.parametrize(
-    "base_url",
-    ["http://127.0.0.1:5000", "http://127.0.0.2:5000", "http://[::1]:5000", "http://LOCALHOST:5000"],
-)
-def test_loopback_http_is_allowed(discovery: ModuleType, monkeypatch: pytest.MonkeyPatch, base_url: str) -> None:
-    """Allow loopback HTTP directly without sending tokens to environment proxies."""
-    for name in ("http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY"):
-        monkeypatch.delenv(name, raising=False)
-    response = Mock(status_code=200)
-    response.json.return_value = {"quantum_computers": [{"id": "qc-1", "alias": "QC 1"}]}
-    session = MagicMock()
-    session.__enter__.return_value = session
-    session.get.return_value = response
-    monkeypatch.setattr(discovery.requests, "Session", Mock(return_value=session))
-    discovery.list_quantum_computers(base_url, EXAMPLE_VALUE)
-    assert session.trust_env is False
-    session.get.assert_called_once()
-    assert session.get.call_args.kwargs["headers"] == {"Authorization": "Bearer example-token"}
-    assert isinstance(session.get.call_args.kwargs["auth"], discovery.requests.auth.AuthBase)
-    assert session.get.call_args.kwargs["allow_redirects"] is False
-    assert session.get.call_args.kwargs["timeout"] == 30
+@pytest.mark.parametrize("token", ["header\r\ninjected", "embedded space", "non-ascii-ä"])
+def test_invalid_token(discovery: ModuleType, token: str, send: Mock) -> None:
+    """Reject invalid bearer values before either client handles them."""
+    with pytest.raises(ValueError, match="visible ASCII") as exc:
+        discovery.list_quantum_computers(discovery.resolve_base_url(None), token)
+    send.assert_not_called()
+    assert token not in str(exc.value)
 
 
-@pytest.mark.parametrize("proxy_name", ["http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY"])
-def test_loopback_http_with_environment_proxy_is_rejected(
-    discovery: ModuleType, monkeypatch: pytest.MonkeyPatch, proxy_name: str
-) -> None:
-    """Do not pass loopback bearer credentials to the native driver's proxy."""
-    monkeypatch.setenv(proxy_name, "http://proxy.example:8080")
-    get = Mock()
-    monkeypatch.setattr(discovery.requests, "get", get)
+@pytest.mark.parametrize("host", ["127.0.0.1", "127.0.0.2", "[::1]", "LOCALHOST"])
+def test_loopback_http_is_allowed(discovery: ModuleType, send: Mock, host: str) -> None:
+    """Use direct connections for authenticated loopback HTTP."""
+    server = discovery.resolve_base_url(f"http://{host}:5000")
+    discovery.list_quantum_computers(server, EXAMPLE_VALUE)
+    assert not send.call_args.kwargs["proxies"]
+    assert send.call_args.args[0].headers["Authorization"] == "Bearer example-token"
+
+
+@pytest.mark.parametrize("name", ["http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY"])
+def test_loopback_proxy(discovery: ModuleType, send: Mock, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    """Prevent the native transport from sending bearer tokens through a proxy."""
+    server = discovery.resolve_base_url("http://127.0.0.1:5000")
+    monkeypatch.setenv(name, "http://proxy.example:8080")
     with pytest.raises(ValueError, match="HTTP_PROXY or ALL_PROXY is set"):
-        discovery.list_quantum_computers("http://127.0.0.1:5000", EXAMPLE_VALUE)
-    get.assert_not_called()
-
-
-@pytest.mark.parametrize(
-    ("token", "proxy_name", "proxy_value"),
-    [(None, "HTTP_PROXY", "http://proxy.example:8080"), (EXAMPLE_VALUE, "ALL_PROXY", "")],
-)
-def test_loopback_http_without_effective_proxy_or_token_is_allowed(
-    discovery: ModuleType,
-    monkeypatch: pytest.MonkeyPatch,
-    token: str | None,
-    proxy_name: str,
-    proxy_value: str,
-) -> None:
-    """Allow unauthenticated loopback or empty proxy variables."""
-    for name in ("http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY"):
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv(proxy_name, proxy_value)
-    response = Mock(status_code=200)
-    response.json.return_value = {"quantum_computers": [{"id": "qc-1", "alias": "QC 1"}]}
-    session = MagicMock()
-    session.__enter__.return_value = session
-    session.get.return_value = response
-    monkeypatch.setattr(discovery.requests, "Session", Mock(return_value=session))
-    discovery.list_quantum_computers("http://127.0.0.1:5000", token)
-    session.get.assert_called_once()
-
-
-def test_https_token_allows_environment_proxy(discovery: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep proxy support for token-authenticated HTTPS requests."""
-    monkeypatch.setenv("HTTP_PROXY", "http://proxy.example:8080")
-    response = Mock(status_code=200)
-    response.json.return_value = {"quantum_computers": [{"id": "qc-1", "alias": "QC 1"}]}
-    get = Mock(return_value=response)
-    monkeypatch.setattr(discovery.requests, "get", get)
-    discovery.list_quantum_computers("https://server.example", EXAMPLE_VALUE)
-    get.assert_called_once()
+        discovery.list_quantum_computers(server, EXAMPLE_VALUE)
+    send.assert_not_called()
+    discovery.list_quantum_computers(server, None)
+    assert not send.call_args.kwargs["proxies"]
+    monkeypatch.setenv(name, "")
+    discovery.list_quantum_computers(server, EXAMPLE_VALUE)
+    assert send.call_count == 2
 
 
 def test_validation_error_is_reported(discovery: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -505,26 +428,13 @@ def test_validation_error_is_reported(discovery: ModuleType, monkeypatch: pytest
     assert EXAMPLE_VALUE not in str(exc_info.value)
 
 
-def test_redirect_error_is_reported(discovery: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_redirect_error_is_reported(discovery: ModuleType, monkeypatch: pytest.MonkeyPatch, send: Mock) -> None:
     """Show the user why an inventory redirect failed."""
     monkeypatch.setattr(sys, "argv", ["discover_backends.py"])
-    monkeypatch.setattr(
-        discovery,
-        "run_discovery",
-        Mock(side_effect=discovery.InventoryRedirectError("Redirects are not supported for the server inventory.")),
-    )
+    send.return_value.status_code = 302
     with pytest.raises(SystemExit, match="Redirects are not supported"):
         discovery.main()
-
-
-def test_invalid_server_response_is_reported(discovery: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Print expected server shape errors without swallowing programming TypeErrors."""
-    response = Mock(status_code=200)
-    response.json.return_value = {}
-    monkeypatch.setattr(discovery.requests, "get", Mock(return_value=response))
-    monkeypatch.setattr(sys, "argv", ["discover_backends.py"])
-    with pytest.raises(SystemExit, match="Expected a quantum_computers array"):
-        discovery.main()
+    send.return_value.json.assert_not_called()
 
 
 def test_unexpected_type_error_is_not_hidden(discovery: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
