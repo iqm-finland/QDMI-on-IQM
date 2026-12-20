@@ -31,8 +31,13 @@ transparently.
 
 ## Installation
 
-The easiest way to get started is via the Python package, which ships
-pre-compiled binaries for Linux, macOS, and Windows:
+The
+[SDK guides](https://iqm-finland.github.io/QDMI-on-IQM/index.html#choose-your-sdk)
+show how to install the provider, your SDK, and
+[MQT Core 4.3](https://mqt.readthedocs.io/projects/core/latest/qdmi/index.html)
+in one command.
+
+The base package ships precompiled binaries for Linux, macOS, and Windows.
 
 ```console
 uv pip install iqm-qdmi
@@ -41,11 +46,6 @@ uv pip install iqm-qdmi
 For C++ projects, integrate the library via CMake's `FetchContent` or install it
 through [Spack](https://iqm-finland.github.io/QDMI-on-IQM/spack_guide.html) on
 HPC clusters.
-
-The
-[SDK guides](https://iqm-finland.github.io/QDMI-on-IQM/index.html#choose-your-sdk)
-show how to install the dependencies for your SDK and select a device with
-[MQT Core 4.3](https://mqt.readthedocs.io/projects/core/latest/qdmi/index.html).
 
 ## Where to start
 

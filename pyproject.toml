@@ -84,9 +84,23 @@ iqm-sampler = "iqm.qdmi.sampler:main"
 
 [project.entry-points."pennylane.plugins"]
 "iqm.qdmi" = "iqm.qdmi.pennylane:IQMDevice"
+"iqm.default" = "iqm.qdmi.pennylane:IQMDevice"
+"iqm.emerald" = "iqm.qdmi.pennylane:_emerald"
+"iqm.emerald.mock" = "iqm.qdmi.pennylane:_emerald_mock"
+"iqm.garnet" = "iqm.qdmi.pennylane:_garnet"
+"iqm.garnet.mock" = "iqm.qdmi.pennylane:_garnet_mock"
+"iqm.sirius" = "iqm.qdmi.pennylane:_sirius"
+"iqm.sirius.mock" = "iqm.qdmi.pennylane:_sirius_mock"
 
 [project.entry-points."pennylane2.plugins"]
 "iqm.qdmi" = "iqm.qdmi.pennylane:IQMDevice"
+"iqm.default" = "iqm.qdmi.pennylane:IQMDevice"
+"iqm.emerald" = "iqm.qdmi.pennylane:_emerald"
+"iqm.emerald.mock" = "iqm.qdmi.pennylane:_emerald_mock"
+"iqm.garnet" = "iqm.qdmi.pennylane:_garnet"
+"iqm.garnet.mock" = "iqm.qdmi.pennylane:_garnet_mock"
+"iqm.sirius" = "iqm.qdmi.pennylane:_sirius"
+"iqm.sirius.mock" = "iqm.qdmi.pennylane:_sirius_mock"
 
 
 [dependency-groups]

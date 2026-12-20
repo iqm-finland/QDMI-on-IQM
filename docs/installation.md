@@ -2,32 +2,36 @@
 
 ## Python package
 
-Install the native library, headers, and device catalogue with Python 3.11.5 or
-later.
+The base package requires Python 3.11.5 or later. Choose
+[Qiskit](qiskit.md#install), [PennyLane](pennylane.md#install), or
+[CUDA-Q](cudaq.md#install) to check platform support and install your SDK, the
+provider, and MQT Core 4.3 in one command.
+
+For direct access to QDMI from Python, install the `mqt-core` extra.
 
 ```console
-uv pip install iqm-qdmi
+uv pip install "iqm-qdmi[mqt-core]"
 ```
 
-[Choose your SDK](index.md#choose-your-sdk) to install Qiskit, PennyLane, or
-CUDA-Q. For cluster installations, see the [Spack guide](spack_guide.md).
-
-For direct access to QDMI from Python, install `iqm-qdmi[mqt-core]`. Each SDK
-extra already includes MQT Core.
+If you only need the native library, headers, CMake files, and device catalogue,
+install `iqm-qdmi` without extras. For cluster installations, see the
+[Spack guide](spack_guide.md).
 
 ## Check the installation
 
-Run `iqm-qdmi --catalog_path` to locate the installed manifest. With MQT Core
-4.3 installed in the same environment, you can also list
-[configured devices](device_catalog.md) without credentials or network access.
+Run `iqm-qdmi --catalog_path` to locate the installed
+[device catalogue](device_catalog.md). This works with the base package.
+
+With MQT Core 4.3 in the same environment, you can also list device IDs without
+credentials or network access.
 
 ```console
 mqt-core compile --qdmi-list-devices
 ```
 
-Look for `iqm.emerald.mock`. A listed ID tells you that the driver found a
-definition. [Configure access](configuration.md) before opening a remote device.
-If the ID is missing, see [Troubleshooting](troubleshooting.md).
+If you see `iqm.emerald.mock`, the driver found the device definition.
+[Configure access](configuration.md) before opening a remote session. If the ID
+is missing, see [Troubleshooting](troubleshooting.md).
 
 ## Prebuilt C++ device
 
@@ -56,28 +60,22 @@ cmake --install build/release --prefix /path/to/install
 
 ## MQT Core integration
 
-The installed CMake target identifies its device manifest through
-`QDMI_MANIFEST_NAME`. The manifest contains stable device IDs, session defaults,
-the symbol prefix and relative library path. Use MQT Core to copy the device
-library and manifest beside your executable. This integration requires CMake
-3.28 or later.
-
-The C++ example requires MQT Core installed from source, with its `Development`
-component and a matching LLVM SDK. Follow the [MQT Core installation guide] for
-the build and install steps.
+To use MQT Core's C++ wrapper,
+[build MQT Core from source](https://mqt.readthedocs.io/projects/core/latest/installation.html#integrating-mqt-core-into-your-project)
+and install the `Development` component. For an existing executable target
+`my_app`, copy the driver, device library, and manifest together.
 
 ```cmake
 find_package(mqt-core 4.3 CONFIG REQUIRED COMPONENTS Development)
 find_package(iqm-qdmi-device CONFIG REQUIRED)
-
-add_executable(my_app main.cpp)
 target_link_libraries(my_app PRIVATE MQT::CoreQDMI)
 mqt_copy_qdmi_runtime(my_app iqm-qdmi-device)
 ```
 
-The helper copies the MQT Core QDMI driver, device library, and manifest beside
-the application. The driver resolves relative library paths from the manifest
-directory.
+The provider target identifies the manifest through `QDMI_MANIFEST_NAME`. Keep
+the manifest beside the library when you move it. See
+[native applications](https://mqt.readthedocs.io/projects/core/latest/qdmi/configuration.html#native-applications)
+for driver discovery and runtime files.
 
 Python discovers the installed catalogue automatically. For a native
 installation outside the driver's search paths, set `MQT_CORE_QDMI_CONFIG_FILE`
@@ -91,5 +89,4 @@ The same path is available as `iqm.qdmi.IQM_QDMI_CATALOG_PATH` in Python. See
 [device discovery](https://mqt.readthedocs.io/projects/core/latest/qdmi/configuration.html#installed-device-manifests)
 for details.
 
-[MQT Core installation guide]: https://mqt.readthedocs.io/projects/core/latest/installation.html#integrating-mqt-core-into-your-project
 [Releases page]: https://github.com/iqm-finland/QDMI-on-IQM/releases

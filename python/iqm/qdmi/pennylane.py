@@ -19,6 +19,7 @@
 
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING
 
 from mqt.core.plugins.pennylane.device import QDMIDevice
@@ -30,6 +31,8 @@ if TYPE_CHECKING:
     from collections.abc import Hashable, Mapping, Sequence
     from typing import Unpack
 
+    from mqt.core.qdmi import Device
+
     from . import SessionOptions
 
 
@@ -39,26 +42,41 @@ class IQMDevice(QDMIDevice):
     Args:
         device_id: Stable ID from the installed IQM catalogue.
         wires: PennyLane qubit labels or qubit count.
+        device: An open IQM device. Omit the device ID and session settings when reusing it.
         run_request_options: IQM request fields for each execution.
         **session: Connection and calibration settings accepted by :func:`iqm.qdmi.open_device`.
     """
 
     def __init__(
         self,
-        device_id: str = IQM_QDMI_DEVICE_ID,
+        device_id: str | None = None,
         wires: int | Sequence[Hashable] | None = None,
         *,
+        device: Device | None = None,
         run_request_options: Mapping[str, object] | None = None,
         **session: Unpack[SessionOptions],
     ) -> None:
-        """Open the IQM device and encode the execution options once.
+        """Open or reuse an IQM session and encode the execution options.
 
         Raises:
             PennyLaneConfigurationError: If the session or run options are invalid.
         """
+        if device is not None and (device_id is not None or any(value is not None for value in session.values())):
+            msg = "An open device cannot be combined with a device ID or session settings."
+            raise PennyLaneConfigurationError(msg)
         try:
             parameters = job_parameters(run_request_options=run_request_options)
-            device = open_device(device_id, **session)
+            if device is None:
+                device = open_device(IQM_QDMI_DEVICE_ID if device_id is None else device_id, **session)
         except (IndexError, RuntimeError, TypeError, ValueError) as exc:
             raise PennyLaneConfigurationError(str(exc)) from exc
         super().__init__(device=device, wires=wires, job_parameters=parameters)
+
+
+# PennyLane calls the entry point without passing the selected plugin name.
+_emerald = partial(IQMDevice, "iqm.emerald")
+_emerald_mock = partial(IQMDevice, "iqm.emerald.mock")
+_garnet = partial(IQMDevice, "iqm.garnet")
+_garnet_mock = partial(IQMDevice, "iqm.garnet.mock")
+_sirius = partial(IQMDevice, "iqm.sirius")
+_sirius_mock = partial(IQMDevice, "iqm.sirius.mock")

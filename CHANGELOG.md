@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Select IQM devices by catalogue ID in PennyLane or reuse an open IQM
+  session with `device=` ([#409]) ([**@burgholzer**])
 - 📦 Install CUDA-Q with `iqm-qdmi[cudaq]` or use `iqm-qdmi[mqt-core]` for
   direct QDMI access ([#409]) ([**@burgholzer**])
 - ✨ Support PennyLane 2 alongside PennyLane Classic ([#403])

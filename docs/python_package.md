@@ -11,29 +11,22 @@ mystnb:
 
 # Python package
 
-The `iqm-qdmi` package includes the native device library, headers, and device
-catalogue. [Choose your SDK](index.md#choose-your-sdk) for instructions on using
-Qiskit, PennyLane, or CUDA-Q.
-
-## Install from PyPI
-
-Use `uv` (or your Python package manager of choice) to install the package:
-
-```console
-uv pip install iqm-qdmi
-```
+[Install `iqm-qdmi`](installation.md) in the environment where you run your
+application. [Choose your SDK](index.md#choose-your-sdk) to run a Qiskit
+circuit, execute a PennyLane QNode, or sample a CUDA-Q kernel.
 
 (quick-usage)=
 ## Installed paths
 
-The package itself makes the following variables available for import:
+To inspect the installation without opening a session, use `iqm-qdmi` or
+`python -m iqm.qdmi` with one of these options.
 
-- {py:data}`~iqm.qdmi.IQM_QDMI_CATALOG_PATH`: device manifest.
-- {py:data}`~iqm.qdmi.IQM_QDMI_INCLUDE_DIR`: include directory for C/C++
-  headers.
-- {py:data}`~iqm.qdmi.IQM_QDMI_CMAKE_DIR`: CMake package directory for
-  `find_package` integration.
-- {py:data}`~iqm.qdmi.IQM_QDMI_LIBRARY_PATH`: full path to the shared library.
+| Option           | Python constant in `iqm.qdmi`              | What you get            |
+| ---------------- | ------------------------------------------ | ----------------------- |
+| `--catalog_path` | {py:data}`~iqm.qdmi.IQM_QDMI_CATALOG_PATH` | Device manifest         |
+| `--lib_path`     | {py:data}`~iqm.qdmi.IQM_QDMI_LIBRARY_PATH` | Native library          |
+| `--include_dir`  | {py:data}`~iqm.qdmi.IQM_QDMI_INCLUDE_DIR`  | C and C++ headers       |
+| `--cmake_dir`    | {py:data}`~iqm.qdmi.IQM_QDMI_CMAKE_DIR`    | CMake package directory |
 
 ```{code-cell} ipython3
 import importlib.metadata
@@ -48,27 +41,10 @@ print(f"Library path: {IQM_QDMI_LIBRARY_PATH}")
 
 ## Command-line interface
 
-The above values can also be conveniently queried from the command line via the
-`iqm-qdmi` entry point.
-
-```{code-cell} ipython3
-!iqm-qdmi --help
-```
+Use `iqm-qdmi --version` to check the installed version.
 
 ```{code-cell} ipython3
 !iqm-qdmi --version
-```
-
-```{code-cell} ipython3
-!iqm-qdmi --include_dir
-```
-
-```{code-cell} ipython3
-!iqm-qdmi --cmake_dir
-```
-
-```{code-cell} ipython3
-!iqm-qdmi --lib_path
 !iqm-qdmi --catalog_path
 ```
 
