@@ -45,19 +45,18 @@ To select a backend by alias or UUID, use `iqm.default` and pass
 `backend="emerald:mock"` or the quantum computer UUID as `backend`. You can also
 use `qp.device("iqm.qdmi", device_id="iqm.emerald.mock", wires=2)`.
 
-Authentication defaults to `IQM_TOKEN` or `IQM_TOKENS_FILE`. Pass `token`,
-`tokens_file`, or `calibration_set_id` to configure the session explicitly.
-`iqm.default` also reads the endpoint and quantum computer environment variables
-listed in the [device catalogue](device_catalog.md#device-catalogue). Named
-devices use their manifest settings.
+Pass `token`, `tokens_file`, or `calibration_set_id` to configure the session
+explicitly. See [backend selection](configuration.md#select-a-backend) for
+endpoint and backend defaults.
 
 Pass [IQM run-request options](usage.md#submitting-jobs) when creating the
 device. For example, add `run_request_options={"active_reset_cycles": 2}` to
 request two reset cycles for each execution.
 
 To [reuse an open device](configuration.md#reuse-a-session), pass it to
-`qp.device("iqm.default", device=opened_device, wires=2)`. Omit the connection
-settings. To share the same job parameters across SDKs, use
+`qp.device("iqm.default", device=opened_device, wires=2)`. You can also use the
+open device's catalogue ID. Omit the connection settings. To share the same job
+parameters across SDKs, use
 [MQT Core's generic `QDMIDevice`](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#reuse-a-device-across-sdks).
 
 ## Run a QNode

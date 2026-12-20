@@ -34,6 +34,7 @@ def test_cli_help(script_runner: ScriptRunner) -> None:
     assert result.success
     assert "Command line interface" in result.stdout
     assert "--include_dir" in result.stdout
+    assert "--catalog_path" in result.stdout
 
 
 def test_cli_version(script_runner: ScriptRunner) -> None:

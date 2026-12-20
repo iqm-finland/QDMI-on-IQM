@@ -42,7 +42,7 @@ class IQMDevice(QDMIDevice):
     Args:
         device_id: Stable ID from the installed IQM catalogue.
         wires: PennyLane qubit labels or qubit count.
-        device: An open IQM device. Omit the device ID and session settings when reusing it.
+        device: An open IQM device. Its ID must match any selected catalogue entry.
         run_request_options: IQM request fields for each execution.
         **session: Connection and calibration settings accepted by :func:`iqm.qdmi.open_device`.
     """
@@ -61,8 +61,10 @@ class IQMDevice(QDMIDevice):
         Raises:
             PennyLaneConfigurationError: If the session or run options are invalid.
         """
-        if device is not None and (device_id is not None or any(value is not None for value in session.values())):
-            msg = "An open device cannot be combined with a device ID or session settings."
+        if device is not None and (
+            (device_id is not None and device_id != device.id) or any(value is not None for value in session.values())
+        ):
+            msg = "An open device cannot be combined with a different device ID or session settings."
             raise PennyLaneConfigurationError(msg)
         try:
             parameters = job_parameters(run_request_options=run_request_options)

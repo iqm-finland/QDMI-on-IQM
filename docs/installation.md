@@ -35,9 +35,13 @@ is missing, see [Troubleshooting](troubleshooting.md).
 
 ## Prebuilt C++ device
 
-Download the `iqm-qdmi-device_*.tar.gz` archive for your operating system and
-CPU from the [Releases page] and extract it. Set `CMAKE_PREFIX_PATH` to the
-extracted `iqm-qdmi-device/` directory when configuring your project.
+If you installed the Python wheel, pass
+`-DCMAKE_PREFIX_PATH="$(iqm-qdmi --cmake_dir)"` to CMake.
+
+For a standalone installation, download the `iqm-qdmi-device_*.tar.gz` archive
+for your operating system and CPU from the [Releases page] and extract it. Set
+`CMAKE_PREFIX_PATH` to the extracted `iqm-qdmi-device/` directory when
+configuring your project.
 
 ```cmake
 find_package(iqm-qdmi-device CONFIG REQUIRED)
@@ -72,21 +76,9 @@ target_link_libraries(my_app PRIVATE MQT::CoreQDMI)
 mqt_copy_qdmi_runtime(my_app iqm-qdmi-device)
 ```
 
-The provider target identifies the manifest through `QDMI_MANIFEST_NAME`. Keep
-the manifest beside the library when you move it. See
+To load a device installed elsewhere, set `MQT_CORE_QDMI_CONFIG_FILE` to its
+catalogue path. See
 [native applications](https://mqt.readthedocs.io/projects/core/latest/qdmi/configuration.html#native-applications)
 for driver discovery and runtime files.
-
-Python discovers the installed catalogue automatically. For a native
-installation outside the driver's search paths, set `MQT_CORE_QDMI_CONFIG_FILE`
-to the catalogue path before opening a device.
-
-```bash
-export MQT_CORE_QDMI_CONFIG_FILE="$(iqm-qdmi --catalog_path)"
-```
-
-The same path is available as `iqm.qdmi.IQM_QDMI_CATALOG_PATH` in Python. See
-[device discovery](https://mqt.readthedocs.io/projects/core/latest/qdmi/configuration.html#installed-device-manifests)
-for details.
 
 [Releases page]: https://github.com/iqm-finland/QDMI-on-IQM/releases

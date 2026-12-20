@@ -39,15 +39,19 @@ else:
 
 def test_pennylane_entrypoint(offline_service: str, offline_submissions: list[dict[str, Any]]) -> None:
     """Submit a PennyLane circuit and IQM run options through the installed entry point."""
-    original = qml.device("iqm.qdmi", base_url=offline_service, backend="default", wires=2)
+    original = qml.device(
+        "iqm.qdmi", device_id="iqm.emerald.mock", base_url=offline_service, backend="default", wires=2
+    )
     device = qml.device(
-        "iqm.default",
+        "iqm.emerald.mock",
         device=original.qdmi_device,
         wires=2,
         run_request_options={"active_reset_cycles": 2},
     )
 
     assert device.qdmi_device is original.qdmi_device
+    with pytest.raises(PennyLaneConfigurationError, match="different device ID"):
+        qml.device("iqm.garnet", device=original.qdmi_device)
     with pytest.raises(PennyLaneConfigurationError, match="session"):
         qml.device("iqm.default", device=original.qdmi_device, backend="other")
 

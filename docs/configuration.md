@@ -20,8 +20,16 @@ overrides the catalogue preset. If neither selects a backend, the device reads
 server. An empty environment variable counts as unset. An explicitly empty
 backend or unknown alias or UUID fails initialization.
 
-For the server URL, an explicit value takes precedence over `IQM_SERVER_URL`,
-then `IQM_BASE_URL`, then the standard Resonance endpoint.
+For `iqm.default`, `iqm.qdmi.open_device` and the IQM Qiskit and PennyLane
+adapters check `base_url`, then `IQM_SERVER_URL`, then `IQM_BASE_URL` before
+using the catalogue URL.
+
+When you select a device by ID in MQT Core's generic adapters or CUDA-Q, the
+packaged catalogue points to Resonance. For a custom endpoint,
+[open the session once](#reuse-a-session) with `base_url` and pass the device to
+each adapter, or set `base_url` in
+[the session parameters](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#set-session-parameters).
+The native CUDA-Q target reads the URL from the manifest.
 
 ## TLS certificates
 
@@ -75,13 +83,9 @@ and transfers ownership to the caller on success.
 :end-before: auto QDMIClient::get_name()
 ```
 
-Set optional session parameters, such as the HTTP request timeout, before
-calling `IQM_QDMI_device_session_init`. Include `<iqm-qdmi-device/constants.h>`
-for the IQM-specific parameter, property, and result names.
-
-The `IQM_QDMI_device_session_alloc` function allocates a new session object, and
-the `IQM_QDMI_device_session_set_parameter` function is used to set various
-parameters for the session:
+Call `IQM_QDMI_device_session_set_parameter` after
+`IQM_QDMI_device_session_alloc` and before `IQM_QDMI_device_session_init`.
+Include `<iqm-qdmi-device/constants.h>` for IQM-specific names.
 
 - **Base URL** (`QDMI_DEVICE_SESSION_PARAMETER_BASEURL`): The URL of the IQM
   server.

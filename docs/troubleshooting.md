@@ -2,14 +2,13 @@
 
 ## I can't find the device
 
-Compare the path from `iqm-qdmi --catalog_path` with the entry for `iqm-qdmi` in
-[MQT Core's list of installed manifests](https://mqt.readthedocs.io/projects/core/latest/qdmi/configuration.html#installed-device-manifests).
-
-If the paths differ, run `python -m iqm.qdmi --catalog_path` with the
-interpreter that runs your application. If the package is missing,
+Run `python -m iqm.qdmi --catalog_path` with the interpreter that runs your
+application. If Python cannot find the package,
 [install it](installation.md#python-package) in that environment.
 
-If the paths match but the device ID is missing, check for
+Compare the path with the entry for `iqm-qdmi` in
+[MQT Core's list of installed manifests](https://mqt.readthedocs.io/projects/core/latest/qdmi/configuration.html#installed-device-manifests).
+If the paths match but the ID is missing, check the driver's warnings and
 [configuration overrides](https://mqt.readthedocs.io/projects/core/latest/qdmi/configuration.html#discovery-and-precedence).
 Start a new process after changing the configuration.
 

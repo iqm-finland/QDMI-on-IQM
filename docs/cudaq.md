@@ -67,8 +67,8 @@ the native target, set it in the device manifest.
 
 ## Set a request timeout
 
-With the standard wheel, set `request_timeout_ms` when you
-[open the device](configuration.md#reuse-a-session) or pass it in
-[`session_parameters`](https://mqt.readthedocs.io/projects/core/latest/qdmi/cudaq.html#set-session-and-job-parameters)
-when selecting a device by ID. The native target reads the timeout from the
-device manifest.
+Set `request_timeout_ms` when you
+[open the device](configuration.md#reuse-a-session). If you select a device by
+ID, see
+[MQT Core's session settings](https://mqt.readthedocs.io/projects/core/latest/qdmi/cudaq.html#set-session-and-job-parameters)
+for the standard wheel and the native target.
