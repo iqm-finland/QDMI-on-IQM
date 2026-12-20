@@ -12,6 +12,9 @@ uv pip install iqm-qdmi
 [Choose your SDK](index.md#choose-your-sdk) to install Qiskit, PennyLane, or
 CUDA-Q. For cluster installations, see the [Spack guide](spack_guide.md).
 
+For direct access to QDMI from Python, install `iqm-qdmi[mqt-core]`. Each SDK
+extra already includes MQT Core.
+
 ## Check the installation
 
 Run `iqm-qdmi --catalog_path` to locate the installed manifest. With MQT Core

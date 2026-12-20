@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- 📦 Install CUDA-Q with `iqm-qdmi[cudaq]` or use `iqm-qdmi[mqt-core]` for
+  direct QDMI access ([#409]) ([**@burgholzer**])
 - ✨ Support PennyLane 2 alongside PennyLane Classic ([#403])
   ([**@burgholzer**])
 - ✨ Expose the IQM server timeline as a QDMI job property in C and Python
@@ -431,6 +433,7 @@ Compatible with QDMI `v1.3.0`.
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#409]: https://github.com/iqm-finland/QDMI-on-IQM/pull/409
 [#403]: https://github.com/iqm-finland/QDMI-on-IQM/pull/403
 [#400]: https://github.com/iqm-finland/QDMI-on-IQM/pull/400
 [#399]: https://github.com/iqm-finland/QDMI-on-IQM/pull/399
