@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Add an example to discover IQM quantum computers and select the largest
+  matching `--min-qubits` ([#146]) ([**@marcelwa**])
 - ✨ Support PennyLane 2 alongside PennyLane Classic ([#403])
   ([**@burgholzer**])
 - ✨ Expose the IQM server timeline as a QDMI job property in C and Python
@@ -504,6 +506,7 @@ Compatible with QDMI `v1.3.0`.
 [#159]: https://github.com/iqm-finland/QDMI-on-IQM/pull/159
 [#158]: https://github.com/iqm-finland/QDMI-on-IQM/pull/158
 [#147]: https://github.com/iqm-finland/QDMI-on-IQM/pull/147
+[#146]: https://github.com/iqm-finland/QDMI-on-IQM/pull/146
 [#140]: https://github.com/iqm-finland/QDMI-on-IQM/pull/140
 [#136]: https://github.com/iqm-finland/QDMI-on-IQM/pull/136
 [#134]: https://github.com/iqm-finland/QDMI-on-IQM/pull/134
