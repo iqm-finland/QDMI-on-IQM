@@ -27,9 +27,9 @@ before choosing an environment.
 ## Configure a device
 
 Select a device from the
-[installed catalogue](usage.md#using-the-device-with-mqt-core). The Emerald mock
-runs on IQM Resonance and requires
-[authentication](usage.md#authentication-methods).
+[installed catalogue](device_catalog.md#device-catalogue). The Emerald mock runs
+on IQM Resonance and requires
+[authentication](configuration.md#authentication-methods).
 
 ```{code-cell} ipython3
 import pennylane2 as qp
@@ -46,7 +46,7 @@ To select a backend by alias or UUID instead, omit `device_id` and pass
 Authentication defaults to `IQM_TOKEN` or `IQM_TOKENS_FILE`. Pass `token`,
 `tokens_file`, or `calibration_set_id` to configure the session explicitly.
 `iqm.default` also reads the endpoint and quantum computer environment variables
-listed in the [device catalogue](usage.md#using-the-device-with-mqt-core). Named
+listed in the [device catalogue](device_catalog.md#device-catalogue). Named
 devices use their manifest settings.
 
 Pass [IQM run-request options](usage.md#submitting-jobs) when creating the

@@ -23,9 +23,9 @@ uv pip install "iqm-qdmi[qiskit]"
 ## Select a backend
 
 The Emerald mock runs on IQM Resonance.
-[Configure authentication](usage.md#authentication-methods) before opening it.
-To use hardware, choose its ID from the
-[installed catalogue](usage.md#using-the-device-with-mqt-core).
+[Configure authentication](configuration.md#authentication-methods) before
+opening it. To use hardware, choose its ID from the
+[installed catalogue](device_catalog.md#device-catalogue).
 
 ```{code-cell} ipython3
 from iqm.qdmi.qiskit import IQMBackend
@@ -44,8 +44,8 @@ overrides. Otherwise, each backend opens its own session.
 Use `IQMBackend()` for the configurable `iqm.default` connection. For example,
 `IQMBackend(backend="emerald:mock")` selects a quantum computer by alias. You
 can also pass a UUID. See
-[session configuration](usage.md#session-configuration) for credentials and
-[the catalogue](usage.md#using-the-device-with-mqt-core) for endpoint selection,
+[session configuration](configuration.md#session-configuration) for credentials
+and [the catalogue](device_catalog.md#device-catalogue) for endpoint selection,
 and [IQM on Slurm](slurm.md) for cluster access.
 
 ## Compile and execute

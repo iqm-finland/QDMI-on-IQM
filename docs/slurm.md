@@ -18,8 +18,9 @@ environment can include device implementations from several vendors.
 Activate your site's workload environment and set your IQM credentials before
 submission. For example, `IQM_TOKENS_FILE` can name a credential file readable
 at the same path on each quantum access node. Slurm exports the submission
-environment to the job. See [authentication](usage.md#authentication-methods)
-for token renewal and other credential sources.
+environment to the job. See
+[authentication](configuration.md#authentication-methods) for token renewal and
+other credential sources.
 
 Save this workload as `bell.py`. This example requests and opens the fixed
 catalogue ID `iqm.emerald.mock`:
@@ -72,5 +73,5 @@ allocations; IQM still controls remote access and scheduling.
 
 Administrators can put shared non-secret settings in `/etc/mqt-core/qdmi.json`
 and expose the workload environment through site defaults or a software module.
-See [device configuration](usage.md#session-configuration) for quantum computer
-IDs, aliases, and their precedence.
+See [device configuration](configuration.md#session-configuration) for quantum
+computer IDs, aliases, and their precedence.

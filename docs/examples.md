@@ -53,10 +53,11 @@ the following variables are set as needed:
 `IQM_BASE_URL` remains supported as an alias for `IQM_SERVER_URL`.
 
 For the full set of authentication options available when configuring C++
-sessions directly, see [Authentication Methods](usage.md#authentication-methods)
-in the Usage Guide. Its
-[session configuration example](usage.md#session-configuration) is taken from
-the internal C++ test helper; it is not an installed client API.
+sessions directly, see
+[Authentication Methods](configuration.md#authentication-methods) in the Usage
+Guide. Its
+[session configuration example](configuration.md#session-configuration) is taken
+from the internal C++ test helper; it is not an installed client API.
 
 With `--backend sim`, the examples use MQT Core's `DDSIMBackend`. The simulator
 target matches the benchmark size or the number of qubits in the QSCI ansatz.

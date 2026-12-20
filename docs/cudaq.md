@@ -10,8 +10,8 @@ uv pip install iqm-qdmi "mqt-core[cudaq]>=4.3"
 ```
 
 Set `IQM_TOKEN` or `IQM_TOKENS_FILE` as described under
-[authentication methods](usage.md#authentication-methods). The Emerald mock runs
-on IQM Resonance and requires an account.
+[authentication methods](configuration.md#authentication-methods). The Emerald
+mock runs on IQM Resonance and requires an account.
 
 ## Sample a kernel
 
@@ -39,8 +39,8 @@ print(dict(counts.items()))
 
 To use hardware, replace `iqm.emerald.mock` with `iqm.emerald`. Check your
 allocation before submitting. See the
-[IQM catalogue](usage.md#using-the-device-with-mqt-core) for other hardware and
-mock IDs.
+[IQM catalogue](device_catalog.md#device-catalogue) for other hardware and mock
+IDs.
 
 The device selects a calibration when the session opens. To request a reserved
 timeslot, pass `job_custom1='{"use_timeslot":true}'` to `set_target`. This

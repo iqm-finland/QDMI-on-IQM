@@ -15,7 +15,7 @@ The `iqm-qdmi` package includes the native device library, headers, and device
 catalogue. [Choose your SDK](index.md#choose-your-sdk) for instructions on using
 Qiskit, PennyLane, or CUDA-Q.
 
-## Install From PyPI
+## Install from PyPI
 
 Use `uv` (or your Python package manager of choice) to install the package:
 
@@ -23,10 +23,12 @@ Use `uv` (or your Python package manager of choice) to install the package:
 uv pip install iqm-qdmi
 ```
 
-## Quick Usage
+(quick-usage)=
+## Installed paths
 
 The package itself makes the following variables available for import:
 
+- {py:data}`~iqm.qdmi.IQM_QDMI_CATALOG_PATH`: device manifest.
 - {py:data}`~iqm.qdmi.IQM_QDMI_INCLUDE_DIR`: include directory for C/C++
   headers.
 - {py:data}`~iqm.qdmi.IQM_QDMI_CMAKE_DIR`: CMake package directory for
@@ -44,7 +46,7 @@ print(f"CMake directory: {IQM_QDMI_CMAKE_DIR}")
 print(f"Library path: {IQM_QDMI_LIBRARY_PATH}")
 ```
 
-## Command Line Interface
+## Command-line interface
 
 The above values can also be conveniently queried from the command line via the
 `iqm-qdmi` entry point.
@@ -67,6 +69,7 @@ The above values can also be conveniently queried from the command line via the
 
 ```{code-cell} ipython3
 !iqm-qdmi --lib_path
+!iqm-qdmi --catalog_path
 ```
 
 ## Sampler and Estimator CLI Utilities
@@ -239,7 +242,7 @@ example, call
 `device.query_custom_property(DeviceProperty.CALIBRATION_SET_ID, str)`.
 
 Set the standard HTTP timeout in milliseconds with `request_timeout_ms`. See
-[session configuration](usage.md#session-configuration).
+[session configuration](configuration.md#session-configuration).
 
 ### Job timeline
 

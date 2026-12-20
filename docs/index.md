@@ -9,8 +9,8 @@ calibrations, submit circuits, and retrieve results.
 ## Choose your SDK
 
 Set `IQM_TOKEN` or `IQM_TOKENS_FILE` as described under
-[authentication methods](usage.md#authentication-methods). The Emerald mock runs
-on IQM Resonance and requires an account.
+[authentication methods](configuration.md#authentication-methods). The Emerald
+mock runs on IQM Resonance and requires an account.
 
 | SDK                       | What you can do                                                             |
 | ------------------------- | --------------------------------------------------------------------------- |
@@ -24,32 +24,42 @@ and run the Bell circuit on the DDSIM simulator.
 
 ## Where to start
 
-| I want to…                                                       | Start here                                                 |
-| :--------------------------------------------------------------- | :--------------------------------------------------------- |
-| Run end-to-end example workloads (benchmarks, quantum chemistry) | [Examples](examples.md)                                    |
-| Integrate the C++ library directly                               | [Usage Guide](usage.md)                                    |
-| Integrate with **Slurm** on an HPC cluster                       | [IQM on Slurm](slurm.md)                                   |
-| Install via **Spack** on an HPC cluster                          | [Spack Guide](spack_guide.md)                              |
-| Understand the Python package and its entry points               | [Python Package](python_package.md)                        |
-| Compare integration options for my HPC site                      | [Integration Scenarios Analysis](integration_scenarios.md) |
-| Stand up IQM access on a Slurm cluster as an administrator       | [Administrator Guide](admin_guide.md)                      |
-| Contribute to the project                                        | [Contributing](contributing.md)                            |
+| I want to…                                   | Start here                                        |
+| -------------------------------------------- | ------------------------------------------------- |
+| Install the Python package or native library | [Installation](installation.md)                   |
+| Connect to IQM Resonance or a local server   | [Configuration](configuration.md)                 |
+| Choose a backend                             | [Device catalogue](device_catalog.md)             |
+| Check supported inputs and results           | [Capabilities and limitations](capabilities.md)   |
+| Locate the installed files                   | [Python package](python_package.md)               |
+| Submit a job and retrieve results            | [Native device usage](usage.md)                   |
+| Diagnose a failure or recover a job          | [Troubleshooting](troubleshooting.md)             |
+| Run a job on a cluster                       | [Slurm integration](slurm.md)                     |
+| Run benchmark or chemistry workloads         | [Examples](examples.md)                           |
+| Install with Spack                           | [Spack guide](spack_guide.md)                     |
+| Compare options for an HPC site              | [Integration scenarios](integration_scenarios.md) |
+| Set up cluster access                        | [Administrator guide](admin_guide.md)             |
+| Build and test the provider                  | [Development and testing](development.md)         |
+| Contribute a change                          | [Contributing](contributing.md)                   |
+
+<!-- rumdl-disable MD040 -->
 
 ```{toctree}
 :maxdepth: 1
 :caption: User Guide
 
+installation
+Configuration <configuration>
+Device catalogue <device_catalog>
 qiskit
 pennylane
 cudaq
-Examples <examples>
-Native device usage <usage>
 python_package
+Native device usage <usage>
+capabilities
 slurm
-
+troubleshooting
+Examples <examples>
 spack_guide
-
-CHANGELOG
 ```
 
 ```{toctree}
@@ -65,9 +75,8 @@ admin_guide
 :caption: Developer Guide
 
 dependencies
+Development and testing <development>
 contributing
-support
-security
 ```
 
 ```{toctree}
@@ -77,3 +86,14 @@ security
 C/C++ API reference <c-cpp-api>
 Python API reference <python-api/iqm/qdmi/index>
 ```
+
+```{toctree}
+:maxdepth: 1
+:caption: Project information
+
+CHANGELOG
+support
+security
+```
+
+<!-- rumdl-enable MD040 -->

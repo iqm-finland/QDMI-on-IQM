@@ -1,0 +1,105 @@
+# Configuration
+
+## Authentication methods
+
+Set `IQM_TOKEN` or point `IQM_TOKENS_FILE` at your token file. The
+[Resonance mocks](device_catalog.md) also require an account. For the example
+scripts, see
+[Configure your environment](examples.md#configure-your-environment).
+
+An explicit token or authentication file takes precedence over the environment.
+Use `QDMI_DEVICE_SESSION_PARAMETER_TOKEN` or
+`QDMI_DEVICE_SESSION_PARAMETER_AUTHFILE` in a native session.
+
+## Select a backend
+
+Use a [named catalogue entry](device_catalog.md) for a fixed Resonance endpoint
+and backend. For a custom connection, use `iqm.default`. An explicit backend
+overrides the catalogue preset. If neither selects a backend, the device reads
+`IQM_QUANTUM_COMPUTER` and otherwise uses the first computer returned by the
+server. An empty environment variable counts as unset. An explicitly empty
+backend or unknown alias or UUID fails initialization.
+
+For the server URL, an explicit value takes precedence over `IQM_SERVER_URL`,
+then `IQM_BASE_URL`, then the standard Resonance endpoint.
+
+## TLS certificates
+
+Linux wheels use the host's CA trust store, discovering the standard CA bundle
+on Debian/Ubuntu, RHEL, SUSE, and Alpine systems at runtime. Install your
+distribution's `ca-certificates` package if it is missing. Other platforms keep
+libcurl's native defaults.
+
+For a private CA or a nonstandard bundle location, set `CURL_CA_BUNDLE` to a PEM
+bundle before making requests. `SSL_CERT_FILE` is also supported when
+`CURL_CA_BUNDLE` is unset or empty. Invalid explicit paths cause requests to
+fail; certificate and hostname verification remain enabled. This applies to both
+native and Python clients.
+
+The selected bundle does not necessarily replace every other trust source.
+Depending on the TLS backend and its configuration, the native CA store or a CA
+directory may also be used. Keep those stores updated; do not rely on the bundle
+alone to exclude certificates trusted by another store.
+
+## Session configuration
+
+Use separate device sessions for concurrent requests.
+
+The internal `QDMIClient` test helper configures a device session as shown
+below. It calls the IQM QDMI Device interface directly and is not part of the
+installed API. Each failed call throws; the helper frees the session on failure
+and transfers ownership to the caller on success.
+
+```{literalinclude} ../test/qdmi_client/qdmi_client.cpp
+:language: cpp
+:start-at: auto QDMIClient::get_iqm_session(
+:end-before: auto QDMIClient::get_name()
+```
+
+Set optional session parameters, such as the HTTP request timeout, before
+calling `IQM_QDMI_device_session_init`. Include `<iqm-qdmi-device/constants.h>`
+for the IQM-specific parameter, property, and result names.
+
+The `IQM_QDMI_device_session_alloc` function allocates a new session object, and
+the `IQM_QDMI_device_session_set_parameter` function is used to set various
+parameters for the session:
+
+- **Base URL** (`QDMI_DEVICE_SESSION_PARAMETER_BASEURL`): The URL of the IQM
+  server.
+- **Backend** (`QDMI_DEVICE_SESSION_PARAMETER_BACKEND`): Optional nonempty
+  quantum computer UUID or alias. Include the terminating null character in the
+  size. In Python, pass `backend`.
+- **HTTP Request Timeout** (`QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT`):
+  Optional positive `uint64_t` duration in milliseconds applied to every HTTP
+  request made by the session. If not set, each request uses the default
+  one-hour timeout. The Python adapters accept the same duration as
+  `request_timeout_ms`. With CUDA-Q, pass it in
+  [MQT Core’s session settings](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#set-session-parameters).
+- **Calibration Set ID**
+  (`IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID`): Optional
+  null-terminated canonical UUID string (lowercase hexadecimal). Set it before
+  session initialization to select and pin the architecture, quality metrics,
+  and execution calibration. Initialization fails if the server cannot supply
+  the requested set.
+- **Authentication Token** (`QDMI_DEVICE_SESSION_PARAMETER_TOKEN`): Bearer token
+  for authentication. If not set, falls back to the `IQM_TOKEN` environment
+  variable.
+- **Tokens File** (`QDMI_DEVICE_SESSION_PARAMETER_AUTHFILE`): Path to a file
+  containing authentication tokens. If not set, falls back to the
+  `IQM_TOKENS_FILE` environment variable.
+
+## Session initialization details
+
+When you initialize a session, the device authenticates and looks up the
+selected computer by UUID, then by alias. If you did not select one, it uses the
+first available computer. Architecture and job requests use the alias.
+Availability queries use the UUID.
+
+The session caches the static architecture and the calibrated gates for the
+requested or default calibration set. Jobs use that set's ID. When available,
+the device also fetches T1 and T2 times and gate fidelities. A COCOS health
+check determines whether you can submit calibration jobs.
+
+For the REST API endpoints called during each of these steps, see
+[IQM API Usage in QDMI Device Implementation](contributing.md#iqm-api-usage-in-qdmi-device-implementation)
+in the Contributing guide.
