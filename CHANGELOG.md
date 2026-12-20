@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Add an example to discover IQM quantum computers and select the largest
+  matching `--min-qubits` ([#146]) ([**@marcelwa**])
 - ✨ Support PennyLane 2 alongside PennyLane Classic ([#403])
   ([**@burgholzer**])
 - ✨ Expose the IQM server timeline as a QDMI job property in C and Python
@@ -26,8 +28,6 @@ releases may include breaking changes.
   and `iqm.qdmi.IQM_QDMI_CATALOG_PATH` ([#368]) ([**@burgholzer**])
 - 📦 Ship installable C++ archives for Linux, macOS, and Windows with GitHub
   Releases ([#270]) ([**@marcelwa**], [**@denialhaag**])
-- ✨ Add an example to discover IQM quantum computers and select the largest
-  matching `--min-qubits` ([#146]) ([**@marcelwa**])
 
 ### Changed
 
