@@ -28,17 +28,16 @@ import os
 
 import pytest
 from mqt.core.qdmi import Device, Job, ProgramFormat
-from mqt.core.qdmi.builtin_driver import open_device
 from qiskit.circuit import QuantumCircuit
 from qiskit.compiler import transpile
 
-from iqm.qdmi import IQM_QDMI_DEVICE_ID
-from iqm.qdmi._session import session_parameters  # ruff:ignore[import-private-name] Match the backend's session settings.
+from iqm.qdmi import open_device
+from iqm.qdmi.constants import ProgramFormat as IQMProgramFormat
 from iqm.qdmi.qiskit import IQMBackend
 
 pytestmark = pytest.mark.live
 
-BASE_PROGRAM_FORMATS = {ProgramFormat.QIR_BASE_STRING, ProgramFormat.IQM_JSON, ProgramFormat.CUSTOM1}
+BASE_PROGRAM_FORMATS = {ProgramFormat.QIR_BASE_STRING, ProgramFormat.IQM_JSON, IQMProgramFormat.RESERVATION}
 
 
 def _skip_without_iqm_access() -> None:
@@ -57,13 +56,13 @@ def backend() -> IQMBackend:
 
 
 @pytest.fixture
-def device(backend: IQMBackend) -> Device:
+def device() -> Device:
     """Returns a fresh device session from the installed manifest.
 
     It resolves the same environment the backend resolves.
     """
-    del backend
-    return open_device(IQM_QDMI_DEVICE_ID, **session_parameters(IQM_QDMI_DEVICE_ID))
+    _skip_without_iqm_access()
+    return open_device()
 
 
 @pytest.fixture

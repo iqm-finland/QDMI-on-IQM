@@ -53,10 +53,8 @@ out of command arguments, Slurm configuration, and committed scripts.
 
 The
 [offloader](python_package.md#programmatic-offloading-with-the-offloader-module)
-also submits IQM sampler and estimator jobs through `srun`. IQM supports IQM
-JSON and QIR. The
-[MQT Core PennyLane device](https://mqt.readthedocs.io/projects/core/latest/qdmi/pennylane_device.html)
-also compiles to IQM JSON and reconstructs the requested measurement results.
+also submits IQM sampler and estimator jobs through `srun`. You can also use the
+allocated device ID with [PennyLane](pennylane.md) or [CUDA-Q](cudaq.md).
 
 ## Run an IQM iteration on Slurm
 
@@ -83,7 +81,6 @@ cmake --build --preset release --target slurm_reservation
 
 From the same checkout on the login node, submit one task. The fixed Slurm
 resource `iqm.emerald.mock` corresponds to the IQM alias `emerald:mock`.
-Clearing `IQM_QC_ID` prevents a configured UUID from overriding that alias.
 
 ```bash
 workload="$PWD/build/release/examples/slurm/slurm_reservation"
@@ -94,7 +91,7 @@ export IQM_SERVER_URL=https://resonance.iqm.tech
 
 srun --partition=quantum --licenses=iqm.emerald.mock:1 \
   --nodes=1 --ntasks=1 --time=00:10:00 --job-name=iqm-iteration-smoke \
-  --export=ALL env -u IQM_QC_ID IQM_QUANTUM_COMPUTER=emerald:mock \
+  --export=ALL env IQM_QUANTUM_COMPUTER=emerald:mock \
   IQM_LOG_LEVEL=ERROR "$workload" --circuits
 ```
 
@@ -130,7 +127,7 @@ uses the same server and Emerald mock as the original task.
   if [[ -s "$IQM_ITERATION_SCRATCH_FILE" ]]; then
     srun --partition=quantum --licenses=iqm.emerald.mock:1 \
       --nodes=1 --ntasks=1 --time=00:10:00 --job-name=iqm-iteration-cleanup \
-      --export=ALL env -u IQM_QC_ID IQM_QUANTUM_COMPUTER=emerald:mock \
+      --export=ALL env IQM_QUANTUM_COMPUTER=emerald:mock \
       IQM_LOG_LEVEL=ERROR "$workload" --cleanup-only
   else
     printf 'No saved reservation IDs at %s. Check the recovery directory if creation was interrupted.\n' \
@@ -154,12 +151,8 @@ the quantum access node outbound access to IQM.
 
 ## Prepare the cluster
 
-Install the [Python package](python_package.md) with its Qiskit adapter in the
-workload environment on login and quantum access nodes:
-
-```bash
-uv pip install 'iqm-qdmi[qiskit]'
-```
+Install the [provider package and your SDK](index.md#choose-your-sdk) on login
+and quantum access nodes.
 
 The driver discovers the package's catalogue, including `iqm.emerald`,
 `iqm.garnet`, and their `.mock` variants. Native installations need a readable
