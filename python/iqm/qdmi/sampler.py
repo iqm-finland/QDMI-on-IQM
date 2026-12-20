@@ -41,14 +41,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--simulator", action="store_true", help="Use the simulator instead of the actual backend.")
     parser.add_argument("--base-url", type=str, dest="base_url", help="IQM server base URL.", default=None)
     parser.add_argument("--tokens-file", type=str, help="IQM tokens file for authentication.", default=None)
-    parser.add_argument("--qc-id", type=str, dest="qc_id", help="Quantum computer ID to use.", default=None)
-    parser.add_argument(
-        "--qc-alias",
-        type=str,
-        dest="qc_alias",
-        help="Quantum computer alias to use (e.g., 'emerald:mock').",
-        default=None,
-    )
+    parser.add_argument("--backend", help="IQM quantum computer UUID or alias (e.g., 'emerald:mock').")
 
     args = parser.parse_args(list(argv) if argv is not None else None)
 
@@ -56,7 +49,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     try:
         from qiskit import qpy, transpile  # ruff:ignore[import-outside-top-level]
 
-        from ._backends import TRANSPILE_OPTIMIZATION_LEVEL, build_sampler  # ruff:ignore[import-outside-top-level]
+        from ._backends import TRANSPILE_OPTIMIZATION_LEVEL, build_backend  # ruff:ignore[import-outside-top-level]
     except ImportError as e:
         msg = (
             "Failed to import Qiskit plugin. "
@@ -67,17 +60,16 @@ def main(argv: Sequence[str] | None = None) -> None:
     with Path(args.circuit).open("rb") as file_obj:
         circuit = qpy.load(file_obj)[0]
 
-    sampler = build_sampler(
+    backend = build_backend(
         simulator=args.simulator,
         num_qubits=circuit.num_qubits,
         base_url=args.base_url,
         tokens_file=args.tokens_file,
-        qc_id=args.qc_id,
-        qc_alias=args.qc_alias,
+        backend=args.backend,
     )
 
-    circuit_for_execution = transpile(circuit, sampler.backend, optimization_level=TRANSPILE_OPTIMIZATION_LEVEL)
-    job = sampler.run([(circuit_for_execution,)], shots=args.shots)
+    circuit_for_execution = transpile(circuit, backend, optimization_level=TRANSPILE_OPTIMIZATION_LEVEL)
+    job = backend.sampler().run([(circuit_for_execution,)], shots=args.shots)
     pickled = pickle.dumps(job.result())
     print(base64.b64encode(pickled).decode("utf-8"))
 

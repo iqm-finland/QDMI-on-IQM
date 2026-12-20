@@ -257,41 +257,31 @@ void Log_error(const ERROR_LOG_POLICY policy, const std::string &message) {
 /// Execute a hooked request, holding back when the session's quota is running
 /// low and obeying Retry-After headers for HTTP 429 rate limiting.
 template <typename Perform_attempt>
-cpr::Response Perform_with_retries(
-    const cpr::Url &url, const std::chrono::milliseconds timeout,
-    Rate_limit_budget *budget,
-    const std::optional<std::chrono::steady_clock::time_point> deadline,
-    Perform_attempt perform_attempt) {
+cpr::Response Perform_with_retries(const cpr::Url &url,
+                                   const std::chrono::milliseconds timeout,
+                                   Rate_limit_budget *budget,
+                                   Perform_attempt perform_attempt) {
   using std::chrono::milliseconds;
   const auto &hooks = Get_hooks();
   const auto start = hooks.now();
   const auto remaining_timeout = [&] {
-    const auto now = hooks.now();
-    if (!deadline.has_value()) {
-      // Subtract elapsed milliseconds so even milliseconds::max() is valid.
-      const auto elapsed =
-          std::chrono::duration_cast<milliseconds>(now - start);
-      return timeout - std::min(timeout, elapsed);
-    }
-    // With an absolute cutoff, only whole milliseconds that still fit may be
-    // used.
-    const auto elapsed = std::chrono::ceil<milliseconds>(now - start);
-    if (elapsed >= timeout || now >= *deadline) {
-      return milliseconds::zero();
-    }
-    return std::min(timeout - elapsed,
-                    std::chrono::duration_cast<milliseconds>(*deadline - now));
+    // Round up elapsed time so a retry needs a full millisecond to run.
+    const auto elapsed = std::chrono::ceil<milliseconds>(hooks.now() - start);
+    return timeout - std::min(timeout, elapsed);
   };
+  auto remaining = timeout;
 
   // Waiting out the window costs a fraction of the 30-second block it avoids,
   // but it comes out of this request's own timeout: a caller that cannot spare
   // the wait goes out unthrottled and falls back on Retry-After.
   if (budget != nullptr) {
     if (const auto wait = Rate_limit_wait_seconds(*budget); wait > 0) {
-      if (std::chrono::seconds{wait} < remaining_timeout()) {
+      remaining = remaining_timeout();
+      if (std::chrono::seconds{wait} < remaining) {
         LOG_DEBUG("Request is holding back for " + std::to_string(wait) +
                   " second(s) to let the rate-limit window replenish");
         hooks.sleep(std::chrono::seconds{wait});
+        remaining = remaining_timeout();
       } else {
         LOG_DEBUG(
             "Request would wait out the rate-limit window, but that exceeds "
@@ -301,7 +291,6 @@ cpr::Response Perform_with_retries(
   }
 
   for (uint8_t attempt = 0;; ++attempt) {
-    const auto remaining = remaining_timeout();
     if (remaining <= std::chrono::milliseconds::zero()) {
       cpr::Response response;
       response.url = url;
@@ -340,6 +329,7 @@ cpr::Response Perform_with_retries(
               std::to_string(attempt + 1) + "/" +
               std::to_string(RATE_LIMIT_RETRY_COUNT) + ")");
     hooks.sleep(retry_delay);
+    remaining = remaining_timeout();
   }
 }
 
@@ -486,16 +476,16 @@ QDMI_STATUS Handle_response(const cpr::Response &response) {
   return QDMI_ERROR_FATAL;
 }
 
-cpr::Response
-Get(const cpr::Url &url, const std::optional<cpr::Bearer> &bearer_token,
-    const cpr::ConnectionPool &connection_pool,
-    const std::chrono::milliseconds timeout, Rate_limit_budget *rate_limit,
-    const std::optional<std::chrono::steady_clock::time_point> deadline,
-    const ERROR_LOG_POLICY policy) {
+cpr::Response Get(const cpr::Url &url,
+                  const std::optional<cpr::Bearer> &bearer_token,
+                  const cpr::ConnectionPool &connection_pool,
+                  const std::chrono::milliseconds timeout,
+                  Rate_limit_budget *rate_limit,
+                  const ERROR_LOG_POLICY policy) {
   LOG_INFO("Performing GET request");
   const auto &hooks = internal::Get_hooks();
   auto response = internal::Perform_with_retries(
-      url, timeout, rate_limit, deadline, [&](const auto remaining) {
+      url, timeout, rate_limit, [&](const auto remaining) {
         return hooks.get(url, bearer_token, connection_pool, {}, remaining);
       });
   Log_response(response, bearer_token, policy);
@@ -505,13 +495,12 @@ Get(const cpr::Url &url, const std::optional<cpr::Bearer> &bearer_token,
 cpr::Response
 Post(const cpr::Url &url, const std::optional<cpr::Bearer> &bearer_token,
      const cpr::ConnectionPool &connection_pool, const std::string_view data,
-     const std::chrono::milliseconds timeout, Rate_limit_budget *rate_limit,
-     const std::optional<std::chrono::steady_clock::time_point> deadline) {
+     const std::chrono::milliseconds timeout, Rate_limit_budget *rate_limit) {
   LOG_INFO("Performing POST request");
   const auto &hooks = internal::Get_hooks();
   const cpr::Header headers{{"Content-Type", "application/json"}};
   auto response = internal::Perform_with_retries(
-      url, timeout, rate_limit, deadline, [&](const auto remaining) {
+      url, timeout, rate_limit, [&](const auto remaining) {
         return hooks.post(url, bearer_token, connection_pool, headers, data,
                           remaining);
       });

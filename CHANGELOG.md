@@ -14,8 +14,15 @@ releases may include breaking changes.
 
 - ✨ Run dependent circuits in an IQM reservation on Slurm and recover an
   interrupted reservation from a new allocation ([#347]) ([**@marcelwa**])
-- ✨ Add support for IQM Iteration Mode. Reserve a quantum computer and submit
-  circuits to it through QDMI jobs ([#326]) ([**@marcelwa**])
+- ✨ Reserve a quantum computer with IQM Iteration Mode and attach circuit jobs
+  with the QDMI reservation ID ([#326], [#396]) ([**@marcelwa**],
+  [**@burgholzer**])
+- ✨ Support PennyLane 2 alongside PennyLane Classic ([#403])
+  ([**@burgholzer**])
+- ✨ Expose the IQM server timeline as a QDMI job property in C and Python
+  ([#399]) ([**@burgholzer**])
+- ✨ Name IQM-specific QDMI slots in Python and configure sessions and job
+  submissions with named arguments ([#388]) ([**@marcelwa**], [**@burgholzer**])
 - ✨ Name IQM-specific QDMI parameters, properties, and results in
   `iqm-qdmi-device/constants.h` ([#384]) ([**@marcelwa**])
 - ✨ Report full connectivity and operation applicability through standard QDMI
@@ -27,6 +34,17 @@ releases may include breaking changes.
 
 ### Changed
 
+- ⚡ Use IQM Server long polling to return circuit job results sooner with fewer
+  status requests ([#400]) ([**@burgholzer**])
+- 💥 Replace the custom session selectors with the standard QDMI backend
+  parameter. Pass a UUID or alias as `backend` in Python or `--backend` in the
+  sampler and estimator ([#390]) ([**@marcelwa**], [**@burgholzer**])
+- 💥 Use `IQM_QUANTUM_COMPUTER` for backend selection. The device no longer
+  reads `IQM_QC_ID` or `IQM_QC_ALIAS` ([#390]) ([**@marcelwa**],
+  [**@burgholzer**])
+- ♻️ Replace the custom HTTP request timeout with the standard QDMI device
+  session parameter. The Python adapters require MQT Core 4.3 ([#386])
+  ([**@burgholzer**])
 - 🧪 Run shared QDMI device conformance tests with the offline fixture ([#313])
   ([**@marcelwa**], [**@burgholzer**])
 - ⬆️ Update [munich-quantum-toolkit/workflows] to `v3.0.0` ([#270])
@@ -35,6 +53,11 @@ releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Reject site and operation queries on uninitialized sessions or with foreign
+  handles. Report operation query failures through QDMI status codes ([#367])
+  ([**@marcelwa**])
+- 🐛 Submit circuit jobs to the reserved timeslot queue when `use_timeslot` is
+  enabled ([#391]) ([**@burgholzer**])
 - 🐛 Treat empty Python connection settings as unset so they do not override
   device selection or prevent reuse of an open device ([#377]) ([**@marcelwa**])
 - 🔒 Redact bearer tokens in HTTP diagnostics and omit raw request URLs and
@@ -413,12 +436,21 @@ Compatible with QDMI `v1.3.0`.
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#403]: https://github.com/iqm-finland/QDMI-on-IQM/pull/403
+[#400]: https://github.com/iqm-finland/QDMI-on-IQM/pull/400
+[#399]: https://github.com/iqm-finland/QDMI-on-IQM/pull/399
+[#391]: https://github.com/iqm-finland/QDMI-on-IQM/pull/391
+[#396]: https://github.com/iqm-finland/QDMI-on-IQM/pull/396
+[#390]: https://github.com/iqm-finland/QDMI-on-IQM/pull/390
+[#388]: https://github.com/iqm-finland/QDMI-on-IQM/pull/388
+[#386]: https://github.com/iqm-finland/QDMI-on-IQM/pull/386
 [#384]: https://github.com/iqm-finland/QDMI-on-IQM/pull/384
 [#383]: https://github.com/iqm-finland/QDMI-on-IQM/pull/383
 [#380]: https://github.com/iqm-finland/QDMI-on-IQM/pull/380
 [#379]: https://github.com/iqm-finland/QDMI-on-IQM/pull/379
 [#377]: https://github.com/iqm-finland/QDMI-on-IQM/pull/377
 [#368]: https://github.com/iqm-finland/QDMI-on-IQM/pull/368
+[#367]: https://github.com/iqm-finland/QDMI-on-IQM/pull/367
 [#355]: https://github.com/iqm-finland/QDMI-on-IQM/pull/355
 [#347]: https://github.com/iqm-finland/QDMI-on-IQM/pull/347
 [#341]: https://github.com/iqm-finland/QDMI-on-IQM/pull/341

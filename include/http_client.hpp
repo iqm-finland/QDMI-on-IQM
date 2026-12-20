@@ -81,18 +81,15 @@ struct Rate_limit_budget {
  * rate-limit retries.
  * @param rate_limit Quota the calling session last saw, updated in place.
  * A request belonging to no session passes nullptr and relies on Retry-After.
- * @param deadline Optional earlier cutoff for all attempts and quota waits.
  * @param policy Severity for failed requests.
  * @return CPR response object.
  */
-cpr::Response
-Get(const cpr::Url &url, const std::optional<cpr::Bearer> &bearer_token,
-    const cpr::ConnectionPool &connection_pool,
-    std::chrono::milliseconds timeout = std::chrono::hours{1},
-    Rate_limit_budget *rate_limit = nullptr,
-    std::optional<std::chrono::steady_clock::time_point> deadline =
-        std::nullopt,
-    ERROR_LOG_POLICY policy = ERROR_LOG_POLICY::LOG_AS_ERROR);
+cpr::Response Get(const cpr::Url &url,
+                  const std::optional<cpr::Bearer> &bearer_token,
+                  const cpr::ConnectionPool &connection_pool,
+                  std::chrono::milliseconds timeout = std::chrono::hours{1},
+                  Rate_limit_budget *rate_limit = nullptr,
+                  ERROR_LOG_POLICY policy = ERROR_LOG_POLICY::LOG_AS_ERROR);
 
 /// @brief Perform an HTTP POST request with a JSON content type and body.
 ///
@@ -107,15 +104,13 @@ Get(const cpr::Url &url, const std::optional<cpr::Bearer> &bearer_token,
 /// rate-limit retries.
 /// @param rate_limit Quota the calling session last saw, updated in place.
 /// A request belonging to no session passes nullptr and relies on Retry-After.
-/// @param deadline Optional earlier cutoff for all attempts and quota waits.
 /// @return CPR response object.
-cpr::Response
-Post(const cpr::Url &url, const std::optional<cpr::Bearer> &bearer_token,
-     const cpr::ConnectionPool &connection_pool, std::string_view data,
-     std::chrono::milliseconds timeout = std::chrono::hours{1},
-     Rate_limit_budget *rate_limit = nullptr,
-     std::optional<std::chrono::steady_clock::time_point> deadline =
-         std::nullopt);
+cpr::Response Post(const cpr::Url &url,
+                   const std::optional<cpr::Bearer> &bearer_token,
+                   const cpr::ConnectionPool &connection_pool,
+                   std::string_view data,
+                   std::chrono::milliseconds timeout = std::chrono::hours{1},
+                   Rate_limit_budget *rate_limit = nullptr);
 
 /// Quote a diagnostic field for a single log line and redact the request's
 /// bearer.
