@@ -56,7 +56,6 @@ protected:
   QDMIClient client{};
   /// TearDown owns cleanup, including fatal assertions and skipped tests.
   std::vector<IQM_QDMI_Device_Job> jobs;
-  std::optional<std::string> requested_qc_alias = std::nullopt;
 
   void SetUp() override {
     ASSERT_EQ(IQM_QDMI_device_initialize(), QDMI_SUCCESS);
@@ -83,24 +82,13 @@ protected:
             ? base_url_env
             : "https://resonance.iqm.tech";
 
-    const auto *qc_id_env = std::getenv("IQM_QC_ID");
-    const std::optional<std::string> qc_id =
-        (qc_id_env != nullptr) ? std::make_optional<std::string>(qc_id_env)
-                               : std::nullopt;
-
-    const auto *qc_alias_env = std::getenv("IQM_QUANTUM_COMPUTER");
-    if (qc_alias_env == nullptr || *qc_alias_env == '\0') {
-      qc_alias_env = std::getenv("IQM_QC_ALIAS");
-    }
-    const std::optional<std::string> qc_alias =
-        (qc_alias_env != nullptr && *qc_alias_env != '\0')
-            ? std::make_optional<std::string>(qc_alias_env)
-            : std::nullopt;
-    requested_qc_alias = qc_alias;
-
-    session = QDMIClient::get_iqm_session(base_url, token, tokens_file, qc_id,
-                                          qc_alias);
+    session = QDMIClient::get_iqm_session(base_url, token, tokens_file);
     client = QDMIClient{session};
+    // Verify the mock target before any test can submit a job.
+    if (const auto *backend = std::getenv("IQM_QUANTUM_COMPUTER");
+        backend != nullptr && std::string_view{backend}.ends_with(":mock")) {
+      ASSERT_EQ(client.get_name(), backend);
+    }
   }
 
   void TearDown() override {
@@ -349,8 +337,7 @@ attributes #1 = { "irreversible" }
   }
 
   [[nodiscard]] auto expects_mock_job_failures() const -> bool {
-    return requested_qc_alias.has_value() &&
-           *requested_qc_alias == "sirius:mock";
+    return client.get_name() == "sirius:mock";
   }
 
   [[nodiscard]] auto
@@ -380,16 +367,12 @@ attributes #1 = { "irreversible" }
 } // namespace
 
 TEST_F(QDMIIntegrationTest, SelectedBackendProvidesCalibrationId) {
-  const auto device_name = client.get_name();
-  EXPECT_FALSE(device_name.empty());
-  if (requested_qc_alias.has_value()) {
-    EXPECT_EQ(device_name, *requested_qc_alias);
-  }
+  EXPECT_FALSE(client.get_name().empty());
   EXPECT_FALSE(client.get_calibration_set_id().empty());
 }
 
 TEST_F(QDMIIntegrationTest, QueuePropertiesOnGarnetMock) {
-  if (!requested_qc_alias.has_value() || *requested_qc_alias != "garnet:mock") {
+  if (client.get_name() != "garnet:mock") {
     GTEST_SKIP() << "Queue-property integration coverage targets garnet:mock";
   }
 
@@ -718,10 +701,7 @@ TEST_F(QDMIIntegrationTest, OptionalJobParameters) {
   EXPECT_LE(sum, shots_num);
 }
 
-// Resonance currently rejects valid QIR programs with an internal server error.
-// Track re-enabling this test in
-// https://github.com/iqm-finland/QDMI-on-IQM/issues/170.
-TEST_F(QDMIIntegrationTest, DISABLED_JobCycleQIR) {
+TEST_F(QDMIIntegrationTest, JobCycleQIR) {
   constexpr size_t shots_num = 64;
   const std::string qir_program{build_qir_test_circuit()};
   auto &job = jobs.emplace_back();

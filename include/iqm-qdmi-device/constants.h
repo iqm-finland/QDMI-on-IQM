@@ -30,14 +30,6 @@
  * @{
  */
 
-/// NUL-terminated IQM quantum computer ID used to select the session target.
-#define IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ID                  \
-  QDMI_DEVICE_SESSION_PARAMETER_CUSTOM1
-
-/// NUL-terminated IQM quantum computer alias used to select the session target.
-#define IQM_QDMI_DEVICE_SESSION_PARAMETER_QUANTUM_COMPUTER_ALIAS               \
-  QDMI_DEVICE_SESSION_PARAMETER_CUSTOM2
-
 /// NUL-terminated calibration set UUID to select during session initialization.
 #define IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID                   \
   QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4
@@ -53,6 +45,12 @@
 /// NUL-terminated calibration set UUID of the session that created the job.
 #define IQM_QDMI_DEVICE_JOB_PROPERTY_CALIBRATION_SET_ID                        \
   QDMI_DEVICE_JOB_PROPERTY_CUSTOM1
+
+/// NUL-terminated JSON array of the latest IQM server timeline events.
+/// Reading the property does not refresh the job. Returns QDMI_ERROR_BADSTATE
+/// before submission and QDMI_ERROR_NOTSUPPORTED for a missing snapshot after
+/// submission or retrieval.
+#define IQM_QDMI_DEVICE_JOB_PROPERTY_TIMELINE QDMI_DEVICE_JOB_PROPERTY_CUSTOM2
 
 /// NUL-terminated UUID of the new calibration set produced by a calibration
 /// job.
