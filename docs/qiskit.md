@@ -38,12 +38,15 @@ from qiskit.circuit import QuantumCircuit
 backend = IQMBackend("iqm.emerald.mock")
 ```
 
-To [reuse an open device](configuration.md#reuse-a-session), pass
-`IQMBackend(device=device)` and omit the connection settings.
-`backend.device_id` reports the ID of the open device. To open a new session
-with
+If you have
 [MQT Core session settings](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#set-session-parameters),
-use `IQMBackend.from_device_id(device_id, session_parameters=settings)`.
+use `IQMBackend.from_device_id(device_id, session_parameters=settings)`. To
+[reuse an open device](configuration.md#reuse-a-session), pass
+`IQMBackend(device=device)` and omit the connection settings.
+
+In both cases, `backend.device_id` identifies the open device. Use
+`backend.calibration_set_id` to read the
+[active calibration](#pinning-a-calibration).
 
 Use `IQMBackend()` for the configurable `iqm.default` connection. For example,
 `IQMBackend(backend="emerald:mock")` selects a quantum computer by alias. You
