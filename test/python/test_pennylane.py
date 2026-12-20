@@ -40,7 +40,7 @@ else:
 def test_pennylane_entrypoint(offline_service: str, offline_submissions: list[dict[str, Any]]) -> None:
     """Submit a PennyLane circuit and IQM run options through the installed entry point."""
     original = qml.device(
-        "iqm.qdmi", device_id="iqm.emerald.mock", base_url=offline_service, backend="default", wires=2
+        "iqm.default", device_id="iqm.emerald.mock", base_url=offline_service, backend="default", wires=2
     )
     device = qml.device(
         "iqm.emerald.mock",

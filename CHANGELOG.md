@@ -33,6 +33,12 @@ releases may include breaking changes.
 
 ### Changed
 
+- 💥 Use `iqm.default` in place of `iqm.qdmi` in PennyLane. Select a named
+  device with `qp.device("iqm.emerald.mock", wires=2)` or pass its ID to
+  `IQMDevice` ([#409]) ([**@burgholzer**])
+- 💥 Reject conflicting device IDs and session settings when reusing an open
+  device in Qiskit or PennyLane. Pass only `device=` to keep its settings
+  ([#409]) ([**@burgholzer**])
 - ⚡ Use IQM Server long polling to return circuit job results sooner with fewer
   status requests ([#400]) ([**@burgholzer**])
 - 💥 Replace the custom session selectors with the standard QDMI backend

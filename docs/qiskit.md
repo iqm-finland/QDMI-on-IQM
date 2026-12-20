@@ -35,12 +35,15 @@ from qiskit.circuit import QuantumCircuit
 ```{code-cell} ipython3
 :tags: [skip-execution]
 
-backend = IQMBackend(device_id="iqm.emerald.mock")
+backend = IQMBackend("iqm.emerald.mock")
 ```
 
 To [reuse an open device](configuration.md#reuse-a-session), pass
-`IQMBackend(device=device)` without session overrides. Otherwise, each backend
-opens its own session.
+`IQMBackend(device=device)` and omit the connection settings.
+`backend.device_id` reports the ID of the open device. To open a new session
+with
+[MQT Core session settings](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#set-session-parameters),
+use `IQMBackend.from_device_id(device_id, session_parameters=settings)`.
 
 Use `IQMBackend()` for the configurable `iqm.default` connection. For example,
 `IQMBackend(backend="emerald:mock")` selects a quantum computer by alias. You
@@ -79,9 +82,9 @@ including integral values such as `0.0`.
 
 ## Devices with computational resonators
 
-For Sirius, select `IQMBackend(device_id="iqm.sirius.mock")` and use
-`backend.compile(qc)` as above. MQT Core inserts MOVE operations to route
-two-qubit gates through computational resonators.
+For Sirius, select `IQMBackend("iqm.sirius.mock")` and use `backend.compile(qc)`
+as above. MQT Core inserts MOVE operations to route two-qubit gates through
+computational resonators.
 
 Qiskit's `transpile` and primitives do not route two-qubit gates through
 resonators. Use `backend.compile`, MQT Core's `compile_program` with
@@ -117,8 +120,9 @@ name.
 Use `backend.sampler()` to collect individual shots and `backend.estimator()` to
 estimate observables. Both use MQT Core's
 [Qiskit primitives](https://mqt.readthedocs.io/projects/core/latest/qdmi/qdmi_backend.html#use-qiskit-primitives).
-For a device with direct qubit connectivity, such as Emerald, transpile the
-circuit before passing it to the sampler.
+The primitives take Qiskit circuits. Use `backend.run` for programs returned by
+`backend.compile`. On a device with direct qubit connectivity, such as Emerald,
+transpile the circuit before passing it to the sampler.
 
 ```{code-cell} ipython3
 :tags: [skip-execution]

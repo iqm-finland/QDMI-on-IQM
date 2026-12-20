@@ -114,8 +114,13 @@ def test_backend_overrides_catalogue_and_environment(offline_service: str, monke
 def test_iqm_backend_reuses_open_device() -> None:
     """Reuse the given handle and reject conflicting session selectors."""
     device = ddsim.open_device(1)
-    backend = IQMBackend(device=device, token="", run_request_options={"active_reset_cycles": 2})
+    backend = IQMBackend(device=device, run_request_options={"active_reset_cycles": 2})
     assert backend.device is device
+    assert backend.device_id == device.id
+    with pytest.raises(ValueError, match="different device ID"):
+        IQMBackend("iqm.emerald", device=device)
+    with pytest.raises(ValueError, match="session"):
+        IQMBackend(device=device, token="")
     assert backend.options.run_request_options == {"active_reset_cycles": 2}
     with pytest.raises(RuntimeError, match="did not report"):
         _ = backend.calibration_set_id

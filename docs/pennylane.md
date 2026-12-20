@@ -42,8 +42,7 @@ device = qp.device("iqm.emerald.mock", wires=2)
 ```
 
 To select a backend by alias or UUID, use `iqm.default` and pass
-`backend="emerald:mock"` or the quantum computer UUID as `backend`. You can also
-use `qp.device("iqm.qdmi", device_id="iqm.emerald.mock", wires=2)`.
+`backend="emerald:mock"` or the quantum computer UUID as `backend`.
 
 Pass `token`, `tokens_file`, or `calibration_set_id` to configure the session
 explicitly. See [backend selection](configuration.md#select-a-backend) for
@@ -53,11 +52,17 @@ Pass [IQM run-request options](usage.md#submitting-jobs) when creating the
 device. For example, add `run_request_options={"active_reset_cycles": 2}` to
 request two reset cycles for each execution.
 
-To [reuse an open device](configuration.md#reuse-a-session), pass it to
-`qp.device("iqm.default", device=opened_device, wires=2)`. You can also use the
-open device's catalogue ID. Omit the connection settings. To share the same job
-parameters across SDKs, use
-[MQT Core's generic `QDMIDevice`](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#reuse-a-device-across-sdks).
+To [reuse an open session](configuration.md#reuse-a-session), pass the QDMI
+device to `qp.device("iqm.default", device=opened_device, wires=2)`. You can
+also use its catalogue ID as the plugin name. Omit connection settings when
+reusing a device.
+
+For
+[compilation options](https://mqt.readthedocs.io/projects/core/latest/qdmi/pennylane_device.html#compiler-options-and-compiled-programs)
+or
+[job parameters shared across SDKs](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#reuse-a-device-across-sdks),
+use MQT Core's generic plugin,
+`qp.device("mqt.qdmi", device=opened_device, wires=2)`.
 
 ## Run a QNode
 

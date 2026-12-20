@@ -25,7 +25,8 @@ from typing import TYPE_CHECKING
 from mqt.core.plugins.pennylane.device import QDMIDevice
 from mqt.core.plugins.pennylane.exceptions import PennyLaneConfigurationError
 
-from . import IQM_QDMI_DEVICE_ID, job_parameters, open_device
+from . import job_parameters
+from ._session import resolve_device
 
 if TYPE_CHECKING:
     from collections.abc import Hashable, Mapping, Sequence
@@ -61,15 +62,9 @@ class IQMDevice(QDMIDevice):
         Raises:
             PennyLaneConfigurationError: If the session or run options are invalid.
         """
-        if device is not None and (
-            (device_id is not None and device_id != device.id) or any(value is not None for value in session.values())
-        ):
-            msg = "An open device cannot be combined with a different device ID or session settings."
-            raise PennyLaneConfigurationError(msg)
         try:
             parameters = job_parameters(run_request_options=run_request_options)
-            if device is None:
-                device = open_device(IQM_QDMI_DEVICE_ID if device_id is None else device_id, **session)
+            device = resolve_device(device_id, device, session)
         except (IndexError, RuntimeError, TypeError, ValueError) as exc:
             raise PennyLaneConfigurationError(str(exc)) from exc
         super().__init__(device=device, wires=wires, job_parameters=parameters)

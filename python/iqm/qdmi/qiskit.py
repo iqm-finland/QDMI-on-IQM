@@ -30,7 +30,8 @@ except ImportError as e:
     )
     raise ImportError(msg) from e
 
-from . import IQM_QDMI_DEVICE_ID, job_parameters, open_device
+from . import job_parameters
+from ._session import resolve_device
 from .constants import DeviceProperty
 
 if TYPE_CHECKING:
@@ -57,7 +58,7 @@ class IQMBackend(QDMIBackend):
 
     Args:
         device_id: Stable ID from the installed catalogue. Defaults to `iqm.default`.
-        device: An already-open device.
+        device: An open device. Omit session settings and use its ID if you supply one.
         provider: Optional Qiskit provider to associate with this backend.
         run_request_options: Default IQM request fields for each run.
         **session: Connection and calibration settings accepted by :func:`iqm.qdmi.open_device`.
@@ -68,30 +69,15 @@ class IQMBackend(QDMIBackend):
 
     def __init__(
         self,
-        *,
         device_id: str | None = None,
+        *,
         device: Device | None = None,
         provider: QDMIProvider | None = None,
         run_request_options: Mapping[str, object] | None = None,
         **session: Unpack[SessionOptions],
     ) -> None:
-        """Initialize the IQM Qiskit backend.
-
-        Raises:
-            ValueError: If an already-open device is combined with session overrides.
-        """
-        if device is None:
-            device_id = device_id or IQM_QDMI_DEVICE_ID
-            device = open_device(device_id, **session)
-        elif (
-            any(session.values())
-            or session.get("backend") is not None
-            or session.get("calibration_set_id") is not None
-            or session.get("request_timeout_ms") is not None
-        ):
-            msg = "An already-open device cannot be combined with session overrides."
-            raise ValueError(msg)
-        super().__init__(device=device, provider=provider, device_id=device_id)
+        """Initialize the IQM Qiskit backend."""
+        super().__init__(device=resolve_device(device_id, device, session), provider=provider)
         self.set_options(memory=True, run_request_options=run_request_options)
 
     @property
