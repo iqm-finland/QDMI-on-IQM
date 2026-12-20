@@ -65,7 +65,8 @@ target matches the benchmark size or the number of qubits in the QSCI ansatz.
 You can either run the full suite of examples using the dedicated `nox` session
 or individually execute the scripts from the command line. For cluster jobs, see
 [IQM on Slurm](slurm.md) for explicit compilation, device selection, and license
-requests using MQT Core's shared deployment.
+requests. To submit individual circuits from Python, use the
+[Qiskit offloader](slurm.md#submit-jobs-with-the-qiskit-offloader).
 
 ```console
 # Run the entire suite

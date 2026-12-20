@@ -20,12 +20,12 @@ overrides the catalogue preset. If neither selects a backend, the device reads
 server. An empty environment variable counts as unset. An explicitly empty
 backend or unknown alias or UUID fails initialization.
 
-For `iqm.default`, `iqm.qdmi.open_device` and the IQM Qiskit and PennyLane
-adapters check `base_url`, then `IQM_SERVER_URL`, then `IQM_BASE_URL` before
-using the catalogue URL.
+For `iqm.default`, `iqm.qdmi.open_device()`, `IQMBackend()` and `IQMDevice()`
+check `base_url`, then `IQM_SERVER_URL`, then `IQM_BASE_URL` before using the
+catalogue URL.
 
-When you select a device by ID in MQT Core's generic adapters or CUDA-Q, the
-packaged catalogue points to Resonance. For a custom endpoint,
+`IQMBackend.from_device_id()`, MQT Core's generic adapters and CUDA-Q use the
+packaged Resonance URL by default. For a custom endpoint,
 [open the session once](#reuse-a-session) with `base_url` and pass the device to
 each adapter, or set `base_url` in
 [the session parameters](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#set-session-parameters).

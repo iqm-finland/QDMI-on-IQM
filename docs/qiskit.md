@@ -47,10 +47,8 @@ use `IQMBackend.from_device_id(device_id, session_parameters=settings)`.
 
 Use `IQMBackend()` for the configurable `iqm.default` connection. For example,
 `IQMBackend(backend="emerald:mock")` selects a quantum computer by alias. You
-can also pass a UUID. See
-[session configuration](configuration.md#session-configuration) for credentials
-and [the catalogue](device_catalog.md#device-catalogue) for endpoint selection,
-and [IQM on Slurm](slurm.md) for cluster access.
+can also pass a UUID. See [Select a backend](configuration.md#select-a-backend)
+for endpoint selection and [IQM on Slurm](slurm.md) for cluster access.
 
 ## Compile and execute
 
@@ -170,9 +168,31 @@ raises `CircuitValidationError` in `IQMBackend.run` before submission.
 
 ## CLI scripts
 
-The package also exposes the `iqm-sampler` and `iqm-estimator` CLI scripts for
-executing serialized circuits directly from the shell. For more details on these
-utilities and their usage, see the [Python Package Guide](python_package.md).
+The
+[Slurm offloader](slurm.md#submit-jobs-with-the-qiskit-offloader)
+uses two Qiskit workers. You can also run them from the shell. Both support
+`--help` with the base package. To execute a job, install
+[`iqm-qdmi[qiskit]`](#install) and use only trusted input files.
+
+{py:mod}`iqm-sampler <iqm.qdmi.sampler>` reads a circuit in Qiskit's QPY format.
+Like local sampling, it uses MQT Core to
+[compile the circuit](#use-qiskit-primitives) for the selected backend.
+
+```console
+iqm-sampler bell.qpy --shots 128 --backend emerald:mock
+```
+
+{py:mod}`iqm-estimator <iqm.qdmi.estimator>` runs the variational quantum
+eigensolver (VQE) with a native ansatz and a pickled observable.
+
+```console
+iqm-estimator ansatz.qpy observable.pkl --maxiter 10 --backend emerald:mock
+```
+
+The estimator and `offloader.estimate` use Qiskit's
+[default precision](#use-qiskit-primitives) of `1/64`, or 4,096 shots per
+measurement circuit. Both workers require direct qubit connectivity for
+two-qubit circuits and do not route through computational resonators.
 
 ## Pinning a calibration
 
