@@ -118,21 +118,23 @@ name.
 ## Use Qiskit primitives
 
 Use `backend.sampler()` to collect individual shots and `backend.estimator()` to
-estimate observables. Both use MQT Core's
-[Qiskit primitives](https://mqt.readthedocs.io/projects/core/latest/qdmi/qdmi_backend.html#use-qiskit-primitives).
-The primitives take Qiskit circuits. Use `backend.run` for programs returned by
-`backend.compile`. On a device with direct qubit connectivity, such as Emerald,
-transpile the circuit before passing it to the sampler.
+estimate observables. Request a Qiskit circuit when compiling for a primitive.
+The default `backend.compile` returns a program for `backend.run`. Use a device
+with direct qubit connectivity, such as Emerald.
 
 ```{code-cell} ipython3
 :tags: [skip-execution]
 
-from qiskit import transpile
+from mqt.core.mlir import OutputFormat
 
-native = transpile(qc, backend)
-sample = backend.sampler().run([(native,)], shots=128).result()[0]
-print(sample.data.meas.get_counts())
+native = backend.compile(qc, output=OutputFormat.QISKIT)
+result = backend.sampler().run([native], shots=128).result()[0]
+print(result.join_data().get_counts())
 ```
+
+See
+[MQT Core's Qiskit guide](https://mqt.readthedocs.io/projects/core/latest/qdmi/qdmi_backend.html#use-qiskit-primitives)
+for observable layouts and result handling.
 
 ## IQM run-request options
 

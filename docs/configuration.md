@@ -65,7 +65,11 @@ device = open_device("iqm.emerald.mock", request_timeout_ms=30_000)
 parameters = job_parameters(run_request_options={"active_reset_cycles": 2})
 ```
 
-You can
+To get counts in program order for a gate circuit or
+[a supported QIR program](https://mqt.readthedocs.io/projects/core/latest/mlir/mqt_compiler_collection.html#compile-a-qir-program),
+call
+[`sample(circuit, target=device, custom_parameters=parameters)`](https://mqt.readthedocs.io/projects/core/latest/mlir/target_compilation.html#python)
+from `mqt.core.mlir`. You can also
 [reuse `device` and `parameters`](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#reuse-a-device-across-sdks)
 with MQT Core's generic Qiskit and PennyLane adapters and the standard CUDA-Q
 wheel. Use separate sessions for concurrent requests.

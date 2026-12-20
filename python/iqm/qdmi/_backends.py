@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from mqt.core.mlir import OutputFormat
 from mqt.core.plugins.qiskit.backend import DDSIMBackend
 
 from iqm.qdmi.qiskit import IQMBackend
@@ -29,13 +30,10 @@ if TYPE_CHECKING:
     from typing import Unpack
 
     from mqt.core.plugins.qiskit.backend import QDMIBackend
+    from qiskit import QuantumCircuit
+    from qiskit.primitives import PrimitiveResult, SamplerPubResult
 
     from . import SessionOptions
-
-#: Optimization level used whenever a circuit is transpiled for execution
-#: (offloader local path and the `iqm-sampler` Slurm worker), so the two
-#: paths stay in sync instead of drifting to different Qiskit defaults.
-TRANSPILE_OPTIMIZATION_LEVEL = 2
 
 
 def build_backend(*, simulator: bool, num_qubits: int, **session: Unpack[SessionOptions]) -> QDMIBackend:
@@ -47,3 +45,13 @@ def build_backend(*, simulator: bool, num_qubits: int, **session: Unpack[Session
     if simulator:
         return DDSIMBackend(num_qubits or None)
     return IQMBackend(**session)
+
+
+def run_sampler(backend: QDMIBackend, circuit: QuantumCircuit, shots: int) -> PrimitiveResult[SamplerPubResult]:
+    """Compile and sample a circuit in the same device session.
+
+    Returns:
+        The sampler result with the circuit's classical registers.
+    """
+    native = backend.compile(circuit, output=OutputFormat.QISKIT)
+    return backend.sampler().run([native], shots=shots).result()

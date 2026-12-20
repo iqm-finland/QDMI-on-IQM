@@ -59,9 +59,11 @@ command-line scripts are exposed:
   Variational Quantum Eigensolver (VQE) parameter estimation for a serialized
   ansatz and observable.
 
-The sampler and offloader transpile with Qiskit; the estimator expects a native
-ansatz. They require direct qubit connectivity for two-qubit circuits and do not
-route through computational resonators.
+Local sampling and `iqm-sampler` both use MQT Core to
+[compile a Qiskit circuit](qiskit.md#use-qiskit-primitives) for the selected
+backend. The estimator expects a native ansatz. They require direct qubit
+connectivity for two-qubit circuits and do not route through computational
+resonators.
 
 ### `iqm-sampler` Usage
 

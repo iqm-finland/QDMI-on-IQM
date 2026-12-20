@@ -33,6 +33,8 @@ releases may include breaking changes.
 
 ### Changed
 
+- ♻️ Compile Qiskit circuits with MQT Core in both the local sampler and the
+  Slurm worker ([#409]) ([**@burgholzer**])
 - 💥 Use `iqm.default` in place of `iqm.qdmi` in PennyLane. Select a named
   device with `qp.device("iqm.emerald.mock", wires=2)` or pass its ID to
   `IQMDevice` ([#409]) ([**@burgholzer**])

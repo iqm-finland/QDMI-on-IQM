@@ -33,6 +33,10 @@ If you see `iqm.emerald.mock`, the driver found the device definition.
 [Configure access](configuration.md) before opening a remote session. If the ID
 is missing, see [Troubleshooting](troubleshooting.md).
 
+To use a custom registry, pass `--qdmi-config=registry.json` when listing IDs
+and when
+[running a circuit](https://mqt.readthedocs.io/projects/core/latest/installation.html#run-on-a-qdmi-device).
+
 ## Prebuilt C++ device
 
 If you installed the Python wheel, pass

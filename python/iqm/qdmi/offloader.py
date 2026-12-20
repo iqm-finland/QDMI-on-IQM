@@ -33,11 +33,11 @@ from ._session import validate_backend
 
 _IMPORT_ERROR: ImportError | None = None
 try:
-    from qiskit import qpy, transpile
+    from qiskit import qpy
     from qiskit_algorithms import VQE
     from qiskit_algorithms.optimizers import L_BFGS_B
 
-    from ._backends import TRANSPILE_OPTIMIZATION_LEVEL, build_backend
+    from ._backends import build_backend, run_sampler
 except ImportError as e:
     _IMPORT_ERROR = e
 
@@ -241,9 +241,7 @@ def sample(
     validate_backend(backend)
     if local:
         target = build_backend(simulator=simulator, num_qubits=qc.num_qubits, backend=backend)
-        qc_for_execution = transpile(qc, target, optimization_level=TRANSPILE_OPTIMIZATION_LEVEL)
-        job = target.sampler().run([(qc_for_execution,)], shots=shots)
-        return extract_counts(job.result())
+        return extract_counts(run_sampler(target, qc, shots))
 
     # Make sure the `jobs` directory exists on the shared filesystem
     job_dir = _new_job_dir()
