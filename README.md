@@ -44,8 +44,8 @@ HPC clusters.
 
 The
 [SDK guides](https://iqm-finland.github.io/QDMI-on-IQM/index.html#choose-your-sdk)
-show how to install the dependencies for your SDK and select a device with MQT
-Core 4.3.
+show how to install the dependencies for your SDK and select a device with
+[MQT Core 4.3](https://mqt.readthedocs.io/projects/core/latest/qdmi/index.html).
 
 ## Where to start
 
