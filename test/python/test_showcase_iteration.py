@@ -54,10 +54,22 @@ def test_showcase_uses_selected_backend(
     """Only reserved runs enter the IQM reservation context."""
     factory = MagicMock()
     backend = factory.return_value
+    backend.num_qubits = 4
+    circuit = QuantumCircuit(4)
+    native = QuantumCircuit(4)
+
+    def compile_circuit(source: QuantumCircuit, target: object) -> QuantumCircuit:
+        assert source is circuit
+        assert target is backend
+        backend.reservation.assert_not_called()
+        return native
+
+    monkeypatch.setattr(showcase, "transpile", compile_circuit)
     reserved = object()
     backend.reservation.return_value = nullcontext(reserved)
     monkeypatch.setattr(showcase, "IQMBackend", factory)
-    with showcase.showcase_backend("iqm", num_qubits=4, iteration_mode=iteration_mode) as actual:
+    with showcase.showcase_backend("iqm", circuit, iteration_mode=iteration_mode) as (actual, compiled):
+        assert compiled is native
         assert actual is (reserved if iteration_mode else backend)
     if iteration_mode:
         backend.reservation.assert_called_once_with(max_duration_seconds=900, idle_timeout_seconds=120)

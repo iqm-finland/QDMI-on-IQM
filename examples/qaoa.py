@@ -34,7 +34,6 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 from qiskit.circuit.library import qaoa_ansatz
-from qiskit.compiler import transpile
 from qiskit.quantum_info import SparsePauliOp
 from qiskit_algorithms.optimizers import COBYLA
 from showcase_backend import add_backend_arguments, showcase_backend, validate_backend_arguments
@@ -65,10 +64,7 @@ def main() -> None:
     circuit = qaoa_ansatz(cost, reps=1)
     circuit.measure_all()
 
-    with showcase_backend(args.backend, num_qubits=_NUM_QUBITS, iteration_mode=args.iteration_mode) as backend:
-        if backend.num_qubits < _NUM_QUBITS:
-            parser.error(f"The QAOA example requires {_NUM_QUBITS} qubits.")
-        native = transpile(circuit, backend)
+    with showcase_backend(args.backend, circuit, iteration_mode=args.iteration_mode) as (backend, native):
         sampler = backend.sampler(default_shots=args.shots)
 
         def evaluate(parameters: NDArray[np.float64]) -> float:

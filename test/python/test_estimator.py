@@ -58,6 +58,7 @@ def test_estimator_cli_simulator(tmp_path: Path, script_runner: ScriptRunner) ->
         str(observable_path),
         "--maxiter",
         "5",
+        "--backend=emerald:mock",
         "--simulator",
     ])
     assert result.success

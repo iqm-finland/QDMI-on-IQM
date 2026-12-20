@@ -140,7 +140,7 @@ jobs:
     with:
       runs-on: ubuntu-26.04
       sessions: '["tests", "minimums"]'
-      draft-sessions: '["tests-3.15", "minimums-3.15"]'
+      draft-sessions: '["tests-3.14", "tests-3.15", "minimums-3.15"]'
 
   python-coverage:
     name: 🐍 Coverage

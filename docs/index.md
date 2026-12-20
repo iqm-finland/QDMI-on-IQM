@@ -1,24 +1,31 @@
 # QDMI on IQM
 
-**QDMI on IQM** is IQM's official, production-ready implementation of the
+**QDMI on IQM** is IQM’s official implementation of the
 [Quantum Device Management Interface (QDMI)](https://github.com/Munich-Quantum-Software-Stack/qdmi).
+The C++20 library uses the
+[IQM Server API](https://resonance.iqm.tech/docs/api-reference) to query
+calibrations, submit circuits, and retrieve results.
 
-By providing this officially supported implementation, IQM empowers HPC centers
-and middleware developers to embed IQM processors via a stable, vendor-agnostic
-standard—no fragile, bespoke adapter chains, just clean integration through a
-shared interface.
+## Choose your SDK
 
-The library is written in C++20 and communicates with IQM hardware through the
-[IQM Server API](https://resonance.iqm.tech/docs/api-reference), handling
-session control, calibration queries, and job lifecycle management
-transparently. Pre-compiled binaries for all major platforms are provided
-alongside a Python wrapper for straightforward installation via `pip` or `uv`.
+Set `IQM_TOKEN` or `IQM_TOKENS_FILE` as described under
+[authentication methods](usage.md#authentication-methods). The Emerald mock runs
+on IQM Resonance and requires an account.
 
-## Where to Start
+| SDK                       | What you can do                                                             |
+| ------------------------- | --------------------------------------------------------------------------- |
+| [Qiskit](qiskit.md)       | Compile for a calibrated backend and set IQM run-request options.           |
+| [PennyLane](pennylane.md) | Run finite-shot QNodes, including on devices with computational resonators. |
+| [CUDA-Q](cudaq.md)        | Sample a kernel on a Resonance mock or on hardware.                         |
+
+To try your SDK locally without an account, follow the
+[MQT Core 4.3 SDK guides](https://mqt.readthedocs.io/projects/core/latest/qdmi/index.html#sdk-adapters)
+and run the Bell circuit on the DDSIM simulator.
+
+## Where to start
 
 | I want to…                                                       | Start here                                                 |
 | :--------------------------------------------------------------- | :--------------------------------------------------------- |
-| Run quantum circuits on IQM hardware from **Python / Qiskit**    | [Qiskit Integration](qiskit.md)                            |
 | Run end-to-end example workloads (benchmarks, quantum chemistry) | [Examples](examples.md)                                    |
 | Integrate the C++ library directly                               | [Usage Guide](usage.md)                                    |
 | Integrate with **Slurm** on an HPC cluster                       | [IQM on Slurm](slurm.md)                                   |
@@ -32,10 +39,11 @@ alongside a Python wrapper for straightforward installation via `pip` or `uv`.
 :maxdepth: 1
 :caption: User Guide
 
-examples
 qiskit
 pennylane
-usage
+cudaq
+Examples <examples>
+Native device usage <usage>
 iteration-mode
 python_package
 slurm

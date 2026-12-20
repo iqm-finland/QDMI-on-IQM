@@ -22,8 +22,8 @@ from __future__ import annotations
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
-from mqt.core.plugins.qiskit.backend import QDMIBackend
-from qiskit import ClassicalRegister
+from mqt.core.plugins.qiskit import DDSIMBackend
+from qiskit import ClassicalRegister, transpile
 
 from iqm.qdmi.qiskit import IQMBackend
 
@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     import argparse
     from collections.abc import Generator
 
+    from mqt.core.plugins.qiskit import QDMIBackend
     from qiskit import QuantumCircuit
 
 
@@ -47,22 +48,31 @@ def validate_backend_arguments(parser: argparse.ArgumentParser, args: argparse.N
 
 
 @contextmanager
-def showcase_backend(backend: str, *, num_qubits: int, iteration_mode: bool) -> Generator[QDMIBackend, None, None]:
-    """Open the showcase backend for the duration of the quantum workload.
+def showcase_backend(
+    backend: str, circuit: QuantumCircuit, *, iteration_mode: bool
+) -> Generator[tuple[QDMIBackend, QuantumCircuit], None, None]:
+    """Compile the circuit before requesting any exclusive time.
 
     Yields:
-        The backend, attached to a reservation when requested.
+        The selected backend and the circuit compiled for it.
 
+    Raises:
+        SystemExit: If the selected quantum computer is too small.
     """
     if backend == "sim":
-        yield QDMIBackend.from_device_id("mqt.ddsim.default", custom1=str(num_qubits))
+        simulator = DDSIMBackend(num_qubits=circuit.num_qubits)
+        yield simulator, transpile(circuit, simulator)
         return
     iqm = IQMBackend()
+    if iqm.num_qubits < circuit.num_qubits:
+        msg = f"Selected backend exposes {iqm.num_qubits} qubits, but the circuit needs {circuit.num_qubits}."
+        raise SystemExit(msg)
+    native = transpile(circuit, iqm)
     if iteration_mode:
         with iqm.reservation(max_duration_seconds=900, idle_timeout_seconds=120) as reserved:
-            yield reserved
+            yield reserved, native
     else:
-        yield iqm
+        yield iqm, native
 
 
 def measure_logical_qubits(circuit: QuantumCircuit, num_qubits: int) -> None:

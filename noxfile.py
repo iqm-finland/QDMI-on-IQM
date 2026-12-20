@@ -69,7 +69,7 @@ def live_tests(session: nox.Session) -> None:
     """Run live Python checks against an explicitly selected IQM backend."""
     if not any(os.environ.get(name) for name in ("IQM_TOKEN", "IQM_TOKENS_FILE")):
         session.error("Live tests require IQM credentials")
-    if not any(os.environ.get(name) for name in ("IQM_QUANTUM_COMPUTER", "IQM_QC_ALIAS", "IQM_QC_ID")):
+    if not os.environ.get("IQM_QUANTUM_COMPUTER"):
         session.error("live-tests requires an explicit IQM backend")
     session.posargs.extend(["-m", "live", "-n", "0"])
     mqt.nox.tests(session)

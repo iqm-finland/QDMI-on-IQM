@@ -168,7 +168,7 @@ bool Run_circuit(IQM_QDMI_Device_Session session, const std::string &id,
                  const bool flip) {
   const auto job = Create_job(session);
   Require_success(IQM_QDMI_device_job_set_parameter(
-                      job.get(), IQM_QDMI_DEVICE_JOB_PARAMETER_RESERVATION_ID,
+                      job.get(), QDMI_DEVICE_JOB_PARAMETER_RESERVATIONID,
                       id.size() + 1, id.c_str()),
                   "Set iteration ID");
   std::string circuit = R"({"name":"slurm-reservation","instructions":[)";
@@ -246,8 +246,8 @@ void Run_circuits(IQM_QDMI_Device_Session session, const std::string &scratch) {
   // A malformed status can follow a confirmed creation. Save its ID even then.
   std::array<char, 37> buffer{};
   const int queried = IQM_QDMI_device_job_query_property(
-      owner.get(), QDMI_DEVICE_JOB_PROPERTY_ID, buffer.size(), buffer.data(),
-      nullptr);
+      owner.get(), QDMI_DEVICE_JOB_PROPERTY_RESERVATIONID, buffer.size(),
+      buffer.data(), nullptr);
   const std::string id{buffer.data()};
   if (queried == QDMI_SUCCESS && Canonical_id(id)) {
     ledger << id << '\n';

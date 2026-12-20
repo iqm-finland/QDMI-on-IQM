@@ -57,6 +57,7 @@ exclude_patterns = ["_build", "_static/README.md", ".ipynb_checkpoints", "**/.ip
 
 myst_enable_extensions = [
     "amsmath",
+    "attrs_inline",
     "colon_fence",
     "deflist",
     "dollarmath",
@@ -88,7 +89,7 @@ llms_txt_suppress_unknown_node_warnings = ["abbreviation", "caption"]
 
 intersphinx_mapping = {
     "python": ("https://docs.python.org/3", None),
-    "mqt-core": ("https://mqt.readthedocs.io/projects/core/stable", None),
+    "mqt-core": ("https://mqt.readthedocs.io/projects/core/latest", None),
     "qiskit": ("https://quantum.cloud.ibm.com/docs/api/qiskit", None),
     "numpy": ("https://numpy.org/doc/stable/", None),
     "qiskit-algorithms": ("https://qiskit-community.github.io/qiskit-algorithms", None),

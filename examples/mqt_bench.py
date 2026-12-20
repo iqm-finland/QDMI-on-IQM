@@ -40,7 +40,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from mqt.bench import BenchmarkLevel, get_benchmark
-from mqt.core.plugins.qiskit.backend import QDMIBackend
+from mqt.core.plugins.qiskit import DDSIMBackend
 from qiskit.quantum_info import hellinger_fidelity
 
 from iqm.qdmi.qiskit import IQMBackend
@@ -120,12 +120,6 @@ BENCHMARKS: dict[str, BenchmarkConfig] = {
 }
 
 
-def _build_backend(backend_name: str) -> QDMIBackend:
-    if backend_name == "iqm":
-        return IQMBackend()
-    return QDMIBackend.from_device_id("mqt.ddsim.default")
-
-
 def _describe_result(key: str, counts: dict[str, int], num_qubits: int, shots: int) -> str:
     """Summarize the observed result distribution for the selected benchmark.
 
@@ -195,7 +189,7 @@ def main() -> None:
     )
 
     log.info("Initialising '%s' backend...", args.backend)
-    backend = _build_backend(args.backend)
+    backend = IQMBackend() if args.backend == "iqm" else DDSIMBackend(num_qubits=num_qubits)
     log.info("Backend ready: '%s' | %d qubits", backend.name, backend.num_qubits)
 
     if backend.num_qubits < num_qubits:

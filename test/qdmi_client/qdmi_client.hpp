@@ -51,8 +51,7 @@ public:
   get_iqm_session(const std::string &base_url,
                   const std::optional<std::string> &token = std::nullopt,
                   const std::optional<std::string> &tokens_file = std::nullopt,
-                  const std::optional<std::string> &qc_id = std::nullopt,
-                  const std::optional<std::string> &qc_alias = std::nullopt)
+                  const std::optional<std::string> &backend = std::nullopt)
       -> IQM_QDMI_Device_Session;
 
   QDMIClient() = default;
@@ -101,6 +100,9 @@ public:
                  std::nullopt) const -> IQM_QDMI_Device_Job;
 
   static auto get_job_id(IQM_QDMI_Device_Job job) -> std::string;
+
+  /// Read the provider UUID used to attach circuits to a reservation.
+  static auto get_reservation_id(IQM_QDMI_Device_Job job) -> std::string;
 
   /// Read the histogram for the helper's single-program job.
   [[nodiscard]] static auto get_histogram(IQM_QDMI_Device_Job job)

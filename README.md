@@ -35,19 +35,25 @@ The easiest way to get started is via the Python package, which ships
 pre-compiled binaries for Linux, macOS, and Windows:
 
 ```console
-uv pip install iqm-qdmi          # core library and Python entry points
-uv pip install iqm-qdmi[qiskit]  # adds the Qiskit backend (IQMBackend)
+uv pip install iqm-qdmi
 ```
 
 For C++ projects, integrate the library via CMake's `FetchContent` or install it
 through [Spack](https://iqm-finland.github.io/QDMI-on-IQM/spack_guide.html) on
 HPC clusters.
 
+The
+[SDK guides](https://iqm-finland.github.io/QDMI-on-IQM/index.html#choose-your-sdk)
+show how to install the dependencies for your SDK and select a device with MQT
+Core 4.3.
+
 ## Where to Start
 
 | I want to…                                                        | Guide                                                                           |
 | :---------------------------------------------------------------- | :------------------------------------------------------------------------------ |
-| Run circuits on IQM hardware from **Python / Qiskit**             | [Qiskit Integration](https://iqm-finland.github.io/QDMI-on-IQM/qiskit.html)     |
+| Run a Qiskit circuit                                              | [Qiskit](https://iqm-finland.github.io/QDMI-on-IQM/qiskit.html)                 |
+| Execute a PennyLane QNode                                         | [PennyLane](https://iqm-finland.github.io/QDMI-on-IQM/pennylane.html)           |
+| Sample a CUDA-Q kernel                                            | [CUDA-Q](https://iqm-finland.github.io/QDMI-on-IQM/cudaq.html)                  |
 | Walk through end-to-end workloads (benchmarks, quantum chemistry) | [Examples](https://iqm-finland.github.io/QDMI-on-IQM/examples.html)             |
 | Integrate the **C++ library** directly                            | [Usage Guide](https://iqm-finland.github.io/QDMI-on-IQM/usage.html)             |
 | Install via **Spack** on an HPC cluster                           | [Spack Guide](https://iqm-finland.github.io/QDMI-on-IQM/spack_guide.html)       |

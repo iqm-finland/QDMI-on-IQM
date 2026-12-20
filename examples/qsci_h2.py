@@ -44,7 +44,6 @@ from typing import TYPE_CHECKING, cast
 import numpy as np
 import scipy.linalg as sla
 from pyscf import ao2mo, gto, scf
-from qiskit.compiler import transpile
 from qiskit_algorithms.minimum_eigensolvers.vqe import VQE
 from qiskit_algorithms.optimizers.l_bfgs_b import L_BFGS_B
 from qiskit_nature.second_q.circuit.library import UCCSD, HartreeFock
@@ -60,7 +59,7 @@ from showcase_backend import (
 )
 
 if TYPE_CHECKING:
-    from mqt.core.plugins.qiskit.backend import QDMIBackend
+    from mqt.core.plugins.qiskit import QDMIBackend
     from qiskit import QuantumCircuit
     from qiskit.quantum_info import SparsePauliOp
 
@@ -127,11 +126,9 @@ def main() -> None:
     log.info("Initialising '%s' backend...", args.backend)
     counts = None
     try:
-        with showcase_backend(
-            args.backend, num_qubits=ansatz.num_qubits, iteration_mode=args.iteration_mode
-        ) as backend:
+        with showcase_backend(args.backend, ansatz, iteration_mode=args.iteration_mode) as (backend, native):
             log.info("Backend ready: '%s' | %d qubits", backend.name, backend.num_qubits)
-            counts = _optimize_and_sample(backend, ansatz, observable, shots=args.shots, maxiter=args.maxiter)
+            counts = _optimize_and_sample(backend, native, observable, shots=args.shots, maxiter=args.maxiter)
     finally:
         if counts is not None:
             log.info("Running QSCI post-processing (cutoff=%d)...", args.cutoff)
@@ -156,12 +153,6 @@ def main() -> None:
 def _optimize_and_sample(
     backend: QDMIBackend, ansatz: QuantumCircuit, observable: SparsePauliOp, *, shots: int, maxiter: int
 ) -> dict[str, int]:
-    logical_qubits = ansatz.num_qubits
-    if backend.num_qubits < logical_qubits:
-        sys.exit(f"Selected backend exposes {backend.num_qubits} qubits, but the QSCI example needs {logical_qubits}.")
-
-    log.info("Transpiling UCCSD ansatz for '%s'...", backend.name)
-    ansatz = transpile(ansatz, backend=backend)
     log.info(
         "Transpiled ansatz: %d qubits, %d gates, depth %d",
         ansatz.num_qubits,
@@ -184,7 +175,7 @@ def _optimize_and_sample(
 
     log.info("Assigning optimal parameters and adding measurements to ansatz...")
     ansatz.assign_parameters(optimal_parameters, inplace=True)
-    measure_logical_qubits(ansatz, logical_qubits)
+    measure_logical_qubits(ansatz, observable.num_qubits)
 
     log.info("Submitting sampling job to '%s' (%d shots)...", backend.name, shots)
     sampler = backend.sampler(default_shots=shots)
