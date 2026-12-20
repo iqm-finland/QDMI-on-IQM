@@ -217,14 +217,16 @@ print("Counts:", counts)
 
 ## Querying the Device Directly
 
-Open a session with {py:func}`iqm.qdmi.open_device` and query the device.
+Open a session with {py:func}`iqm.qdmi.open_device` or
+[reuse an open device](configuration.md#reuse-a-session) to query its
+properties.
 
 ```{code-cell} ipython3
 :tags: [skip-execution]
 
 from iqm.qdmi import open_device
 
-device = open_device(token="…", backend="emerald")
+device = open_device("iqm.emerald.mock")
 print(device.status())
 print(device.supported_program_formats())
 ```

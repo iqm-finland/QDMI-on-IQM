@@ -38,8 +38,9 @@ from qiskit.circuit import QuantumCircuit
 backend = IQMBackend(device_id="iqm.emerald.mock")
 ```
 
-To reuse an open device, pass `IQMBackend(device=device)` without session
-overrides. Otherwise, each backend opens its own session.
+To [reuse an open device](configuration.md#reuse-a-session), pass
+`IQMBackend(device=device)` without session overrides. Otherwise, each backend
+opens its own session.
 
 Use `IQMBackend()` for the configurable `iqm.default` connection. For example,
 `IQMBackend(backend="emerald:mock")` selects a quantum computer by alias. You

@@ -46,33 +46,29 @@ allocation before submitting. See the
 [IQM catalogue](device_catalog.md#device-catalogue) for other hardware and mock
 IDs.
 
-To select a calibration with the standard CUDA-Q wheel, pass its UUID as a
-string when you open the session.
+With the standard wheel, pass an
+[open IQM device](configuration.md#reuse-a-session) to `set_target`. For
+example, to run during a reserved timeslot with a specific calibration, supply
+its UUID as `calibration_id`.
 
 ```python
-from iqm.qdmi.constants import SessionParameter
+from iqm.qdmi import job_parameters, open_device
 
-set_target(
-    "iqm.emerald",
-    session_parameters={
-        "custom_parameters": {SessionParameter.CALIBRATION_SET_ID: calibration_id},
-    },
-)
+device = open_device("iqm.emerald", calibration_set_id=calibration_id)
+parameters = job_parameters(run_request_options={"use_timeslot": True})
+set_target(device, job_parameters=parameters)
 ```
 
-Leave out the override to let the device select a calibration. To request a
-reserved timeslot, pass `job_custom1='{"use_timeslot":true}'` to `set_target`.
-This argument takes [IQM run-request options](usage.md#submitting-jobs) as a
-JSON string.
+Omit `calibration_set_id` to use the default calibration. Omit `use_timeslot`
+unless you have a reservation. The native target accepts the same
+[run-request options](usage.md#submitting-jobs) with a device ID, for example
+`set_target("iqm.emerald", job_parameters=parameters)`. To pin a calibration on
+the native target, set it in the device manifest.
 
 ## Set a request timeout
 
-With the standard CUDA-Q wheel, you can limit each request to 30 seconds.
-
-```python
-set_target("iqm.emerald.mock", session_parameters={"request_timeout_ms": 30_000})
-```
-
-With the native QDMI target, set the timeout in the device manifest. See
-[CUDA-Q in MQT Core](https://mqt.readthedocs.io/projects/core/latest/qdmi/cudaq.html#set-session-and-job-parameters)
-for session and job parameters.
+With the standard wheel, set `request_timeout_ms` when you
+[open the device](configuration.md#reuse-a-session) or pass it in
+[`session_parameters`](https://mqt.readthedocs.io/projects/core/latest/qdmi/cudaq.html#set-session-and-job-parameters)
+when selecting a device by ID. The native target reads the timeout from the
+device manifest.

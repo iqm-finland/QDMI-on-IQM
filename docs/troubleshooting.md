@@ -2,11 +2,16 @@
 
 ## I can't find the device
 
-[Check the installation](installation.md#check-the-installation) in the
-environment where you run your application. If `iqm-qdmi --catalog_path` finds
-the manifest but MQT Core omits the ID, check for
+[Check the installation](installation.md#check-the-installation) in the Python
+environment where you run your application. Compare the path from
+`iqm-qdmi --catalog_path` with the entry for `iqm-qdmi` in
+[MQT Core's list of installed manifests](https://mqt.readthedocs.io/projects/core/latest/qdmi/configuration.html#installed-device-manifests).
+
+If the paths differ, run `python -m iqm.qdmi --catalog_path` with the
+interpreter you use for your application. If the package is missing, install it
+in that environment. If the paths match but the device ID is missing, check for
 [configuration overrides](https://mqt.readthedocs.io/projects/core/latest/qdmi/configuration.html#discovery-and-precedence).
-Start a new process after changing configuration.
+Start a new process after changing the configuration.
 
 ## I can't open a session
 

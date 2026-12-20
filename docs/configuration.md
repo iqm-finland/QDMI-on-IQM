@@ -43,7 +43,26 @@ alone to exclude certificates trusted by another store.
 
 ## Session configuration
 
-Use separate device sessions for concurrent requests.
+### Reuse a session
+
+[Authenticate](#authentication-methods) before opening the Emerald mock. The
+timeout applies to each HTTP request. The
+[run-request options](usage.md#submitting-jobs) below request two active reset
+cycles per execution.
+
+```python
+from iqm.qdmi import job_parameters, open_device
+
+device = open_device("iqm.emerald.mock", request_timeout_ms=30_000)
+parameters = job_parameters(run_request_options={"active_reset_cycles": 2})
+```
+
+You can
+[reuse `device` and `parameters`](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#reuse-a-device-across-sdks)
+with MQT Core's generic Qiskit and PennyLane adapters and the standard CUDA-Q
+wheel. Use separate sessions for concurrent requests.
+
+### Native session parameters
 
 The internal `QDMIClient` test helper configures a device session as shown
 below. It calls the IQM QDMI Device interface directly and is not part of the
@@ -73,8 +92,8 @@ parameters for the session:
   Optional positive `uint64_t` duration in milliseconds applied to every HTTP
   request made by the session. If not set, each request uses the default
   one-hour timeout. The Python adapters accept the same duration as
-  `request_timeout_ms`. With CUDA-Q, pass it in
-  [MQT Core’s session settings](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#set-session-parameters).
+  `request_timeout_ms`. When you select a device by ID in a generic adapter, use
+  [MQT Core's session settings](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#set-session-parameters).
 - **Calibration Set ID**
   (`IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID`): Optional
   null-terminated canonical UUID string (lowercase hexadecimal). Set it before

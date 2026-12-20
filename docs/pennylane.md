@@ -53,6 +53,10 @@ Pass [IQM run-request options](usage.md#submitting-jobs) when creating the
 device. For example, add `run_request_options={"active_reset_cycles": 2}` to
 request two reset cycles for each execution.
 
+The IQM plugin opens a new session. To
+[reuse an open device](configuration.md#reuse-a-session), use MQT Core's generic
+`QDMIDevice`.
+
 ## Run a QNode
 
 ```{code-cell} ipython3
