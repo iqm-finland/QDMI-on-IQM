@@ -15,11 +15,7 @@ Welcome to the end-to-end tutorial. This guide walks you step by step through
 driving real quantum workloads on IQM systems using QDMI-on-IQM and the packaged
 {py:class}`~iqm.qdmi.qiskit.IQMBackend`.
 
-Whether you want to estimate molecular ground-state energies with [QSCI][qsci],
-benchmark hardware with [MQT Bench][mqt-bench], or discover which IQM quantum
-computer to target in the first place, the example scripts in this repository
-provide a practical starting point. This tutorial focuses on three application
-areas:
+The examples cover three tasks:
 
 - **Quantum chemistry:** using [QSCI][qsci] and [Qiskit Nature][qiskit-nature]
   to estimate the ground-state energy of an H2 molecule.
@@ -61,8 +57,9 @@ in the Usage Guide. Its
 [session configuration example](usage.md#session-configuration) is taken from
 the internal C++ test helper; it is not an installed client API.
 
-With `--backend sim`, the examples use MQT Core's `DDSIMBackend`. The simulator
-target matches the benchmark size or the number of qubits in the QSCI ansatz.
+With `--backend sim`, the examples run locally on MQT Core's DDSIM. The
+benchmark and QSCI examples size the simulator to fit the circuit. Discovery
+queries the default simulator instead.
 
 You can either run the full suite of examples using the dedicated `nox` session
 or individually execute the scripts from the command line. For cluster jobs, see
@@ -180,57 +177,47 @@ authentication before running the script.
 
 ## Discovering and Selecting Backends
 
-`examples/discover_backends.py` lists the quantum computers on an IQM Server and
-selects the largest meeting `--min-qubits`. It reports status, qubit count,
-T1/T2, and two-qubit gate fidelity through MQT Core 4's public
-`mqt.core.qdmi.Device` API. Status and calibration data are informational;
-selection uses only qubit count, with inventory order breaking ties. The script
-queries properties without submitting jobs.
+`examples/discover_backends.py` selects the largest quantum computer with at
+least `--min-qubits` qubits (default 5). Ties go to the first computer in the
+IQM Server inventory. The script skips computers whose qubit count it cannot
+read. It exits with an error if none qualifies.
+
+Try it offline without Qiskit or IQM credentials:
+
+```{code-cell} ipython3
+!../examples/discover_backends.py --backend sim --min-qubits 5
+```
+
+For IQM, set `IQM_TOKEN` or `IQM_TOKENS_FILE` and run:
+
+```console
+uv run --script examples/discover_backends.py --min-qubits 5
+```
+
+The [installed catalogue](usage.md#using-the-device-with-mqt-core) lists
+configured devices. The script gets the server's current inventory from
+`/api/v1/quantum-computers` and calls `iqm.qdmi.open_device(backend=...)` with
+each ID. This overrides `IQM_QUANTUM_COMPUTER` for that session. The script
+reports status, connectivity, T1/T2 times and two-qubit gate fidelity when
+available. These properties do not affect selection. No jobs are submitted.
+
+`--base-url` overrides `IQM_SERVER_URL`, then `IQM_BASE_URL`, then Resonance.
+Use an HTTP or HTTPS URL without embedded credentials, query or fragment. The
+inventory request rejects redirects. Both clients use a 30-second request
+timeout and honor `CURL_CA_BUNDLE` or `SSL_CERT_FILE` for a private CA.
+
+Prefer environment credentials to `--token`, which can appear in process
+listings. An explicit `--token` or `--tokens-file` overrides the environment.
+The inventory request reads the file's current `access_token` without refreshing
+it. Bearer tokens require HTTPS. Local tests may use loopback HTTP when
+`HTTP_PROXY` and `ALL_PROXY` are unset or empty, including their lowercase
+forms.
 
 ```{literalinclude} ../examples/discover_backends.py
 :language: python
 :caption: examples/discover_backends.py
 :start-after: "# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception"
 ```
-
-Set `IQM_TOKEN` or `IQM_TOKENS_FILE`, then run. Prefer these environment
-variables over `--token`, which may appear in process listings. Bearer tokens
-require an HTTPS endpoint; loopback HTTP is allowed for local testing. For
-token-authenticated loopback HTTP, the script conservatively rejects any
-nonempty `http_proxy`, `HTTP_PROXY`, `all_proxy`, or `ALL_PROXY` environment
-variable. It does not account for `NO_PROXY`, so it may reject a connection that
-libcurl would send directly.
-
-```console
-uv run --script examples/discover_backends.py --min-qubits 5
-```
-
-`--base-url` overrides `IQM_SERVER_URL`, then `IQM_BASE_URL`, then the Resonance
-endpoint. Explicit authentication options override environment credentials;
-configure only one authentication source. Do not embed credentials in the server
-URL; use `--token` or `--tokens-file` instead. The URL must use HTTP or HTTPS
-and must not include a query string or fragment. Authentication values must be
-nonempty, and the inventory endpoint must not redirect. The script skips
-computers whose properties cannot be queried and exits with an error if none
-meets the constraint. The separate REST inventory request reads the current
-access token from a tokens file; it does not refresh an expired token. The
-inventory request also uses `CURL_CA_BUNDLE` or `SSL_CERT_FILE` for a private
-CA, and uses the system CA bundle on Linux when neither is set. These settings
-take precedence over the Requests-specific `REQUESTS_CA_BUNDLE`.
-
-Exercise the local DDSIM simulator without contacting an IQM Server:
-
-```{code-cell} ipython3
-!../examples/discover_backends.py --backend sim --min-qubits 5
-```
-
-:::{note}
-MQT Core's registry discovers registered device definitions, not the quantum
-computers behind an IQM Server. This example uses `api/v1/quantum-computers` for
-that inventory, then `builtin_driver.open_device` to open fresh sessions by
-quantum computer ID. Using IDs avoids an ambient `IQM_QC_ID` overriding
-discovery.
-:::
 
 [deutsch-jozsa]: https://en.wikipedia.org/wiki/Deutsch%E2%80%93Jozsa_algorithm
 [ghz-state]: https://en.wikipedia.org/wiki/Greenberger%E2%80%93Horne%E2%80%93Zeilinger_state
