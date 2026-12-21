@@ -3146,6 +3146,7 @@ TEST_F(DeviceIntegrationMockTest, ConditionalResetUsesCalibratedQubits) {
   const auto operations = client.get_operation_map();
   EXPECT_FALSE(operations.contains("cc_prx"));
   EXPECT_FALSE(operations.contains("reset_wait"));
+  EXPECT_FALSE(operations.contains("measure_fidelity"));
   auto *const reset = operations.at("reset");
   EXPECT_EQ(client.get_operation_operands_num(reset), 1U);
   const auto sites = client.get_sites();

@@ -622,10 +622,13 @@ int Process_calibrated_gates(IQM_QDMI_Device_Session session) {
   session->operations_map_.reserve(gates.size() + 1);
   std::vector<std::vector<IQM_QDMI_Site>> feedback_loci;
   for (const auto &[gate_name, gate_details] : gates.items()) {
-    if ((gate_name == "cc_prx" && gates.contains("reset")) ||
-        gate_name == "reset_wait" || gate_name == "measure_fidelity") {
-      LOG_DEBUG("Skipping unsupported gate: " + gate_name);
-      continue; // Skip unsupported gates
+    if (gate_name == "reset_wait" || gate_name == "measure_fidelity") {
+      continue;
+    }
+    // Only the reset fallback needs cc_prx placements. Feedback instructions
+    // are handled in the circuit payload, outside the ordinary gate list.
+    if (gate_name == "cc_prx" && gates.contains("reset")) {
+      continue;
     }
     LOG_DEBUG("Processing gate: " + gate_name);
 
