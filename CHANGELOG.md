@@ -60,6 +60,8 @@ releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Validate native IQM JSON classical feedback references before submission
+  ([#413]) ([**@burgholzer**])
 - 🐛 Reject site and operation queries on uninitialized sessions or with foreign
   handles. Report operation query failures through QDMI status codes ([#367])
   ([**@marcelwa**])
@@ -442,6 +444,7 @@ Compatible with QDMI `v1.3.0`.
 [1.0.0]: https://github.com/iqm-finland/QDMI-on-IQM/compare/...v1.0.0
 
 <!-- PR links (sorted by PR number in descending order) -->
+[#413]: https://github.com/iqm-finland/QDMI-on-IQM/pull/413
 
 [#409]: https://github.com/iqm-finland/QDMI-on-IQM/pull/409
 [#403]: https://github.com/iqm-finland/QDMI-on-IQM/pull/403
