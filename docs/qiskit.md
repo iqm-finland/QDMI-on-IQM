@@ -159,6 +159,40 @@ Pass `None` or `{}` to use server defaults. To use a reserved timeslot, pass
 [Submitting jobs](usage.md#submitting-jobs) for the available fields and
 restrictions. Values must be JSON-compatible and numbers must be finite.
 
+For example, configure a custom dynamical decoupling (DD) strategy, two active
+reset cycles before execution, and a circuit duration limit relative to the
+shortest relevant T2. On resonator-based devices, also choose the MOVE
+validation and frame tracking modes.
+
+```{code-cell} ipython3
+:tags: [skip-execution]
+
+options = {
+    "dd_mode": "enabled",
+    "dd_strategy": {
+        "merge_contiguous_waits": True,
+        "skip_leading_wait": True,
+        "skip_trailing_wait": True,
+        "gate_sequences": [[9, "XYXYYXYX", "asap"], [5, "XYXY", "asap"], [2, "XX", "center"]],
+    },
+    "active_reset_cycles": 2,
+    "max_circuit_duration_over_t2": 1.0,
+    "move_gate_validation": "strict",
+    "move_gate_frame_tracking": "full",
+}
+compiled = backend.compile(qc)
+result = backend.run([compiled, compiled], shots=128, run_request_options=options).result()
+```
+
+All circuits in a batch share the options. IQM validates and applies them during
+server-side compilation. See the IQM
+[`PostJobsRequest` model](https://docs.iqm.tech/iqm-station-control-client/api/iqm.station_control.interface.models.circuit.PostJobsRequest.html)
+and
+[`DDStrategy`](https://docs.iqm.tech/iqm-station-control-client/api/iqm.station_control.interface.models.circuit.DDStrategy.html)
+for supported fields and values. MOVE settings are relevant only when circuits
+use MOVE gates. Select reset, duration, and DD settings appropriate to the
+device and experiment.
+
 For sampling, pass the mapping as
 `backend.sampler(run_options={"run_request_options": options})`. For estimation,
 configure it with `backend.set_options(...)` before creating the estimator. For
