@@ -1211,21 +1211,19 @@ TEST_F(DeviceJobMockTest, TimelineUsesLatestServerSnapshotWithoutPolling) {
 }
 
 TEST_F(DeviceJobMockTest, CircuitCompilationMetadataDoesNotPoll) {
-  constexpr auto property =
-      IQM_QDMI_DEVICE_JOB_PROPERTY_COMPILATION_CALIBRATION_SET_ID;
+  constexpr auto property = IQM_QDMI_DEVICE_JOB_PROPERTY_CALIBRATION_SET_ID;
   constexpr auto errors = IQM_QDMI_DEVICE_JOB_PROPERTY_ERROR_MESSAGES;
-  EXPECT_EQ(
-      IQM_QDMI_device_job_query_property(job, property, 0, nullptr, nullptr),
-      QDMI_ERROR_NOTSUPPORTED);
   EXPECT_EQ(
       IQM_QDMI_device_job_query_property(job, errors, 0, nullptr, nullptr),
       QDMI_ERROR_NOTSUPPORTED);
   http_stub.queue_post(200, R"({"id":"job-123"})");
   ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
   ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
-  EXPECT_EQ(
-      IQM_QDMI_device_job_query_property(job, property, 0, nullptr, nullptr),
-      QDMI_ERROR_NOTSUPPORTED);
+  std::array<char, 37> id{};
+  EXPECT_EQ(IQM_QDMI_device_job_query_property(job, property, id.size(),
+                                               id.data(), nullptr),
+            QDMI_SUCCESS);
+  EXPECT_STREQ(id.data(), "f0fb4be5-e913-4a04-8c94-18d1bd842def");
   http_stub.queue_get(200, R"({"status":"compiled","compilation":{
     "calibration_set_id":"acefa3ca-57bd-4caa-a33e-9672d6e5eb63"}})");
   QDMI_Job_Status status{};
@@ -1235,16 +1233,10 @@ TEST_F(DeviceJobMockTest, CircuitCompilationMetadataDoesNotPoll) {
   ASSERT_EQ(IQM_QDMI_device_job_check(job, &status), QDMI_SUCCESS);
   EXPECT_EQ(status, QDMI_JOB_STATUS_FAILED);
   const auto requests = http_stub.get_urls().size();
-  std::array<char, 37> id{};
   EXPECT_EQ(IQM_QDMI_device_job_query_property(job, property, id.size(),
                                                id.data(), nullptr),
             QDMI_SUCCESS);
   EXPECT_STREQ(id.data(), "acefa3ca-57bd-4caa-a33e-9672d6e5eb63");
-  EXPECT_EQ(IQM_QDMI_device_job_query_property(
-                job, IQM_QDMI_DEVICE_JOB_PROPERTY_CALIBRATION_SET_ID, id.size(),
-                id.data(), nullptr),
-            QDMI_SUCCESS);
-  EXPECT_STREQ(id.data(), "f0fb4be5-e913-4a04-8c94-18d1bd842def");
   size_t size = 0;
   ASSERT_EQ(IQM_QDMI_device_job_query_property(job, errors, 0, nullptr, &size),
             QDMI_SUCCESS);
@@ -1285,11 +1277,6 @@ TEST_F(DeviceJobMockTest, RetrieveExistingJobById) {
             QDMI_SUCCESS);
   EXPECT_STREQ(id.c_str(), "job-123");
 
-  EXPECT_EQ(IQM_QDMI_device_job_query_property(retrieved_job,
-                                               QDMI_DEVICE_JOB_PROPERTY_CUSTOM1,
-                                               0, nullptr, &id_size),
-            QDMI_ERROR_NOTSUPPORTED);
-
   size_t timeline_size = 0;
   EXPECT_EQ(IQM_QDMI_device_job_query_property(
                 retrieved_job, IQM_QDMI_DEVICE_JOB_PROPERTY_TIMELINE, 0,
@@ -1299,8 +1286,7 @@ TEST_F(DeviceJobMockTest, RetrieveExistingJobById) {
 
   std::array<char, 37> compilation_id{};
   EXPECT_EQ(IQM_QDMI_device_job_query_property(
-                retrieved_job,
-                IQM_QDMI_DEVICE_JOB_PROPERTY_COMPILATION_CALIBRATION_SET_ID,
+                retrieved_job, IQM_QDMI_DEVICE_JOB_PROPERTY_CALIBRATION_SET_ID,
                 compilation_id.size(), compilation_id.data(), nullptr),
             QDMI_SUCCESS);
   EXPECT_STREQ(compilation_id.data(), "acefa3ca-57bd-4caa-a33e-9672d6e5eb63");
@@ -1341,6 +1327,11 @@ TEST_F(DeviceJobMockTest, RetrievedQueuedJobReportsFreshQueuePosition) {
                 session, "job-123", &retrieved_job),
             QDMI_SUCCESS);
 
+  size_t size = 0;
+  EXPECT_EQ(IQM_QDMI_device_job_query_property(
+                retrieved_job, IQM_QDMI_DEVICE_JOB_PROPERTY_CALIBRATION_SET_ID,
+                0, nullptr, &size),
+            QDMI_ERROR_NOTSUPPORTED);
   http_stub.queue_get(
       200,
       R"({"id":"job-123","status":"waiting","type":"circuit","queue_position":4})");

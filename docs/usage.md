@@ -79,8 +79,9 @@ that ID before compiling and running circuits against the new set.
 
 Each local circuit job uses the session calibration for submission. Query
 `IQM_QDMI_DEVICE_JOB_PROPERTY_CALIBRATION_SET_ID` for this null-terminated UUID
-string. This property is unavailable for retrieved remote jobs, whose original
-calibration is not inferred from the retrieval session.
+string. Once the server reports the calibration used for compilation, the job
+returns that UUID. A retrieved job only reports the UUID from the server. Its
+current session can use a different calibration.
 
 ## Querying Device Information
 
@@ -206,19 +207,11 @@ submitted or retrieved job, it returns `QDMI_ERROR_NOTSUPPORTED` if the server
 has yet to provide a timeline. A later status check can supply one. An empty
 array (`[]`) is a valid snapshot.
 
-The following circuit job properties expose metadata returned in the server's
-status response. They are also available on retrieved jobs.
-
-- `IQM_QDMI_DEVICE_JOB_PROPERTY_COMPILATION_CALIBRATION_SET_ID` is the UUID
-  reported by the server's compilation metadata.
-- `IQM_QDMI_DEVICE_JOB_PROPERTY_ERROR_MESSAGES` is a JSON array of error
-  messages. Messages containing the request's bearer token are redacted.
-
-These NUL-terminated strings are cached on the job handle. A query returns
-`QDMI_ERROR_NOTSUPPORTED` until the corresponding metadata is available. Use a
-status check to update the cached metadata.
-`IQM_QDMI_DEVICE_JOB_PROPERTY_CALIBRATION_SET_ID` continues to refer to the
-calibration of the session that created the job.
+Use `IQM_QDMI_DEVICE_JOB_PROPERTY_ERROR_MESSAGES` to read the server's error
+messages as a NUL-terminated JSON array. Messages containing the request's
+bearer token are redacted. A status check updates the cached messages and
+compilation calibration, including for retrieved jobs. Unavailable metadata
+returns `QDMI_ERROR_NOTSUPPORTED`.
 
 The QDMI device currently supports the following program formats:
 

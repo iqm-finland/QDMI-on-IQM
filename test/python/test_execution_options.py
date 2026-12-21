@@ -161,16 +161,13 @@ def test_job_metadata_after_retrieval(offline_backend: IQMBackend) -> None:
     circuit = QuantumCircuit(1, 1)
     circuit.measure(0, 0)
     job = submit_program(offline_backend.compile(circuit), target=offline_backend.device)
-    assert job.query_custom_property(JobProperty.COMPILATION_CALIBRATION_SET_ID, str) is None
+    assert job.query_custom_property(JobProperty.CALIBRATION_SET_ID, str) == offline_backend.calibration_set_id
     assert job.query_custom_property(JobProperty.ERROR_MESSAGES, str) is None
     assert job.wait()
     assert job.check() == Job.Status.FAILED
     reopened = offline_backend.device.retrieve_job_by_id(job.id)
-    assert reopened.query_custom_property(JobProperty.CALIBRATION_SET_ID, str) is None
     for handle in (job, reopened):
-        assert handle.query_custom_property(JobProperty.COMPILATION_CALIBRATION_SET_ID, str) == (
-            offline_backend.calibration_set_id
-        )
+        assert handle.query_custom_property(JobProperty.CALIBRATION_SET_ID, str) == (offline_backend.calibration_set_id)
         messages = handle.query_custom_property(JobProperty.ERROR_MESSAGES, str)
         assert messages is not None
         assert json.loads(messages) == ["[redacted]", "A diagnostic\nmessage"]

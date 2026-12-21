@@ -12,8 +12,9 @@ releases may include breaking changes.
 
 ### Added
 
-- ✨ Retrieve the server-reported compilation calibration UUID and redacted
-  error messages from circuit jobs ([#412]) ([**@burgholzer**])
+- ✨ Retrieve the calibration set used to compile a circuit job after reopening
+  it by ID ([#412]) ([**@burgholzer**])
+- ✨ Read redacted server errors from circuit jobs ([#412]) ([**@burgholzer**])
 - ✨ Select IQM devices by catalogue ID in PennyLane or reuse an open IQM
   session with `device=` ([#409]) ([**@burgholzer**])
 - 📦 Install CUDA-Q with `iqm-qdmi[cudaq]` or use `iqm-qdmi[mqt-core]` for

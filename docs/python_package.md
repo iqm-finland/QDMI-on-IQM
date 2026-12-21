@@ -163,17 +163,17 @@ reopened with `device.retrieve_job_by_id(job_id)`.
 :tags: [skip-execution]
 
 job.check()
-calibration = job.query_custom_property(JobProperty.COMPILATION_CALIBRATION_SET_ID, str)
+calibration = job.query_custom_property(JobProperty.CALIBRATION_SET_ID, str)
 errors = job.query_custom_property(JobProperty.ERROR_MESSAGES, str)
 print(calibration)
 if errors is not None:
     print(json.loads(errors))
 ```
 
-Both queries return cached metadata and return `None` if it is unavailable. The
-original session calibration is accessible as `JobProperty.CALIBRATION_SET_ID`
-on newly submitted jobs. Messages containing the request's bearer token are
-redacted.
+Both queries use cached metadata. Until IQM reports the compilation UUID, a
+local job returns its session pin and a reopened job returns `None`. The current
+device calibration is available through `DeviceProperty.CALIBRATION_SET_ID`.
+Messages containing the request's bearer token are redacted.
 
 ### Queue Length and Queue Position
 
