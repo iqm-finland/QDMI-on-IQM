@@ -12,8 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
-- ✨ Report which qubits can react to a measurement through native IQM feedback
-  ([#419]) ([**@burgholzer**])
+- ✨ Report the drive sample period and calibrated feedback routes ([#419])
+  ([**@burgholzer**])
 - ✨ Report in-circuit reset on qubits calibrated for conditional reset ([#415])
   ([**@burgholzer**])
 - ✨ Expose single-qubit delay with a duration parameter in QDMI operation

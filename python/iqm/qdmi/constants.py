@@ -44,7 +44,7 @@ class DeviceProperty:
     #: Calibration set UUID used by the session.
     CALIBRATION_SET_ID: Final = CustomProperty.CUSTOM1
 
-    #: Native branching support and directed feedback routes as JSON.
+    #: Drive sample period, branching support and directed feedback routes as JSON.
     PAYLOAD_CAPABILITIES: Final = CustomProperty.CUSTOM3
 
 

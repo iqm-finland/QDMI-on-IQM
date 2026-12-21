@@ -130,7 +130,7 @@ struct IQM_QDMI_Device_Session_impl_d {
   /// Calibration set id
   std::string calibration_set_id_;
 
-  /// Fetch station wiring only when a client requests feedback metadata.
+  /// Fetch station data only when a client requests payload capabilities.
   struct Feedback {
     std::once_flag discovery;
     std::set<size_t> measured;
@@ -861,48 +861,45 @@ int Process_calibration_metrics(IQM_QDMI_Device_Session session) {
   return QDMI_SUCCESS;
 }
 
-/// Join the probe lines of calibrated measurements to the readout channels
-/// accepted by each calibrated conditional drive. CZ edges play no role.
-std::string Feedback_capabilities(IQM_QDMI_Device_Session session) try {
-  nlohmann::json metadata = {
-      {"schema", "mqt.payload-capabilities.v1"},
-      {"capabilities", nlohmann::json::array()},
-      {"feedback_routes", nlohmann::json::array()},
-  };
+/// One device tick is a sample on every qubit drive. Trigger clocks and
+/// instruction granularity do not determine the sample period.
+std::optional<double> Drive_period(IQM_QDMI_Device_Session session,
+                                   const nlohmann::json &channels) try {
+  double rate = 0.;
+  for (size_t i = 0; i < session->num_qubits_; ++i) {
+    const auto &drive =
+        channels.at(session->sites_ptr_[i]->name_ + "__drive.awg");
+    const auto sample = drive.at("sampling_rate").get<double>();
+    if (!(sample > 0.) || (i != 0 && sample != rate)) {
+      return std::nullopt;
+    }
+    rate = sample;
+  }
+  if (rate > 0. && std::isfinite(1. / rate)) {
+    return 1. / rate;
+  }
+  return std::nullopt;
+} catch (const nlohmann::json::exception &) {
+  return std::nullopt;
+}
+
+/// Join calibrated measurements to the readout channels of conditional drives.
+std::optional<std::set<std::pair<size_t, size_t>>>
+Feedback_routes(IQM_QDMI_Device_Session session, const nlohmann::json &channels,
+                const nlohmann::json &design) try {
   const auto &drives = session->feedback_->drives;
   const auto &measured = session->feedback_->measured;
-  if (drives.empty() || measured.empty()) {
-    return metadata.dump();
-  }
-
-  const auto artifact = [session](iqm::API_ENDPOINT endpoint) {
-    const auto url =
-        session->api_config_->url(endpoint, session->quantum_computer_alias_);
-    const auto response = iqm::http::Get(
-        url, session->token_manager_->get_bearer_token(),
-        *session->connection_pool_, session->request_timeout_,
-        &session->rate_limit_, iqm::http::ERROR_LOG_POLICY::LOG_AS_DEBUG);
-    if (iqm::http::Handle_response(response) != QDMI_SUCCESS) {
-      return nlohmann::json{};
-    }
-    return nlohmann::json::parse(response.text);
-  };
-  const auto channels = artifact(iqm::API_ENDPOINT::GET_CHANNEL_PROPERTIES);
-  if (!channels.is_object()) {
-    return {};
-  }
-  const auto design = artifact(iqm::API_ENDPOINT::GET_CHIP_DESIGN_RECORDS);
   const auto &lines =
       design.at(0).at("content").at("components").at("probe_line");
   if (!lines.is_array()) {
-    return {};
+    return std::nullopt;
   }
   std::unordered_map<std::string, std::vector<size_t>> sources;
   for (const auto &line : lines) {
     const auto [source, inserted] =
         sources.try_emplace(line.at("name").get<std::string>() + "__readout");
     if (!inserted) {
-      return {};
+      return std::nullopt;
     }
     for (const auto &name :
          line.at("connections").get_ref<const nlohmann::json::array_t &>()) {
@@ -923,15 +920,54 @@ std::string Feedback_capabilities(IQM_QDMI_Device_Session session) try {
          inputs.get_ref<const nlohmann::json::array_t &>()) {
       const auto line = sources.find(input.get_ref<const std::string &>());
       if (line == sources.end()) {
-        return {};
+        return std::nullopt;
       }
       for (const auto source : line->second) {
         routes.emplace(source, drive);
       }
     }
   }
-  if (!routes.empty()) {
-    metadata["feedback_routes"] = routes;
+  return routes;
+} catch (const nlohmann::json::exception &) {
+  return std::nullopt;
+}
+
+std::string Payload_capabilities(IQM_QDMI_Device_Session session) {
+  const auto artifact = [session](iqm::API_ENDPOINT endpoint) {
+    const auto url =
+        session->api_config_->url(endpoint, session->quantum_computer_alias_);
+    const auto response = iqm::http::Get(
+        url, session->token_manager_->get_bearer_token(),
+        *session->connection_pool_, session->request_timeout_,
+        &session->rate_limit_, iqm::http::ERROR_LOG_POLICY::LOG_AS_DEBUG);
+    if (iqm::http::Handle_response(response) != QDMI_SUCCESS) {
+      return nlohmann::json{};
+    }
+    return nlohmann::json::parse(response.text, nullptr, false);
+  };
+  const auto channels = artifact(iqm::API_ENDPOINT::GET_CHANNEL_PROPERTIES);
+  nlohmann::json metadata = {
+      {"schema", "mqt.payload-capabilities.v1"},
+      {"capabilities", nlohmann::json::array()},
+  };
+  if (auto dt = Drive_period(session, channels)) {
+    metadata["dt"] = *dt;
+  }
+  if (session->feedback_->drives.empty() ||
+      session->feedback_->measured.empty()) {
+    metadata["feedback_routes"] = nlohmann::json::array();
+    return metadata.dump();
+  }
+  if (!channels.is_object()) {
+    return {};
+  }
+  const auto routes = Feedback_routes(
+      session, channels, artifact(iqm::API_ENDPOINT::GET_CHIP_DESIGN_RECORDS));
+  if (!routes) {
+    return metadata.contains("dt") ? metadata.dump() : std::string{};
+  }
+  metadata["feedback_routes"] = *routes;
+  if (!routes->empty()) {
     metadata["capabilities"].push_back({
         {"id", "forward-branching"},
         {
@@ -946,9 +982,6 @@ std::string Feedback_capabilities(IQM_QDMI_Device_Session session) try {
     });
   }
   return metadata.dump();
-} catch (const nlohmann::json::exception &) {
-  LOG_DEBUG("Station feedback metadata is incomplete");
-  return {};
 }
 
 int Initialize_device_session(IQM_QDMI_Device_Session session) {
@@ -2608,7 +2641,7 @@ int IQM_QDMI_device_session_query_device_property(
   if (prop == IQM_QDMI_DEVICE_PROPERTY_PAYLOAD_CAPABILITIES) {
     auto &feedback = *session->feedback_;
     std::call_once(feedback.discovery, [&] {
-      feedback.capabilities = Feedback_capabilities(session);
+      feedback.capabilities = Payload_capabilities(session);
     });
     if (feedback.capabilities.empty()) {
       return QDMI_ERROR_NOTSUPPORTED;

@@ -3101,14 +3101,15 @@ TEST_F(DeviceIntegrationMockTest, DelayWithoutCalibrationUsesOnlyQubitSites) {
   http_stub.queue_get(200, cocos_health_response);
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
 
-  // Without a calibrated measurement, no wiring request is necessary.
+  // Timing still needs channel properties. No probe lines are needed.
+  http_stub.queue_get(404, "{}");
   const auto requests = http_stub.get_urls().size();
   size_t size = 0;
   EXPECT_EQ(IQM_QDMI_device_session_query_device_property(
                 session, IQM_QDMI_DEVICE_PROPERTY_PAYLOAD_CAPABILITIES, 0,
                 nullptr, &size),
             QDMI_SUCCESS);
-  EXPECT_EQ(http_stub.get_urls().size(), requests);
+  EXPECT_EQ(http_stub.get_urls().size(), requests + 1U);
   const QDMIClient client{session};
   const auto sites = client.get_sites();
   ASSERT_EQ(sites.size(), 3U);
@@ -3189,6 +3190,24 @@ TEST_F(DeviceIntegrationMockTest, MissingWiringLeavesFeedbackUnknown) {
   EXPECT_NE(Query_operation(session, "reset"), nullptr);
 }
 
+TEST_F(DeviceIntegrationMockTest, SamplingRateSurvivesMissingChipDesign) {
+  queue_successful_initialization();
+  ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
+  http_stub.queue_get(200, R"({
+    "QB1__drive.awg":{"sampling_rate":2e9},
+    "QB2__drive.awg":{"sampling_rate":2e9}})");
+  http_stub.queue_get(404, "{}");
+  std::array<char, 256> metadata{};
+  ASSERT_EQ(IQM_QDMI_device_session_query_device_property(
+                session, IQM_QDMI_DEVICE_PROPERTY_PAYLOAD_CAPABILITIES,
+                metadata.size(), metadata.data(), nullptr),
+            QDMI_SUCCESS);
+  const auto payload = nlohmann::json::parse(metadata.data());
+  EXPECT_EQ(payload.at("dt"), 5e-10);
+  EXPECT_FALSE(payload.contains("feedback_routes"));
+  EXPECT_TRUE(payload.at("capabilities").empty());
+}
+
 TEST_F(DeviceIntegrationMockTest, RelaxationAloneDoesNotProvideReset) {
   auto arch = nlohmann::json::parse(get_dynamic_quantum_architectures_response);
   arch["gates"].erase("cc_prx");
@@ -3199,12 +3218,17 @@ TEST_F(DeviceIntegrationMockTest, RelaxationAloneDoesNotProvideReset) {
   http_stub.queue_get(200, cocos_health_response);
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
   EXPECT_EQ(Query_operation(session, "reset"), nullptr);
+  http_stub.queue_get(200, R"({
+    "QB1__drive.awg":{"sampling_rate":2e9},
+    "QB2__drive.awg":{"sampling_rate":2e9},
+    "pqsc":{"sampling_rate":1e7}})");
   std::array<char, 256> metadata{};
   ASSERT_EQ(IQM_QDMI_device_session_query_device_property(
                 session, IQM_QDMI_DEVICE_PROPERTY_PAYLOAD_CAPABILITIES,
                 metadata.size(), metadata.data(), nullptr),
             QDMI_SUCCESS);
   const auto payload = nlohmann::json::parse(metadata.data());
+  EXPECT_EQ(payload.at("dt"), 5e-10);
   EXPECT_EQ(payload.at("feedback_routes"), nlohmann::json::array());
   EXPECT_EQ(payload.at("capabilities"), nlohmann::json::array());
 }
@@ -3228,8 +3252,8 @@ TEST_F(DeviceIntegrationMockTest, ExplicitResetPlacementsTakePrecedence) {
 
   // Explicit reset leaves both conditional drive destinations available.
   http_stub.queue_get(200, R"({
-    "QB1__drive.awg":{"fast_feedback_sources":["PL-1__readout","PL-1__readout"]},
-    "QB2__drive.awg":{"fast_feedback_sources":["PL-1__readout"]}})");
+    "QB1__drive.awg":{"sampling_rate":2e9,"fast_feedback_sources":["PL-1__readout","PL-1__readout"]},
+    "QB2__drive.awg":{"sampling_rate":1e9,"fast_feedback_sources":["PL-1__readout"]}})");
   http_stub.queue_get(200, R"([{"content":{"components":{"probe_line":[
     {"name":"PL-1","connections":["QB1","QB2"]}]}}}])");
   const auto prop = IQM_QDMI_DEVICE_PROPERTY_PAYLOAD_CAPABILITIES;
@@ -3242,6 +3266,7 @@ TEST_F(DeviceIntegrationMockTest, ExplicitResetPlacementsTakePrecedence) {
                 session, prop, size, metadata.data(), nullptr),
             QDMI_SUCCESS);
   const auto payload = nlohmann::json::parse(metadata.data());
+  EXPECT_FALSE(payload.contains("dt"));
   EXPECT_EQ(payload.at("feedback_routes").size(), 4U);
   EXPECT_TRUE(http_stub.get_urls().back().ends_with(
       "/default/artifacts/chip-design-records"));
