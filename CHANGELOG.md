@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Report in-circuit reset on qubits calibrated for conditional reset ([#415])
+  ([**@burgholzer**])
 - ✨ Expose single-qubit delay with a duration parameter in QDMI operation
   metadata ([#414]) ([**@burgholzer**])
 - ✨ Retrieve the calibration set used to compile a circuit job after reopening
@@ -453,6 +455,7 @@ Compatible with QDMI `v1.3.0`.
 <!-- PR links (sorted by PR number in descending order) -->
 
 [#418]: https://github.com/iqm-finland/QDMI-on-IQM/pull/418
+[#415]: https://github.com/iqm-finland/QDMI-on-IQM/pull/415
 [#414]: https://github.com/iqm-finland/QDMI-on-IQM/pull/414
 [#413]: https://github.com/iqm-finland/QDMI-on-IQM/pull/413
 [#412]: https://github.com/iqm-finland/QDMI-on-IQM/pull/412
