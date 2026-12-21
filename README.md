@@ -31,8 +31,13 @@ transparently.
 
 ## Installation
 
-The easiest way to get started is via the Python package, which ships
-pre-compiled binaries for Linux, macOS, and Windows:
+The
+[SDK guides](https://iqm-finland.github.io/QDMI-on-IQM/index.html#choose-your-sdk)
+show how to install the provider, your SDK, and
+[MQT Core 4.3](https://mqt.readthedocs.io/projects/core/latest/qdmi/index.html)
+in one command.
+
+The base package ships precompiled binaries for Linux, macOS, and Windows.
 
 ```console
 uv pip install iqm-qdmi
@@ -42,23 +47,27 @@ For C++ projects, integrate the library via CMake's `FetchContent` or install it
 through [Spack](https://iqm-finland.github.io/QDMI-on-IQM/spack_guide.html) on
 HPC clusters.
 
-The
-[SDK guides](https://iqm-finland.github.io/QDMI-on-IQM/index.html#choose-your-sdk)
-show how to install the dependencies for your SDK and select a device with MQT
-Core 4.3.
+## Where to start
 
-## Where to Start
-
-| I want to…                                                        | Guide                                                                           |
-| :---------------------------------------------------------------- | :------------------------------------------------------------------------------ |
-| Run a Qiskit circuit                                              | [Qiskit](https://iqm-finland.github.io/QDMI-on-IQM/qiskit.html)                 |
-| Execute a PennyLane QNode                                         | [PennyLane](https://iqm-finland.github.io/QDMI-on-IQM/pennylane.html)           |
-| Sample a CUDA-Q kernel                                            | [CUDA-Q](https://iqm-finland.github.io/QDMI-on-IQM/cudaq.html)                  |
-| Walk through end-to-end workloads (benchmarks, quantum chemistry) | [Examples](https://iqm-finland.github.io/QDMI-on-IQM/examples.html)             |
-| Integrate the **C++ library** directly                            | [Usage Guide](https://iqm-finland.github.io/QDMI-on-IQM/usage.html)             |
-| Install via **Spack** on an HPC cluster                           | [Spack Guide](https://iqm-finland.github.io/QDMI-on-IQM/spack_guide.html)       |
-| Understand the Python package's entry points                      | [Python Package](https://iqm-finland.github.io/QDMI-on-IQM/python_package.html) |
-| Contribute to the project                                         | [Contributing](https://iqm-finland.github.io/QDMI-on-IQM/contributing.html)     |
+| I want to…                                   | Start here                                                                                    |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Install the Python package or native library | [Installation](https://iqm-finland.github.io/QDMI-on-IQM/installation.html)                   |
+| Connect to IQM Resonance or a local server   | [Configuration](https://iqm-finland.github.io/QDMI-on-IQM/configuration.html)                 |
+| Choose a backend                             | [Device catalogue](https://iqm-finland.github.io/QDMI-on-IQM/device_catalog.html)             |
+| Run a circuit                                | [Qiskit](https://iqm-finland.github.io/QDMI-on-IQM/qiskit.html)                               |
+| Run a QNode                                  | [PennyLane](https://iqm-finland.github.io/QDMI-on-IQM/pennylane.html)                         |
+| Sample a kernel                              | [CUDA-Q](https://iqm-finland.github.io/QDMI-on-IQM/cudaq.html)                                |
+| Check supported inputs and results           | [Capabilities and limitations](https://iqm-finland.github.io/QDMI-on-IQM/capabilities.html)   |
+| Locate the installed files                   | [Python package](https://iqm-finland.github.io/QDMI-on-IQM/python_package.html)               |
+| Submit a job and retrieve results            | [Native device usage](https://iqm-finland.github.io/QDMI-on-IQM/usage.html)                   |
+| Diagnose a failure or recover a job          | [Troubleshooting](https://iqm-finland.github.io/QDMI-on-IQM/troubleshooting.html)             |
+| Run a job on a cluster                       | [Slurm integration](https://iqm-finland.github.io/QDMI-on-IQM/slurm.html)                     |
+| Run benchmark or chemistry workloads         | [Examples](https://iqm-finland.github.io/QDMI-on-IQM/examples.html)                           |
+| Install with Spack                           | [Spack guide](https://iqm-finland.github.io/QDMI-on-IQM/spack_guide.html)                     |
+| Compare options for an HPC site              | [Integration scenarios](https://iqm-finland.github.io/QDMI-on-IQM/integration_scenarios.html) |
+| Set up cluster access                        | [Administrator guide](https://iqm-finland.github.io/QDMI-on-IQM/admin_guide.html)             |
+| Build and test the provider                  | [Development and testing](https://iqm-finland.github.io/QDMI-on-IQM/development.html)         |
+| Contribute a change                          | [Contributing](https://iqm-finland.github.io/QDMI-on-IQM/contributing.html)                   |
 
 ## Contributing
 

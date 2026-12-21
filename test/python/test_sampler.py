@@ -61,6 +61,7 @@ def test_sampler_cli_simulator(tmp_path: Path, script_runner: ScriptRunner, regi
     assert result.success
 
     primitive_result = pickle.loads(base64.b64decode(result.stdout))  # ruff:ignore[suspicious-pickle-usage]
+    assert list(primitive_result[0].data) == [register.name for register in circuit.cregs]
     counts = offloader.extract_counts(primitive_result)
     assert sum(counts.values()) == 256
     assert set(counts) <= {"100", "111"}

@@ -154,4 +154,4 @@ def offline_backend(offline_service: str) -> IQMBackend:
     """Return a Qiskit backend connected to the local IQM service."""
     from iqm.qdmi.qiskit import IQMBackend  # ruff: ignore[import-outside-top-level]
 
-    return IQMBackend(base_url=offline_service)
+    return IQMBackend.from_device_id("iqm.default", base_url=offline_service)

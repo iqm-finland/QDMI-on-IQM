@@ -12,6 +12,10 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Select IQM devices by catalogue ID in PennyLane or reuse an open IQM
+  session with `device=` ([#409]) ([**@burgholzer**])
+- 📦 Install CUDA-Q with `iqm-qdmi[cudaq]` or use `iqm-qdmi[mqt-core]` for
+  direct QDMI access ([#409]) ([**@burgholzer**])
 - ✨ Support PennyLane 2 alongside PennyLane Classic ([#403])
   ([**@burgholzer**])
 - ✨ Expose the IQM server timeline as a QDMI job property in C and Python
@@ -29,6 +33,14 @@ releases may include breaking changes.
 
 ### Changed
 
+- ♻️ Compile Qiskit circuits with MQT Core in both the local sampler and the
+  Slurm worker ([#409]) ([**@burgholzer**])
+- 💥 Use `iqm.default` in place of `iqm.qdmi` in PennyLane. Select a named
+  device with `qp.device("iqm.emerald.mock", wires=2)` or pass its ID to
+  `IQMDevice` ([#409]) ([**@burgholzer**])
+- 💥 Reject conflicting device IDs and session settings when reusing an open
+  device in Qiskit or PennyLane. Pass only `device=` to keep its settings
+  ([#409]) ([**@burgholzer**])
 - ⚡ Use IQM Server long polling to return circuit job results sooner with fewer
   status requests ([#400]) ([**@burgholzer**])
 - 💥 Replace the custom session selectors with the standard QDMI backend
@@ -431,6 +443,7 @@ Compatible with QDMI `v1.3.0`.
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#409]: https://github.com/iqm-finland/QDMI-on-IQM/pull/409
 [#403]: https://github.com/iqm-finland/QDMI-on-IQM/pull/403
 [#400]: https://github.com/iqm-finland/QDMI-on-IQM/pull/400
 [#399]: https://github.com/iqm-finland/QDMI-on-IQM/pull/399

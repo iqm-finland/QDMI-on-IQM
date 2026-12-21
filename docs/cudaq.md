@@ -5,13 +5,17 @@ mock on IQM Resonance. Then call `cudaq.sample` to run your kernel.
 
 ## Install
 
+Check
+[CUDA-Q platform support](https://mqt.readthedocs.io/projects/core/latest/qdmi/cudaq.html#install)
+before installing the extra.
+
 ```console
-uv pip install iqm-qdmi "mqt-core[cudaq]>=4.3"
+uv pip install "iqm-qdmi[cudaq]"
 ```
 
 Set `IQM_TOKEN` or `IQM_TOKENS_FILE` as described under
-[authentication methods](usage.md#authentication-methods). The Emerald mock runs
-on IQM Resonance and requires an account.
+[authentication methods](configuration.md#authentication-methods). The Emerald
+mock runs on IQM Resonance and requires an account.
 
 ## Sample a kernel
 
@@ -39,16 +43,32 @@ print(dict(counts.items()))
 
 To use hardware, replace `iqm.emerald.mock` with `iqm.emerald`. Check your
 allocation before submitting. See the
-[IQM catalogue](usage.md#using-the-device-with-mqt-core) for other hardware and
-mock IDs.
+[IQM catalogue](device_catalog.md#device-catalogue) for other hardware and mock
+IDs.
 
-The device selects a calibration when the session opens. To request a reserved
-timeslot, pass `job_custom1='{"use_timeslot":true}'` to `set_target`. This
-argument takes [IQM run-request options](usage.md#submitting-jobs) as a JSON
-string.
+With the standard wheel, pass an
+[open IQM device](configuration.md#reuse-a-session) to `set_target`. For
+example, to run during a reserved timeslot with a specific calibration, supply
+its UUID as `calibration_id`.
 
-For a per-request timeout, use MQT Core's
-[session settings](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#set-session-parameters).
-See
-[CUDA-Q in MQT Core](https://mqt.readthedocs.io/projects/core/latest/qdmi/cudaq.html)
-for supported platforms, measurement order, and the native QDMI target.
+```python
+from iqm.qdmi import job_parameters, open_device
+
+device = open_device("iqm.emerald", calibration_set_id=calibration_id)
+parameters = job_parameters(run_request_options={"use_timeslot": True})
+set_target(device, job_parameters=parameters)
+```
+
+Omit `calibration_set_id` to use the default calibration. Omit `use_timeslot`
+unless you have a reservation. The native target accepts the same
+[run-request options](usage.md#submitting-jobs) with a device ID, for example
+`set_target("iqm.emerald", job_parameters=parameters)`. To pin a calibration on
+the native target, set it in the device manifest.
+
+## Set a request timeout
+
+Set `request_timeout_ms` when you
+[open the device](configuration.md#reuse-a-session). If you select a device by
+ID, see
+[MQT Core's session settings](https://mqt.readthedocs.io/projects/core/latest/qdmi/cudaq.html#set-session-and-job-parameters)
+for the standard wheel and the native target.

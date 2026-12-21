@@ -19,8 +19,17 @@
 
 from __future__ import annotations
 
+import json
 from importlib.util import find_spec
 from typing import TYPE_CHECKING, Any
+from unittest.mock import Mock
+
+import pytest
+from mqt.core import ddsim
+from mqt.core.plugins.pennylane import PennyLaneConfigurationError
+from mqt.core.qdmi import builtin_driver
+
+from iqm.qdmi import IQM_QDMI_CATALOG_PATH
 
 if TYPE_CHECKING or find_spec("pennylane2") is not None:
     import pennylane2 as qml
@@ -30,13 +39,21 @@ else:
 
 def test_pennylane_entrypoint(offline_service: str, offline_submissions: list[dict[str, Any]]) -> None:
     """Submit a PennyLane circuit and IQM run options through the installed entry point."""
+    original = qml.device(
+        "iqm.default", device_id="iqm.emerald.mock", base_url=offline_service, backend="default", wires=2
+    )
     device = qml.device(
-        "iqm.qdmi",
-        base_url=offline_service,
-        backend="default",
+        "iqm.emerald.mock",
+        device=original.qdmi_device,
         wires=2,
         run_request_options={"active_reset_cycles": 2},
     )
+
+    assert device.qdmi_device is original.qdmi_device
+    with pytest.raises(PennyLaneConfigurationError, match="different device ID"):
+        qml.device("iqm.garnet", device=original.qdmi_device)
+    with pytest.raises(PennyLaneConfigurationError, match="session"):
+        qml.device("iqm.default", device=original.qdmi_device, backend="other")
 
     @qml.qnode(device, shots=4)
     def circuit() -> tuple[qml.measurements.CountsMP, qml.measurements.CountsMP]:
@@ -52,3 +69,12 @@ def test_pennylane_entrypoint(offline_service: str, offline_submissions: list[di
     (submission,) = offline_submissions
     assert submission["active_reset_cycles"] == 2
     assert submission["shots"] == 4
+
+
+def test_catalogue_names(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pass each installed IQM catalogue ID through PennyLane unchanged."""
+    opened = Mock(return_value=ddsim.open_device(num_qubits=1))
+    monkeypatch.setattr(builtin_driver, "open_device", opened)
+    for entry in json.loads(IQM_QDMI_CATALOG_PATH.read_text())["qdmi"]["devices"]:
+        qml.device(entry["id"], wires=1)
+        assert opened.call_args.args == (entry["id"],)

@@ -144,7 +144,7 @@ def build_c_cpp_api(app: Sphinx) -> None:
 
     source = Path(app.srcdir)
     output = Path(app.outdir)
-    qdmi_docs = "https://munich-quantum-software-stack.github.io/QDMI/v1.4.0/"
+    qdmi_docs = "https://munich-quantum-software-stack.github.io/QDMI/v1.4.1/"
     with TemporaryDirectory(dir=output) as temporary:
         build = Path(temporary)
         tagfile = build / "qdmi.tag"

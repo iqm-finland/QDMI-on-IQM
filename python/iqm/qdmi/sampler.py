@@ -47,9 +47,9 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     # Keep CLI help independent of optional SDK imports.
     try:
-        from qiskit import qpy, transpile  # ruff:ignore[import-outside-top-level]
+        from qiskit import qpy  # ruff:ignore[import-outside-top-level]
 
-        from ._backends import TRANSPILE_OPTIMIZATION_LEVEL, build_backend  # ruff:ignore[import-outside-top-level]
+        from ._backends import build_backend, run_sampler  # ruff:ignore[import-outside-top-level]
     except ImportError as e:
         msg = (
             "Failed to import Qiskit plugin. "
@@ -68,9 +68,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         backend=args.backend,
     )
 
-    circuit_for_execution = transpile(circuit, backend, optimization_level=TRANSPILE_OPTIMIZATION_LEVEL)
-    job = backend.sampler().run([(circuit_for_execution,)], shots=args.shots)
-    pickled = pickle.dumps(job.result())
+    pickled = pickle.dumps(run_sampler(backend, circuit, args.shots))
     print(base64.b64encode(pickled).decode("utf-8"))
 
 

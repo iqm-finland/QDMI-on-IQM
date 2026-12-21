@@ -24,19 +24,17 @@ operating system's TLS implementation.
 
 ## Optional Python integrations
 
-The base package requires Python 3.11.5 or newer and has no Python runtime
-dependencies. Python execution uses [MQT Core]'s QDMI client. Framework extras
-install packages into the Python environment, not into the device wheel.
+The base package requires Python 3.11.5 or later and has no Python runtime
+dependencies. [Choose your SDK](index.md#choose-your-sdk) for installation
+instructions and examples.
 
-| Extra        | Dependencies                                       | Purpose                                                     |
-| :----------- | :------------------------------------------------- | :---------------------------------------------------------- |
-| `qiskit`     | MQT Core with Qiskit support and Qiskit Algorithms | Qiskit backend, primitives, and sampler/estimator utilities |
-| `pennylane2` | MQT Core with PennyLane 2                          | Finite-shot QNodes                                          |
-| `pennylane`  | MQT Core with PennyLane Classic                    | Finite-shot QNodes                                          |
-
-For [CUDA-Q](cudaq.md), install `mqt-core[cudaq]>=4.3` alongside `iqm-qdmi`. See
-[Choose your SDK](index.md#choose-your-sdk) for installation and usage.
-[Package metadata] records the dependency bounds.
+| Extra        | Dependencies                                 | Purpose                                    |
+| ------------ | -------------------------------------------- | ------------------------------------------ |
+| `mqt-core`   | [MQT Core] 4.3                               | Open devices and submit QDMI jobs directly |
+| `qiskit`     | [MQT Core] with Qiskit and Qiskit Algorithms | Run circuits and use Qiskit primitives     |
+| `pennylane2` | [MQT Core] with PennyLane 2                  | Run finite-shot QNodes                     |
+| `pennylane`  | [MQT Core] with PennyLane Classic            | Run finite-shot QNodes                     |
+| `cudaq`      | [MQT Core] with CUDA-Q                       | Sample kernels                             |
 
 ## Build dependencies
 
@@ -54,7 +52,7 @@ not required by the device library.
 [package metadata]: https://github.com/iqm-finland/QDMI-on-IQM/blob/main/pyproject.toml
 [CPR]: https://github.com/libcpr/cpr
 [curl]: https://curl.se/
-[MQT Core]: https://mqt.readthedocs.io/projects/core/
+[MQT Core]: https://mqt.readthedocs.io/projects/core/latest/qdmi/index.html
 [nlohmann/json]: https://github.com/nlohmann/json
 [OpenSSL]: https://openssl-library.org/
 [QDMI]: https://github.com/Munich-Quantum-Software-Stack/qdmi

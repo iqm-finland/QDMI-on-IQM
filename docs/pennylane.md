@@ -8,28 +8,28 @@ language_info:
 
 # PennyLane
 
-Use `iqm.qdmi` as the PennyLane device name and pass the catalogue ID to
-{py:class}`iqm.qdmi.pennylane.IQMDevice` with `device_id`.
+Use the [catalogue ID](device_catalog.md) as the PennyLane device name. The IQM
+plugin selects the corresponding Resonance backend.
 
 ## Install
 
-For PennyLane 2, install the `pennylane2` extra.
+For PennyLane 2, use CPython 3.12–3.14 without free threading. Check
+[platform support](https://mqt.readthedocs.io/projects/core/latest/qdmi/pennylane_device.html#supported-platforms-and-pennylane-classic)
+before installing the extra.
 
 ```console
 uv pip install "iqm-qdmi[pennylane2]"
 ```
 
 For PennyLane Classic, install `iqm-qdmi[pennylane]` and use
-`import pennylane as qp`. Both versions use the same device names. See
-[MQT Core's platform and version requirements](https://mqt.readthedocs.io/projects/core/latest/qdmi/pennylane_device.html#supported-platforms-and-pennylane-classic)
-before choosing an environment.
+`import pennylane as qp`. Both versions use the same device names.
 
 ## Configure a device
 
 Select a device from the
-[installed catalogue](usage.md#using-the-device-with-mqt-core). The Emerald mock
-runs on IQM Resonance and requires
-[authentication](usage.md#authentication-methods).
+[installed catalogue](device_catalog.md#device-catalogue). The Emerald mock runs
+on IQM Resonance and requires
+[authentication](configuration.md#authentication-methods).
 
 ```{code-cell} ipython3
 import pennylane2 as qp
@@ -38,20 +38,31 @@ import pennylane2 as qp
 ```{code-cell} ipython3
 :tags: [skip-execution]
 
-device = qp.device("iqm.qdmi", device_id="iqm.emerald.mock", wires=2)
+device = qp.device("iqm.emerald.mock", wires=2)
 ```
 
-To select a backend by alias or UUID instead, omit `device_id` and pass
+To select a backend by alias or UUID, use `iqm.default` and pass
 `backend="emerald:mock"` or the quantum computer UUID as `backend`.
-Authentication defaults to `IQM_TOKEN` or `IQM_TOKENS_FILE`. Pass `token`,
-`tokens_file`, or `calibration_set_id` to configure the session explicitly.
-`iqm.default` also reads the endpoint and quantum computer environment variables
-listed in the [device catalogue](usage.md#using-the-device-with-mqt-core). Named
-devices use their manifest settings.
+
+Pass `token`, `tokens_file`, or `calibration_set_id` to configure the session
+explicitly. See [backend selection](configuration.md#select-a-backend) for
+endpoint and backend defaults.
 
 Pass [IQM run-request options](usage.md#submitting-jobs) when creating the
 device. For example, add `run_request_options={"active_reset_cycles": 2}` to
 request two reset cycles for each execution.
+
+To [reuse an open session](configuration.md#reuse-a-session), pass the QDMI
+device to `qp.device("iqm.default", device=opened_device, wires=2)`. You can
+also use its catalogue ID as the plugin name. Omit connection settings when
+reusing a device.
+
+For
+[compilation options](https://mqt.readthedocs.io/projects/core/latest/qdmi/pennylane_device.html#compiler-options-and-compiled-programs)
+or
+[job parameters shared across SDKs](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#reuse-a-device-across-sdks),
+use MQT Core's generic plugin,
+`qp.device("mqt.qdmi", device=opened_device, wires=2)`.
 
 ## Run a QNode
 

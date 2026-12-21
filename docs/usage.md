@@ -1,294 +1,36 @@
----
-file_format: mystnb
-kernelspec:
-  name: python3
-language_info:
-  name: python
----
+# Native device usage
 
-# Directly Using the QDMI Device Library to Run Quantum Workloads on IQM Hardware via QDMI-on-IQM
+Use the [C/C++ API](c-cpp-api.md) to inspect a calibration, submit a circuit,
+and retrieve the results. For supported inputs and outputs, see
+[Capabilities and limitations](capabilities.md).
 
-This guide demonstrates how to use the IQM QDMI Device library to communicate
-with IQM's quantum computing hardware. See the
-{doc}`C/C++ API reference <c-cpp-api>` for the public interfaces.
-
+(prebuilt-c-device)=
+(authentication-methods)=
+(tls-certificates)=
+(session-configuration)=
+(session-initialization-details)=
 ## Configuring the QDMI Device
 
-The QDMI device connects to the unified IQM Server API to communicate with IQM's
-quantum computing hardware.
-
-### Prebuilt C++ device
-
-Download the `iqm-qdmi-device_*.tar.gz` archive for your operating system and
-CPU from the [Releases page] and extract it. Set `CMAKE_PREFIX_PATH` to the
-extracted `iqm-qdmi-device/` directory when configuring your project.
-
-```cmake
-find_package(iqm-qdmi-device CONFIG REQUIRED)
-target_link_libraries(my-application PRIVATE iqm-qdmi-device)
-```
-
-On Windows, add the archive's `bin/` directory to `PATH` before running your
-application. Linux archives require glibc 2.28 or newer, and macOS archives
-require macOS 13.3 or newer.
-
-### Authentication Methods
-
-The QDMI device supports multiple authentication methods:
-
-1. **Environment Variables** (recommended for ease of use):
-   - `IQM_TOKEN`: Bearer token for authentication
-   - `IQM_TOKENS_FILE`: Path to a file containing authentication tokens
-
-2. **Explicit Parameters**: Authentication credentials can be set
-   programmatically via session parameters.
-
-For the environment variable setup used in the Python example scripts, see
-[Configure Your Environment](examples.md#configure-your-environment) in the
-Examples guide.
-
-**Important**: Authentication credentials are resolved in the following order:
-
-- If explicit parameters are set via `QDMI_DEVICE_SESSION_PARAMETER_TOKEN` or
-  `QDMI_DEVICE_SESSION_PARAMETER_AUTHFILE`, they take precedence and the
-  environment variables are ignored.
-- If no explicit parameters are set, the device will automatically use the
-  `IQM_TOKEN` or `IQM_TOKENS_FILE` environment variables if they are defined.
-- If both environment variables and explicit parameters are set simultaneously,
-  the explicit parameters will take precedence.
-
-### TLS Certificates
-
-Linux wheels use the host's CA trust store, discovering the standard CA bundle
-on Debian/Ubuntu, RHEL, SUSE, and Alpine systems at runtime. Install your
-distribution's `ca-certificates` package if it is missing. Other platforms keep
-libcurl's native defaults.
-
-For a private CA or a nonstandard bundle location, set `CURL_CA_BUNDLE` to a PEM
-bundle before making requests. `SSL_CERT_FILE` is also supported when
-`CURL_CA_BUNDLE` is unset or empty. Invalid explicit paths cause requests to
-fail; certificate and hostname verification remain enabled. This applies to both
-native and Python clients.
-
-The selected bundle does not necessarily replace every other trust source.
-Depending on the TLS backend and its configuration, the native CA store or a CA
-directory may also be used. Keep those stores updated; do not rely on the bundle
-alone to exclude certificates trusted by another store.
-
-### Session Configuration
-
-Use separate device sessions for concurrent requests.
-
-The internal `QDMIClient` test helper configures a device session as shown
-below. It calls the IQM QDMI Device interface directly and is not part of the
-installed API. Each failed call throws; the helper frees the session on failure
-and transfers ownership to the caller on success.
-
-```{literalinclude} ../test/qdmi_client/qdmi_client.cpp
-:language: cpp
-:start-at: auto QDMIClient::get_iqm_session(
-:end-before: auto QDMIClient::get_name()
-```
-
-Set optional session parameters, such as the HTTP request timeout, before
-calling `IQM_QDMI_device_session_init`. Include `<iqm-qdmi-device/constants.h>`
-for the IQM-specific parameter, property, and result names.
-
-The `IQM_QDMI_device_session_alloc` function allocates a new session object, and
-the `IQM_QDMI_device_session_set_parameter` function is used to set various
-parameters for the session:
-
-- **Base URL** (`QDMI_DEVICE_SESSION_PARAMETER_BASEURL`): The URL of the IQM
-  server.
-- **Backend** (`QDMI_DEVICE_SESSION_PARAMETER_BACKEND`): Optional nonempty
-  quantum computer UUID or alias. Include the terminating null character in the
-  size. In Python, pass `backend`.
-- **HTTP Request Timeout** (`QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT`):
-  Optional positive `uint64_t` duration in milliseconds applied to every HTTP
-  request made by the session. If not set, each request uses the default
-  one-hour timeout. The Python adapters accept the same duration as
-  `request_timeout_ms`. With CUDA-Q, pass it in
-  [MQT Core’s session settings](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#set-session-parameters).
-- **Calibration Set ID**
-  (`IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID`): Optional
-  null-terminated canonical UUID string (lowercase hexadecimal). Set it before
-  session initialization to select and pin the architecture, quality metrics,
-  and execution calibration. Initialization fails if the server cannot supply
-  the requested set.
-- **Authentication Token** (`QDMI_DEVICE_SESSION_PARAMETER_TOKEN`): Bearer token
-  for authentication. If not set, falls back to the `IQM_TOKEN` environment
-  variable.
-- **Tokens File** (`QDMI_DEVICE_SESSION_PARAMETER_AUTHFILE`): Path to a file
-  containing authentication tokens. If not set, falls back to the
-  `IQM_TOKENS_FILE` environment variable.
-
-**Note on Authentication**: If you set either authentication parameter
-explicitly, the corresponding environment variable will be ignored. This allows
-you to override environment-based authentication when needed.
-
-An explicit backend overrides the catalogue preset. If neither selects a
-backend, the device reads `IQM_QUANTUM_COMPUTER`. If that variable is unset or
-empty, the device uses the first quantum computer returned by the server. An
-explicitly empty backend is invalid. An unknown UUID or alias fails
-initialization.
-
-If the base URL is not specified explicitly, the session initialization path
-falls back to `IQM_SERVER_URL`, then its `IQM_BASE_URL` alias, before using the
-standard Resonance endpoint.
-
-The session is initialized with `IQM_QDMI_device_session_init`, which:
-
-1. Fetches the list of available quantum computers from the server
-2. Selects the appropriate quantum computer (by ID, alias, or first available)
-3. Retrieves the static quantum architecture (qubits and connectivity)
-4. Fetches the dynamic quantum architecture with calibrated gates for the
-   default calibration set
-5. Retrieves calibration metrics (T1/T2 times, gate fidelities) if available
-6. Checks whether calibration jobs are supported by the server
-
-At any time, `ret` is the `QDMI_STATUS` return value of the last function call,
-which can be checked for error codes.
-
-### Session Initialization Details
-
-When `IQM_QDMI_device_session_init` is called, the following steps occur:
-
-1. **Authentication Setup**: The token manager is initialized with the provided
-   authentication credentials.
-
-2. **Quantum Computer Selection**:
-   - The system fetches the list of available quantum computers from the server.
-   - The device looks for a matching UUID first, then a matching alias.
-   - It uses the selected computer's alias for architecture and job requests and
-     its UUID for availability queries.
-
-3. **Static Architecture Retrieval**:
-   - The static quantum architecture is fetched, containing the qubits and their
-     connectivity.
-   - This information is stored in memory for efficient querying.
-
-4. **Dynamic Architecture Retrieval**:
-   - The dynamic quantum architecture is fetched for the "default" calibration
-     set.
-   - This includes the list of calibrated gates and their implementations.
-   - The calibration set ID is stored for use in job submissions.
-
-5. **Quality Metrics Retrieval**:
-   - If available, calibration metrics are fetched from the server.
-   - This includes T1 and T2 coherence times for qubits.
-   - Gate fidelities for single-qubit (prx, measure) and two-qubit (cz)
-     operations.
-
-6. **Calibration Job Support Check**:
-   - The system checks if the server supports calibration jobs by querying the
-     COCOS health endpoint.
-   - This determines whether the IQM calibration extension is available.
-
-After initialization, the session is ready to submit jobs and query device
-information.
-
-For the REST API endpoints called during each of these steps, see
-[IQM API Usage in QDMI Device Implementation](contributing.md#iqm-api-usage-in-qdmi-device-implementation)
-in the Contributing guide.
+[Install the library](installation.md#prebuilt-c-device), then
+[configure authentication](configuration.md#authentication-methods) and
+[session parameters](configuration.md#session-configuration).
+For private certificate authorities, see
+[TLS certificates](configuration.md#tls-certificates).
 
 ## Using the Device with MQT Core
 
-The installed CMake target identifies its device manifest through
-`QDMI_MANIFEST_NAME`. The manifest contains stable device IDs, session defaults,
-the symbol prefix and relative library path. Use MQT Core to copy the device
-library and manifest beside your executable. This integration requires CMake
-3.28 or later.
-
-The C++ example requires MQT Core installed from source, with its `Development`
-component and a matching LLVM SDK. Follow the [MQT Core installation guide] for
-the build and install steps.
-
-```cmake
-find_package(mqt-core 4.3 CONFIG REQUIRED COMPONENTS Development)
-find_package(iqm-qdmi-device CONFIG REQUIRED)
-
-add_executable(my_app main.cpp)
-target_link_libraries(my_app PRIVATE MQT::CoreQDMI)
-mqt_copy_qdmi_runtime(my_app iqm-qdmi-device)
-```
-
-The helper copies the MQT Core QDMI driver, device library, and manifest beside
-the application. The driver resolves relative library paths from the manifest
-directory.
-
-Python discovers the installed catalogue automatically. For a native
-installation outside the driver's search paths, set `MQT_CORE_QDMI_CONFIG_FILE`
-to the catalogue path before opening a device.
-
-```bash
-export MQT_CORE_QDMI_CONFIG_FILE="$(iqm-qdmi --catalog_path)"
-```
-
-The same path is available as `iqm.qdmi.IQM_QDMI_CATALOG_PATH` in Python. See
-[device discovery](https://mqt.readthedocs.io/projects/core/latest/qdmi/configuration.html#installed-device-manifests)
-for details.
-
-The catalogue defines the following Resonance connections:
-
-| System  | Hardware stable ID | Mock stable ID     |
-| ------- | ------------------ | ------------------ |
-| Garnet  | `iqm.garnet`       | `iqm.garnet.mock`  |
-| Emerald | `iqm.emerald`      | `iqm.emerald.mock` |
-| Sirius  | `iqm.sirius`       | `iqm.sirius.mock`  |
-
-These definitions use `https://resonance.iqm.tech` and select the corresponding
-alias, such as `emerald` or `emerald:mock`. Mocks also run on Resonance and use
-its authentication. `iqm.default` remains available for custom connections and
-environment-based selection.
-
-List configured IDs offline, then open only the selected device:
-
-```{code-cell} ipython3
-from mqt.core.qdmi import builtin_driver as qdmi_driver
-
-print(qdmi_driver.registered_device_ids())
-```
-
-```{code-cell} ipython3
-:tags: [skip-execution]
-
-device = qdmi_driver.open_device("iqm.emerald.mock", token="…")
-```
-
-An explicit configuration augments built-in and installed device definitions and
-overrides definitions with the same stable ID. See
-[Choose your SDK](index.md#choose-your-sdk) for Qiskit, PennyLane, and CUDA-Q,
-and the [Python package](python_package.md) for device queries.
-
-With `iqm.default`, set `IQM_SERVER_URL` (or `IQM_BASE_URL` as a fallback) and
-`IQM_QUANTUM_COMPUTER` to select the server and quantum computer. Empty
-environment variables count as unset. Named catalogue entries keep their
-endpoint and quantum computer. Both use `IQM_TOKEN` or `IQM_TOKENS_FILE` for
-authentication. Explicit session settings override catalogue defaults. An
-explicit backend must be a nonempty alias or UUID.
+[Choose a device ID](device_catalog.md) or
+[deploy the driver and device](installation.md#mqt-core-integration) with your
+application.
 
 ### Migrating backend selection
 
-Use the same UUID or alias with the new selector. For example, replace
-`open_device(qc_alias="emerald:mock")` with
-`open_device(backend="emerald:mock")`.
-
-| Interface                     | Removed                           | Replacement                             |
-| ----------------------------- | --------------------------------- | --------------------------------------- |
-| QDMI session                  | `CUSTOM1` (ID), `CUSTOM2` (alias) | `QDMI_DEVICE_SESSION_PARAMETER_BACKEND` |
-| Catalogue session             | `custom1`, `custom2`              | `backend`                               |
-| Python adapters and offloader | `qc_id`, `qc_alias`               | `backend`                               |
-| Sampler and estimator         | `--qc-id`, `--qc-alias`           | `--backend`                             |
-| Environment                   | `IQM_QC_ID`, `IQM_QC_ALIAS`       | `IQM_QUANTUM_COMPUTER`                  |
-
-Update existing environments before submitting jobs. The device ignores the
-removed variables, so leaving them unchanged can select the first computer
-returned by the server.
+See the
+[backend selection migration table](device_catalog.md#migrating-backend-selection).
 
 ## Running Jobs via Slurm
 
-For Slurm-backed native job submission, see the
-[IQM on Slurm](slurm.md).
+See [IQM on Slurm](slurm.md) for cluster jobs.
 
 ## Understanding Quantum Architecture and Calibration Sets
 
@@ -769,6 +511,3 @@ instead. The wait comes out of the timeout of the request that triggered it; a
 request with less time than that left proceeds without waiting. Other clients
 using the same account spend from the same quota, so the device still honors the
 `Retry-After` header of an HTTP 429 response.
-
-[MQT Core installation guide]: https://mqt.readthedocs.io/projects/core/latest/installation.html#integrating-mqt-core-into-your-project
-[Releases page]: https://github.com/iqm-finland/QDMI-on-IQM/releases

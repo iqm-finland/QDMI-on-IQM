@@ -23,9 +23,9 @@ uv pip install "iqm-qdmi[qiskit]"
 ## Select a backend
 
 The Emerald mock runs on IQM Resonance.
-[Configure authentication](usage.md#authentication-methods) before opening it.
-To use hardware, choose its ID from the
-[installed catalogue](usage.md#using-the-device-with-mqt-core).
+[Configure authentication](configuration.md#authentication-methods) before
+opening it. To use hardware, choose its ID from the
+[installed catalogue](device_catalog.md#device-catalogue).
 
 ```{code-cell} ipython3
 from iqm.qdmi.qiskit import IQMBackend
@@ -35,18 +35,23 @@ from qiskit.circuit import QuantumCircuit
 ```{code-cell} ipython3
 :tags: [skip-execution]
 
-backend = IQMBackend(device_id="iqm.emerald.mock")
+backend = IQMBackend("iqm.emerald.mock")
 ```
 
-To reuse an open device, pass `IQMBackend(device=device)` without session
-overrides. Otherwise, each backend opens its own session.
+If you have
+[MQT Core session settings](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#set-session-parameters),
+use `IQMBackend.from_device_id(device_id, session_parameters=settings)`. To
+[reuse an open device](configuration.md#reuse-a-session), pass
+`IQMBackend(device=device)` and omit the connection settings.
+
+In both cases, `backend.device_id` identifies the open device. Use
+`backend.calibration_set_id` to read the
+[active calibration](#pinning-a-calibration).
 
 Use `IQMBackend()` for the configurable `iqm.default` connection. For example,
 `IQMBackend(backend="emerald:mock")` selects a quantum computer by alias. You
-can also pass a UUID. See
-[session configuration](usage.md#session-configuration) for credentials and
-[the catalogue](usage.md#using-the-device-with-mqt-core) for endpoint selection,
-and [IQM on Slurm](slurm.md) for cluster access.
+can also pass a UUID. See [Select a backend](configuration.md#select-a-backend)
+for endpoint selection and [IQM on Slurm](slurm.md) for cluster access.
 
 ## Compile and execute
 
@@ -78,9 +83,9 @@ including integral values such as `0.0`.
 
 ## Devices with computational resonators
 
-For Sirius, select `IQMBackend(device_id="iqm.sirius.mock")` and use
-`backend.compile(qc)` as above. MQT Core inserts MOVE operations to route
-two-qubit gates through computational resonators.
+For Sirius, select `IQMBackend("iqm.sirius.mock")` and use `backend.compile(qc)`
+as above. MQT Core inserts MOVE operations to route two-qubit gates through
+computational resonators.
 
 Qiskit's `transpile` and primitives do not route two-qubit gates through
 resonators. Use `backend.compile`, MQT Core's `compile_program` with
@@ -114,20 +119,23 @@ name.
 ## Use Qiskit primitives
 
 Use `backend.sampler()` to collect individual shots and `backend.estimator()` to
-estimate observables. Both use MQT Core's
-[Qiskit primitives](https://mqt.readthedocs.io/projects/core/latest/qdmi/qdmi_backend.html#use-qiskit-primitives).
-For a device with direct qubit connectivity, such as Emerald, transpile the
-circuit before passing it to the sampler.
+estimate observables. Request a Qiskit circuit when compiling for a primitive.
+The default `backend.compile` returns a program for `backend.run`. Use a device
+with direct qubit connectivity, such as Emerald.
 
 ```{code-cell} ipython3
 :tags: [skip-execution]
 
-from qiskit import transpile
+from mqt.core.mlir import OutputFormat
 
-native = transpile(qc, backend)
-sample = backend.sampler().run([(native,)], shots=128).result()[0]
-print(sample.data.meas.get_counts())
+native = backend.compile(qc, output=OutputFormat.QISKIT)
+result = backend.sampler().run([native], shots=128).result()[0]
+print(result.join_data().get_counts())
 ```
+
+See
+[MQT Core's Qiskit guide](https://mqt.readthedocs.io/projects/core/latest/qdmi/qdmi_backend.html#use-qiskit-primitives)
+for observable layouts and result handling.
 
 ## IQM run-request options
 
@@ -163,9 +171,31 @@ raises `CircuitValidationError` in `IQMBackend.run` before submission.
 
 ## CLI scripts
 
-The package also exposes the `iqm-sampler` and `iqm-estimator` CLI scripts for
-executing serialized circuits directly from the shell. For more details on these
-utilities and their usage, see the [Python Package Guide](python_package.md).
+The
+[Slurm offloader](slurm.md#submit-jobs-with-the-qiskit-offloader)
+uses two Qiskit workers. You can also run them from the shell. Both support
+`--help` with the base package. To execute a job, install
+[`iqm-qdmi[qiskit]`](#install) and use only trusted input files.
+
+{py:mod}`iqm-sampler <iqm.qdmi.sampler>` reads a circuit in Qiskit's QPY format.
+Like local sampling, it uses MQT Core to
+[compile the circuit](#use-qiskit-primitives) for the selected backend.
+
+```console
+iqm-sampler bell.qpy --shots 128 --backend emerald:mock
+```
+
+{py:mod}`iqm-estimator <iqm.qdmi.estimator>` runs the variational quantum
+eigensolver (VQE) with a native ansatz and a pickled observable.
+
+```console
+iqm-estimator ansatz.qpy observable.pkl --maxiter 10 --backend emerald:mock
+```
+
+The estimator and `offloader.estimate` use Qiskit's
+[default precision](#use-qiskit-primitives) of `1/64`, or 4,096 shots per
+measurement circuit. Both workers require direct qubit connectivity for
+two-qubit circuits and do not route through computational resonators.
 
 ## Pinning a calibration
 
