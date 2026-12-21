@@ -48,11 +48,14 @@ class DeviceProperty:
 class JobProperty:
     """IQM-specific QDMI job properties."""
 
-    #: Calibration set UUID used by the job.
+    #: Compilation calibration UUID, initially the session pin for local jobs.
     CALIBRATION_SET_ID: Final = CustomProperty.CUSTOM1
 
     #: Latest IQM server timeline as a JSON array, without a network request.
     TIMELINE: Final = CustomProperty.CUSTOM2
+
+    #: Latest server error messages as a JSON array, with request credentials redacted.
+    ERROR_MESSAGES: Final = CustomProperty.CUSTOM3
 
 
 class JobResult:

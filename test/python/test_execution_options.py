@@ -25,6 +25,7 @@ from typing import Any
 import pytest
 from mqt.core.mlir import CompiledProgram, submit_program
 from mqt.core.plugins.qiskit import CircuitValidationError
+from mqt.core.qdmi import Job
 from qiskit.circuit import QuantumCircuit
 
 from iqm.qdmi import job_parameters
@@ -152,3 +153,21 @@ def test_direct_submission_uses_the_selected_calibration(
     assert submission["active_reset_cycles"] == 2
     assert submission["shots"] == 7
     assert submission["circuits"][0]["instructions"] == json.loads(compiled.payload)["instructions"]
+
+
+@pytest.mark.parametrize("offline_service", ["failed_job"], indirect=True)
+def test_job_metadata_after_retrieval(offline_backend: IQMBackend) -> None:
+    """Read compilation metadata and redacted errors from both handles."""
+    circuit = QuantumCircuit(1, 1)
+    circuit.measure(0, 0)
+    job = submit_program(offline_backend.compile(circuit), target=offline_backend.device)
+    assert job.query_custom_property(JobProperty.CALIBRATION_SET_ID, str) == offline_backend.calibration_set_id
+    assert job.query_custom_property(JobProperty.ERROR_MESSAGES, str) is None
+    assert job.wait()
+    assert job.check() == Job.Status.FAILED
+    reopened = offline_backend.device.retrieve_job_by_id(job.id)
+    for handle in (job, reopened):
+        assert handle.query_custom_property(JobProperty.CALIBRATION_SET_ID, str) == (offline_backend.calibration_set_id)
+        messages = handle.query_custom_property(JobProperty.ERROR_MESSAGES, str)
+        assert messages is not None
+        assert json.loads(messages) == ["[redacted]", "A diagnostic\nmessage"]

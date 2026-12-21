@@ -79,8 +79,9 @@ that ID before compiling and running circuits against the new set.
 
 Each local circuit job uses the session calibration for submission. Query
 `IQM_QDMI_DEVICE_JOB_PROPERTY_CALIBRATION_SET_ID` for this null-terminated UUID
-string. This property is unavailable for retrieved remote jobs, whose original
-calibration is not inferred from the retrieval session.
+string. Once the server reports the calibration used for compilation, the job
+returns that UUID. A retrieved job only reports the UUID from the server. Its
+current session can use a different calibration.
 
 ## Querying Device Information
 
@@ -205,6 +206,12 @@ request. Before submission, the query returns `QDMI_ERROR_BADSTATE`. For a
 submitted or retrieved job, it returns `QDMI_ERROR_NOTSUPPORTED` if the server
 has yet to provide a timeline. A later status check can supply one. An empty
 array (`[]`) is a valid snapshot.
+
+Use `IQM_QDMI_DEVICE_JOB_PROPERTY_ERROR_MESSAGES` to read the server's error
+messages as a NUL-terminated JSON array. Messages containing the request's
+bearer token are redacted. A status check updates the cached messages and
+compilation calibration, including for retrieved jobs. Unavailable metadata
+returns `QDMI_ERROR_NOTSUPPORTED`.
 
 The QDMI device currently supports the following program formats:
 

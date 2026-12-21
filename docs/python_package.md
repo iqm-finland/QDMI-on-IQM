@@ -153,6 +153,28 @@ For a running job, call `job.check()` first to refresh the snapshot. The
 property returns `None` if the server has yet to provide a timeline. A later
 check can make it available.
 
+### Compilation calibration and job errors
+
+Query the server-reported calibration UUID and a JSON array of error messages on
+a circuit job after a status check or wait. These properties also work on jobs
+reopened with `device.retrieve_job_by_id(job_id)`.
+
+```{code-cell} ipython3
+:tags: [skip-execution]
+
+job.check()
+calibration = job.query_custom_property(JobProperty.CALIBRATION_SET_ID, str)
+errors = job.query_custom_property(JobProperty.ERROR_MESSAGES, str)
+print(calibration)
+if errors is not None:
+    print(json.loads(errors))
+```
+
+Both queries use cached metadata. Until IQM reports the compilation UUID, a
+local job returns its session pin and a reopened job returns `None`. The current
+device calibration is available through `DeviceProperty.CALIBRATION_SET_ID`.
+Messages containing the request's bearer token are redacted.
+
 ### Queue Length and Queue Position
 
 The device reports how busy the quantum computer is, so a client can decide
