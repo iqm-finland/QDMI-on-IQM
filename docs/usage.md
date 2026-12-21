@@ -102,8 +102,11 @@ The following properties about the device can be queried via the
   busy). It is derived from what the IQM Server reports about the quantum
   computer at the time of the query — its health, the availability of its queue,
   and the number of queued jobs — so it accounts for jobs submitted outside of
-  QDMI as well. A quantum computer that reports itself unhealthy, or whose queue
-  has no availability, is reported as under maintenance.
+  QDMI as well. Resonance reports maintenance explicitly and nests the health
+  reading under `health`. An unhealthy device also reports maintenance. On older
+  servers without an explicit operational status, an empty list of queue windows
+  indicates maintenance. An online mock can accept jobs without any
+  pay-as-you-go windows.
 - `QDMI_DEVICE_PROPERTY_QUEUELENGTH`: The current number of jobs waiting in the
   selected quantum computer's queue, if the IQM backend exposes queue
   availability.

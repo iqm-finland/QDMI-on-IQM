@@ -2293,27 +2293,6 @@ Probe_quantum_computer(IQM_QDMI_Device_Session session,
 }
 
 /**
- * @brief Ask the IQM Server whether the quantum computer is healthy.
- * @param session Initialized device session
- * @return Whether the quantum computer reported itself healthy, paired with the
- *         outcome of the probe.
- */
-std::pair<PROBE_OUTCOME, bool>
-Get_device_health(IQM_QDMI_Device_Session session) {
-  const auto [outcome, response] = Probe_quantum_computer(
-      session, iqm::API_ENDPOINT::GET_QUANTUM_COMPUTER_HEALTH);
-  if (outcome != PROBE_OUTCOME::ANSWERED) {
-    return {outcome, false};
-  }
-  const auto healthy = response.find("healthy");
-  if (healthy == response.end() || !healthy->is_boolean()) {
-    LOG_DEBUG("Health response does not contain a boolean healthy");
-    return {PROBE_OUTCOME::UNAVAILABLE, false};
-  }
-  return {PROBE_OUTCOME::ANSWERED, healthy->get<bool>()};
-}
-
-/**
  * @brief Ask the IQM Server about the queue of the quantum computer.
  * @param session Initialized device session
  * @return The queue availability, paired with the outcome of the probe.
@@ -2354,14 +2333,33 @@ std::optional<size_t> Get_queue_length(IQM_QDMI_Device_Session session) {
  * @return The status to report through @c QDMI_DEVICE_PROPERTY_STATUS
  */
 QDMI_Device_Status Get_device_status(IQM_QDMI_Device_Session session) {
-  const auto [health_outcome, healthy] = Get_device_health(session);
-  if (health_outcome == PROBE_OUTCOME::ANSWERED && !healthy) {
-    return QDMI_DEVICE_STATUS_MAINTENANCE;
-  }
+  const auto [health_outcome, response] = Probe_quantum_computer(
+      session, iqm::API_ENDPOINT::GET_QUANTUM_COMPUTER_HEALTH);
   if (health_outcome == PROBE_OUTCOME::UNAVAILABLE) {
-    // Something is wrong with the backend, so claiming an idle device would
-    // invite a submission that is bound to fail.
     return QDMI_DEVICE_STATUS_BUSY;
+  }
+  const auto status = response.find("operational_status");
+  const bool legacy = status == response.end();
+  if (health_outcome == PROBE_OUTCOME::ANSWERED) {
+    // Older servers return the health reading directly.
+    const auto *reading = &response;
+    if (!legacy) {
+      if (*status == "maintenance") {
+        return QDMI_DEVICE_STATUS_MAINTENANCE;
+      }
+      const auto health = response.find("health");
+      if (*status != "online" || health == response.end()) {
+        return QDMI_DEVICE_STATUS_BUSY;
+      }
+      reading = &*health;
+    }
+    const auto healthy = reading->find("healthy");
+    if (healthy == reading->end() || !healthy->is_boolean()) {
+      return QDMI_DEVICE_STATUS_BUSY;
+    }
+    if (!healthy->get<bool>()) {
+      return QDMI_DEVICE_STATUS_MAINTENANCE;
+    }
   }
 
   const auto [queue_outcome, availability] = Get_queue_availability(session);
@@ -2372,7 +2370,8 @@ QDMI_Device_Status Get_device_status(IQM_QDMI_Device_Session session) {
     // A healthy quantum computer that does not expose a queue.
     return QDMI_DEVICE_STATUS_IDLE;
   }
-  if (availability.is_available.has_value() && !*availability.is_available) {
+  // Resonance lists pay-as-you-go windows. Online mocks can have none.
+  if (legacy && availability.is_available == false) {
     return QDMI_DEVICE_STATUS_MAINTENANCE;
   }
   if (availability.queue_length.value_or(QUEUE_BUSY_THRESHOLD) >=
