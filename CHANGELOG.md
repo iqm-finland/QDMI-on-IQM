@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Retrieve the server-reported compilation calibration UUID and redacted
+  error messages from circuit jobs ([#412]) ([**@burgholzer**])
 - ✨ Select IQM devices by catalogue ID in PennyLane or reuse an open IQM
   session with `device=` ([#409]) ([**@burgholzer**])
 - 📦 Install CUDA-Q with `iqm-qdmi[cudaq]` or use `iqm-qdmi[mqt-core]` for
@@ -446,6 +448,7 @@ Compatible with QDMI `v1.3.0`.
 <!-- PR links (sorted by PR number in descending order) -->
 
 [#413]: https://github.com/iqm-finland/QDMI-on-IQM/pull/413
+[#412]: https://github.com/iqm-finland/QDMI-on-IQM/pull/412
 [#409]: https://github.com/iqm-finland/QDMI-on-IQM/pull/409
 [#403]: https://github.com/iqm-finland/QDMI-on-IQM/pull/403
 [#400]: https://github.com/iqm-finland/QDMI-on-IQM/pull/400
