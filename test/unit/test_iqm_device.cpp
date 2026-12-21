@@ -1935,10 +1935,11 @@ TEST_F(DeviceJobMockTest, RejectsInvalidCircuitFeedbackBeforeSubmitting) {
            nlohmann::json::array({measurement, wrong_type}),
            nlohmann::json::array({measurement, duplicate, control}),
        }) {
-    const auto program = nlohmann::json{
+    const nlohmann::json circuit{
         {"name", "invalid-feedback"},
-        {"instructions",
-         instructions}}.dump();
+        {"instructions", instructions},
+    };
+    const auto program = circuit.dump();
     ASSERT_EQ(Set_program(job, program.size() + 1, program.c_str()),
               QDMI_SUCCESS);
     EXPECT_EQ(IQM_QDMI_device_job_submit(job), QDMI_ERROR_INVALIDARGUMENT);

@@ -1430,14 +1430,16 @@ bool Validate_feedback(const nlohmann::json &circuit) {
     const auto &name = instruction.at("name");
     if (name == "measure") {
       const auto &args = instruction.at("args");
-      if (const auto key = args.find("feedback_key"); key != args.end()) {
-        if (!key->is_string() ||
-            !sources.emplace(key->get<std::string>(), &instruction.at("locus"))
-                 .second) {
-          LOG_ERROR("Measurement feedback keys must be unique strings within a "
-                    "circuit");
-          return false;
-        }
+      const auto key = args.find("feedback_key");
+      if (key == args.end()) {
+        continue;
+      }
+      if (!key->is_string() ||
+          !sources.emplace(key->get<std::string>(), &instruction.at("locus"))
+               .second) {
+        LOG_ERROR("Measurement feedback keys must be unique strings within a "
+                  "circuit");
+        return false;
       }
     } else if (name == "cc_prx") {
       const auto args = instruction.find("args");
