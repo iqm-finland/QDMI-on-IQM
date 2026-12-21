@@ -110,10 +110,11 @@ cpr::Response Post(const cpr::Url &url,
                    std::chrono::milliseconds timeout = std::chrono::hours{1},
                    Rate_limit_budget *rate_limit = nullptr);
 
-/// Quote a diagnostic field for a single log line and redact the request's
-/// bearer.
+/// Redact the request's bearer in a diagnostic field and optionally quote it
+/// for a single log line.
 std::string Diagnostic_text(const std::string &text,
-                            const std::optional<cpr::Bearer> &bearer);
+                            const std::optional<cpr::Bearer> &bearer,
+                            bool quote = true);
 
 /// Map the transport error or HTTP status to a QDMI status.
 QDMI_STATUS Handle_response(const cpr::Response &response);

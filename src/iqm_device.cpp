@@ -217,6 +217,10 @@ struct IQM_QDMI_Device_Job_impl_d {
   /// Latest server timeline, serialized only when queried.
   nlohmann::json timeline_;
   std::string serialized_timeline_;
+  /// Calibration set ID reported by the circuit job's compilation metadata.
+  std::string compilation_calibration_set_id_;
+  /// Latest server error messages, serialized as a JSON array.
+  std::string error_messages_;
   /// The number of jobs ahead while this job is queued.
   std::optional<size_t> queue_position_ = std::nullopt;
 };
@@ -991,11 +995,36 @@ int IQM_QDMI_device_session_create_device_job(IQM_QDMI_Device_Session session,
 }
 
 namespace {
-void Update_timeline(IQM_QDMI_Device_Job job, nlohmann::json &response) {
+void Update_job_metadata(IQM_QDMI_Device_Job job, nlohmann::json &response,
+                         const std::optional<cpr::Bearer> &token) {
   if (const auto timeline = response.find("timeline");
       timeline != response.end() && timeline->is_array()) {
     job->timeline_ = std::move(*timeline);
     job->serialized_timeline_.clear();
+  }
+  if (job->calibration_) {
+    return;
+  }
+  if (const auto compilation = response.find("compilation");
+      compilation != response.end() && compilation->is_object()) {
+    if (const auto id = compilation->find("calibration_set_id");
+        id != compilation->end() && id->is_string() &&
+        Canonical_uuid(id->get_ref<const std::string &>())) {
+      job->compilation_calibration_set_id_ = id->get<std::string>();
+    }
+  }
+  if (const auto errors = response.find("errors");
+      errors != response.end() && errors->is_array()) {
+    auto messages = nlohmann::json::array();
+    for (const auto &error : *errors) {
+      if (const auto message = error.find("message");
+          message != error.end() && message->is_string()) {
+        messages.push_back(iqm::http::Diagnostic_text(
+            message->get_ref<const std::string &>(), token, false));
+      }
+    }
+    job->error_messages_ =
+        messages.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
   }
 }
 
@@ -1049,7 +1078,7 @@ int Set_job_status(IQM_QDMI_Device_Job job, nlohmann::json &response,
               iqm::http::Diagnostic_text(native_status, token));
     return QDMI_ERROR_FATAL;
   }
-  Update_timeline(job, response);
+  Update_job_metadata(job, response, token);
   return QDMI_SUCCESS;
 }
 
@@ -1367,6 +1396,23 @@ int IQM_QDMI_device_job_query_property(IQM_QDMI_Device_Job job,
                         job->serialized_timeline_.c_str(), prop, size, value,
                         size_ret)
   }
+  if (prop == IQM_QDMI_DEVICE_JOB_PROPERTY_COMPILATION_CALIBRATION_SET_ID) {
+    if (job->compilation_calibration_set_id_.empty()) {
+      return QDMI_ERROR_NOTSUPPORTED;
+    }
+    ADD_STRING_PROPERTY(
+        IQM_QDMI_DEVICE_JOB_PROPERTY_COMPILATION_CALIBRATION_SET_ID,
+        job->compilation_calibration_set_id_.c_str(), prop, size, value,
+        size_ret)
+  }
+  if (prop == IQM_QDMI_DEVICE_JOB_PROPERTY_ERROR_MESSAGES) {
+    if (job->error_messages_.empty()) {
+      return QDMI_ERROR_NOTSUPPORTED;
+    }
+    ADD_STRING_PROPERTY(IQM_QDMI_DEVICE_JOB_PROPERTY_ERROR_MESSAGES,
+                        job->error_messages_.c_str(), prop, size, value,
+                        size_ret)
+  }
   if (prop == QDMI_DEVICE_JOB_PROPERTY_QUEUEPOSITION) {
     QDMI_Job_Status status = QDMI_JOB_STATUS_CREATED;
     const auto result = IQM_QDMI_device_job_check(job, &status);
@@ -1515,7 +1561,7 @@ int Submit_circuit(IQM_QDMI_Device_Job job) {
   job->job_id_ = job_submission_json_response.at("id").get<std::string>();
   job->status_ = QDMI_JOB_STATUS_SUBMITTED;
 
-  Update_timeline(job, job_submission_json_response);
+  Update_job_metadata(job, job_submission_json_response, token);
 
   // Log queue position if available
   std::string log_message = "Submitted job with ID: " + job->job_id_;

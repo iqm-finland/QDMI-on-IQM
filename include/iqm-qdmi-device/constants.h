@@ -52,6 +52,18 @@
 /// submission or retrieval.
 #define IQM_QDMI_DEVICE_JOB_PROPERTY_TIMELINE QDMI_DEVICE_JOB_PROPERTY_CUSTOM2
 
+/// NUL-terminated calibration set UUID reported by the server's compilation
+/// metadata. Returns QDMI_ERROR_NOTSUPPORTED when the server has yet to supply
+/// it. Available for submitted and retrieved circuit jobs without polling.
+#define IQM_QDMI_DEVICE_JOB_PROPERTY_COMPILATION_CALIBRATION_SET_ID            \
+  QDMI_DEVICE_JOB_PROPERTY_CUSTOM3
+
+/// NUL-terminated JSON array of server error messages, with request
+/// credentials redacted. Returns QDMI_ERROR_NOTSUPPORTED when absent.
+/// Available for submitted and retrieved circuit jobs without polling.
+#define IQM_QDMI_DEVICE_JOB_PROPERTY_ERROR_MESSAGES                            \
+  QDMI_DEVICE_JOB_PROPERTY_CUSTOM4
+
 /// NUL-terminated UUID of the new calibration set produced by a calibration
 /// job.
 #define IQM_QDMI_JOB_RESULT_CALIBRATION_SET_ID QDMI_JOB_RESULT_CUSTOM1

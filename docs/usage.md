@@ -206,6 +206,20 @@ submitted or retrieved job, it returns `QDMI_ERROR_NOTSUPPORTED` if the server
 has yet to provide a timeline. A later status check can supply one. An empty
 array (`[]`) is a valid snapshot.
 
+The following circuit job properties expose metadata returned in the server's
+status response. They are also available on retrieved jobs.
+
+- `IQM_QDMI_DEVICE_JOB_PROPERTY_COMPILATION_CALIBRATION_SET_ID` is the UUID
+  reported by the server's compilation metadata.
+- `IQM_QDMI_DEVICE_JOB_PROPERTY_ERROR_MESSAGES` is a JSON array of error
+  messages. Messages containing the request's bearer token are redacted.
+
+These NUL-terminated strings are cached on the job handle. A query returns
+`QDMI_ERROR_NOTSUPPORTED` until the corresponding metadata is available. Use a
+status check to update the cached metadata.
+`IQM_QDMI_DEVICE_JOB_PROPERTY_CALIBRATION_SET_ID` continues to refer to the
+calibration of the session that created the job.
+
 The QDMI device currently supports the following program formats:
 
 - **QIR Base Profile Strings** (`QDMI_PROGRAM_FORMAT_QIRBASESTRING`): QIR base

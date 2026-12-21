@@ -1210,9 +1210,59 @@ TEST_F(DeviceJobMockTest, TimelineUsesLatestServerSnapshotWithoutPolling) {
   EXPECT_EQ(http_stub.get_urls().size(), requests + 2);
 }
 
+TEST_F(DeviceJobMockTest, CircuitCompilationMetadataDoesNotPoll) {
+  constexpr auto property =
+      IQM_QDMI_DEVICE_JOB_PROPERTY_COMPILATION_CALIBRATION_SET_ID;
+  constexpr auto errors = IQM_QDMI_DEVICE_JOB_PROPERTY_ERROR_MESSAGES;
+  EXPECT_EQ(
+      IQM_QDMI_device_job_query_property(job, property, 0, nullptr, nullptr),
+      QDMI_ERROR_NOTSUPPORTED);
+  EXPECT_EQ(
+      IQM_QDMI_device_job_query_property(job, errors, 0, nullptr, nullptr),
+      QDMI_ERROR_NOTSUPPORTED);
+  http_stub.queue_post(200, R"({"id":"job-123"})");
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
+  ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
+  EXPECT_EQ(
+      IQM_QDMI_device_job_query_property(job, property, 0, nullptr, nullptr),
+      QDMI_ERROR_NOTSUPPORTED);
+  http_stub.queue_get(200, R"({"status":"compiled","compilation":{
+    "calibration_set_id":"acefa3ca-57bd-4caa-a33e-9672d6e5eb63"}})");
+  QDMI_Job_Status status{};
+  ASSERT_EQ(IQM_QDMI_device_job_check(job, &status), QDMI_SUCCESS);
+  http_stub.queue_get(200, R"({"status":"failed","compilation":null,
+    "errors":[{"message":"first"},{"message":"second\nline"},{}]})");
+  ASSERT_EQ(IQM_QDMI_device_job_check(job, &status), QDMI_SUCCESS);
+  EXPECT_EQ(status, QDMI_JOB_STATUS_FAILED);
+  const auto requests = http_stub.get_urls().size();
+  std::array<char, 37> id{};
+  EXPECT_EQ(IQM_QDMI_device_job_query_property(job, property, id.size(),
+                                               id.data(), nullptr),
+            QDMI_SUCCESS);
+  EXPECT_STREQ(id.data(), "acefa3ca-57bd-4caa-a33e-9672d6e5eb63");
+  EXPECT_EQ(IQM_QDMI_device_job_query_property(
+                job, IQM_QDMI_DEVICE_JOB_PROPERTY_CALIBRATION_SET_ID, id.size(),
+                id.data(), nullptr),
+            QDMI_SUCCESS);
+  EXPECT_STREQ(id.data(), "f0fb4be5-e913-4a04-8c94-18d1bd842def");
+  size_t size = 0;
+  ASSERT_EQ(IQM_QDMI_device_job_query_property(job, errors, 0, nullptr, &size),
+            QDMI_SUCCESS);
+  std::string buffer(size, 'x');
+  EXPECT_EQ(IQM_QDMI_device_job_query_property(job, errors, size - 1,
+                                               buffer.data(), nullptr),
+            QDMI_ERROR_INVALIDARGUMENT);
+  ASSERT_EQ(IQM_QDMI_device_job_query_property(job, errors, size, buffer.data(),
+                                               nullptr),
+            QDMI_SUCCESS);
+  EXPECT_EQ(nlohmann::json::parse(buffer.c_str()),
+            nlohmann::json::array({"first", "second\nline"}));
+  EXPECT_EQ(http_stub.get_urls().size(), requests);
+}
+
 TEST_F(DeviceJobMockTest, RetrieveExistingJobById) {
   const std::string job_status_response =
-      R"({"id": "job-123", "status": "ready", "type": "circuit", "timeline":[]})";
+      R"({"id": "job-123", "status": "ready", "type": "circuit", "timeline":[], "compilation":{"calibration_set_id":"acefa3ca-57bd-4caa-a33e-9672d6e5eb63"}, "errors":[]})";
   http_stub.queue_get(200, job_status_response);
 
   IQM_QDMI_Device_Job retrieved_job = nullptr;
@@ -1246,6 +1296,20 @@ TEST_F(DeviceJobMockTest, RetrieveExistingJobById) {
                 nullptr, &timeline_size),
             QDMI_SUCCESS);
   EXPECT_EQ(timeline_size, sizeof("[]"));
+
+  std::array<char, 37> compilation_id{};
+  EXPECT_EQ(IQM_QDMI_device_job_query_property(
+                retrieved_job,
+                IQM_QDMI_DEVICE_JOB_PROPERTY_COMPILATION_CALIBRATION_SET_ID,
+                compilation_id.size(), compilation_id.data(), nullptr),
+            QDMI_SUCCESS);
+  EXPECT_STREQ(compilation_id.data(), "acefa3ca-57bd-4caa-a33e-9672d6e5eb63");
+  size_t errors_size = 0;
+  EXPECT_EQ(IQM_QDMI_device_job_query_property(
+                retrieved_job, IQM_QDMI_DEVICE_JOB_PROPERTY_ERROR_MESSAGES, 0,
+                nullptr, &errors_size),
+            QDMI_SUCCESS);
+  EXPECT_EQ(errors_size, sizeof("[]"));
 
   QDMI_Program_Format program_format = QDMI_PROGRAM_FORMAT_IQMJSON;
   EXPECT_EQ(IQM_QDMI_device_job_query_property(

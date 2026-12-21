@@ -360,10 +360,14 @@ void Reset_hooks() {
 } // namespace internal
 
 std::string Diagnostic_text(const std::string &text,
-                            const std::optional<cpr::Bearer> &bearer) {
+                            const std::optional<cpr::Bearer> &bearer,
+                            const bool quote) {
   const std::string_view token = bearer ? bearer->GetToken() : "";
   if (!token.empty() && text.find(token) != std::string::npos) {
     return "[redacted]";
+  }
+  if (!quote) {
+    return text;
   }
   return nlohmann::json(text).dump(-1, ' ', true,
                                    nlohmann::json::error_handler_t::replace);

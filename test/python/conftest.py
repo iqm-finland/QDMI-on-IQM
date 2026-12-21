@@ -91,7 +91,15 @@ def offline_service(
                 response = {
                     "status": "ready",
                     "timeline": [{"source": "iqm", "status": "created", "timestamp": "2026-01-01T00:00:00Z"}],
+                    "compilation": {"calibration_set_id": calibration},
                 }
+                if variant == "failed_job":
+                    response.update(
+                        status="failed",
+                        errors=[{"message": "Rejected offline credential"}, {"message": "A diagnostic\nmessage"}],
+                    )
+            elif self.path == "/api/v1/jobs/offline-job/payload":
+                response = offline_submissions[-1]
             elif self.path in {
                 "/api/v1/jobs/offline-job/artifacts/measurement_counts",
                 "/api/v1/jobs/offline-job/artifacts/measurements",
