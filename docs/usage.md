@@ -224,6 +224,18 @@ outcome for the entire job; `IQM_QDMI_device_job_get_program_status` returns
 The number of programs is available through
 `QDMI_DEVICE_JOB_PROPERTY_PROGRAMSNUM`.
 
+### Native classical feedback
+
+IQM JSON allows a measurement to supply a feedback bit for a subsequent `cc_prx`
+operation. A circuit can use the same measurement for multiple conditional
+operations. Measurement feedback keys must be unique within the circuit. Every
+conditional operation references a preceding measurement and names one of its
+measured qubits. QDMI-on-IQM checks these references before submission. IQM
+checks the available routes and hardware-specific constraints when compiling the
+circuit.
+
+See the [Python feedback example](python_package.md#native-classical-feedback).
+
 ## Retrieving jobs by ID
 
 Use `IQM_QDMI_device_session_retrieve_device_job_by_id` with the job ID returned

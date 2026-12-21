@@ -1422,6 +1422,48 @@ std::string_view Program_contents(const std::string &stored_program) {
   return program;
 }
 
+/// Check circuit-local measurement references independently of hardware
+/// routing.
+bool Validate_feedback(const nlohmann::json &circuit) {
+  std::unordered_map<std::string, const nlohmann::json *> sources;
+  for (const auto &instruction : circuit.at("instructions")) {
+    const auto &name = instruction.at("name");
+    if (name == "measure") {
+      const auto &args = instruction.at("args");
+      if (const auto key = args.find("feedback_key"); key != args.end()) {
+        if (!key->is_string() ||
+            !sources.emplace(key->get<std::string>(), &instruction.at("locus"))
+                 .second) {
+          LOG_ERROR("Measurement feedback keys must be unique strings within a "
+                    "circuit");
+          return false;
+        }
+      }
+    } else if (name == "cc_prx") {
+      const auto args = instruction.find("args");
+      if (args == instruction.end() || !args->is_object()) {
+        LOG_ERROR("cc_prx requires feedback arguments");
+        return false;
+      }
+      const auto key = args->find("feedback_key");
+      const auto qubit = args->find("feedback_qubit");
+      if (key == args->end() || !key->is_string() || qubit == args->end() ||
+          !qubit->is_string()) {
+        LOG_ERROR("cc_prx requires a string feedback_key and feedback_qubit");
+        return false;
+      }
+      const auto source = sources.find(key->get<std::string>());
+      if (source == sources.end() ||
+          std::ranges::find(*source->second, *qubit) == source->second->end()) {
+        LOG_ERROR("cc_prx must refer to an earlier measurement containing the "
+                  "feedback qubit");
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 int Submit_circuit(IQM_QDMI_Device_Job job) {
   LOG_INFO("Submitting circuit job");
   auto json_program = job->run_request_options_;
@@ -1430,7 +1472,8 @@ int Submit_circuit(IQM_QDMI_Device_Job job) {
     const auto program = Program_contents(job->programs_[i]);
     if (job->program_format_ == QDMI_PROGRAM_FORMAT_IQMJSON) {
       auto circuit = nlohmann::json::parse(program.begin(), program.end());
-      if (!Set_output_layout(job->results_[i], circuit)) {
+      if (!Set_output_layout(job->results_[i], circuit) ||
+          !Validate_feedback(circuit)) {
         return QDMI_ERROR_INVALIDARGUMENT;
       }
       json_program["circuits"].push_back(std::move(circuit));

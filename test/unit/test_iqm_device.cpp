@@ -1885,6 +1885,71 @@ TEST_F(DeviceJobMockTest, ExplicitlySelectOnDemandQueue) {
                    .contains("use_timeslot"));
 }
 
+TEST_F(DeviceJobMockTest, CircuitFeedbackPreservesMeasurementReferences) {
+  // A feedback key is scoped to one measurement. Multiple conditional
+  // gates can consume the measurement, including bits from different qubits.
+  constexpr auto program = std::to_array(R"({"name":"feedback","instructions":[
+    {"name":"measure","locus":["QB1","QB2"],"args":{"key":"before","feedback_key":"before"}},
+    {"name":"cc_prx","locus":["QB1"],"args":{"angle":3.141592653589793,"phase":0.0,"feedback_key":"before","feedback_qubit":"QB1"}},
+    {"name":"cc_prx","locus":["QB2"],"args":{"angle":3.141592653589793,"phase":0.0,"feedback_key":"before","feedback_qubit":"QB1"}},
+    {"name":"cc_prx","locus":["QB1"],"args":{"angle":3.141592653589793,"phase":0.0,"feedback_key":"before","feedback_qubit":"QB2"}},
+    {"name":"measure","locus":["QB1"],"args":{"key":"after"}}
+  ]})");
+  const std::array<const void *, 2> programs = {program.data(), program.data()};
+  const std::array sizes = {program.size(), program.size()};
+  // The same feedback key can appear in separate circuits in one batch.
+  ASSERT_EQ(IQM_QDMI_device_job_set_programs(job, QDMI_PROGRAM_FORMAT_IQMJSON,
+                                             programs.size(), sizes.data(),
+                                             programs.data()),
+            QDMI_SUCCESS);
+  http_stub.queue_post(200, R"({"id":"feedback"})");
+  ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
+  ASSERT_EQ(http_stub.post_bodies().size(), 1U);
+  const auto submitted = nlohmann::json::parse(http_stub.post_bodies().front());
+  EXPECT_EQ(submitted.at("circuits").at(0),
+            nlohmann::json::parse(program.data()));
+  EXPECT_EQ(submitted.at("circuits").at(1),
+            nlohmann::json::parse(program.data()));
+}
+
+TEST_F(DeviceJobMockTest, RejectsInvalidCircuitFeedbackBeforeSubmitting) {
+  const auto measurement = nlohmann::json::parse(
+      R"({"name":"measure","locus":["QB1"],"args":{"key":"readout","feedback_key":"signal"}})");
+  const auto control = nlohmann::json::parse(
+      R"({"name":"cc_prx","locus":["QB2"],"args":{"angle":1.0,"phase":0.0,"feedback_key":"signal","feedback_qubit":"QB1"}})");
+  auto wrong_key = control;
+  wrong_key["args"]["feedback_key"] = "missing";
+  auto wrong_qubit = control;
+  wrong_qubit["args"]["feedback_qubit"] = "QB2";
+  auto missing_qubit = control;
+  missing_qubit["args"].erase("feedback_qubit");
+  auto wrong_type = control;
+  wrong_type["args"]["feedback_key"] = 1;
+  auto duplicate = measurement;
+  duplicate["args"]["key"] = "another_readout";
+  for (const auto &instructions : {
+           nlohmann::json::array({control, measurement}),
+           nlohmann::json::array({measurement, wrong_key}),
+           nlohmann::json::array({measurement, wrong_qubit}),
+           nlohmann::json::array({measurement, missing_qubit}),
+           nlohmann::json::array({measurement, wrong_type}),
+           nlohmann::json::array({measurement, duplicate, control}),
+       }) {
+    const auto program = nlohmann::json{
+        {"name", "invalid-feedback"},
+        {"instructions",
+         instructions}}.dump();
+    ASSERT_EQ(Set_program(job, program.size() + 1, program.c_str()),
+              QDMI_SUCCESS);
+    EXPECT_EQ(IQM_QDMI_device_job_submit(job), QDMI_ERROR_INVALIDARGUMENT);
+    EXPECT_TRUE(http_stub.post_bodies().empty());
+  }
+  // An invalid circuit leaves the job writable.
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
+  http_stub.queue_post(200, R"({"id":"valid"})");
+  EXPECT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
+}
+
 TEST_F(DeviceJobMockTest, PreservesPrxArgumentTypes) {
   constexpr auto program = R"({"name":"numeric-arguments","instructions":[
     {"name":"prx","locus":["QB1"],"args":{"angle":1.0,"phase":0.0}},

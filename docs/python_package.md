@@ -85,6 +85,47 @@ example, call
 Set the standard HTTP timeout in milliseconds with `request_timeout_ms`. See
 [session configuration](configuration.md#session-configuration).
 
+### Native classical feedback
+
+Submit native IQM JSON when using mid-circuit measurements and conditional PRX
+gates. This example measures `QB1`, conditionally rotates `QB3` by π when the
+first measurement gives one, and then reads out `QB3`. Select a device and
+physical qubits whose calibration and feedback routes support the circuit, such
+as a compatible Garnet calibration.
+
+```{code-cell} ipython3
+:tags: [skip-execution]
+
+import json
+from math import pi
+
+from iqm.qdmi import open_device
+from mqt.core.qdmi import ProgramFormat
+
+device = open_device("iqm.garnet.mock")
+circuit = {
+    "name": "feedback",
+    "instructions": [
+        {"name": "prx", "locus": ["QB1"], "args": {"angle": pi, "phase": 0.0}},
+        {"name": "measure", "locus": ["QB1"], "args": {"key": "source", "feedback_key": "f"}},
+        {
+            "name": "cc_prx",
+            "locus": ["QB3"],
+            "args": {"angle": pi, "phase": 0.0, "feedback_qubit": "QB1", "feedback_key": "f"},
+        },
+        {"name": "measure", "locus": ["QB3"], "args": {"key": "target"}},
+    ],
+}
+job = device.submit_job(json.dumps(circuit), ProgramFormat.IQM_JSON, num_shots=128)
+job.wait()
+print(job.get_counts())
+```
+
+The two measurement keys identify separate output positions. IQM validates
+feedback routing and any hardware-specific signal limits during compilation. The
+[IQM operation definitions](https://docs.iqm.tech/iqm-pulse/api/iqm.pulse.builder.CircuitOperation.html)
+describe the native argument types and operation semantics.
+
 ### Job timeline
 
 Read the
