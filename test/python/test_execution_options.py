@@ -87,6 +87,37 @@ def test_run_request_defaults_and_overrides(
         assert offline_backend.options.memory is True
 
 
+def test_advanced_run_request_options(offline_backend: IQMBackend, offline_submissions: list[dict[str, Any]]) -> None:
+    """Forward the documented compiler options unchanged for a circuit batch."""
+    options = {
+        "dd_mode": "enabled",
+        "dd_strategy": {
+            "merge_contiguous_waits": True,
+            "skip_leading_wait": True,
+            "skip_trailing_wait": True,
+            "gate_sequences": [[9, "XYXYYXYX", "asap"], [5, "XYXY", "asap"], [2, "XX", "center"]],
+        },
+        "active_reset_cycles": 2,
+        "max_circuit_duration_over_t2": 1.0,
+        "move_gate_validation": "strict",
+        "move_gate_frame_tracking": "full",
+    }
+    circuit = QuantumCircuit(2, 2)
+    circuit.h(0)
+    circuit.cx(0, 1)
+    circuit.measure(0, 0)
+    circuit.measure(1, 1)
+    compiled = offline_backend.compile(circuit)
+    result = offline_backend.run([compiled, compiled], shots=128, run_request_options=options).result()
+    (submission,) = offline_submissions
+    assert len(submission.pop("circuits")) == 2
+    assert submission.pop("shots") == 128
+    assert submission.pop("calibration_set_id") == offline_backend.calibration_set_id
+    assert submission == options
+    assert sum(result.get_counts(0).values()) == 128
+    assert sum(result.get_counts(1).values()) == 128
+
+
 @pytest.mark.parametrize("offline_service", ["pinned_calibration"], indirect=True)
 def test_direct_submission_uses_the_selected_calibration(
     offline_service: str, offline_submissions: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
@@ -121,34 +152,3 @@ def test_direct_submission_uses_the_selected_calibration(
     assert submission["active_reset_cycles"] == 2
     assert submission["shots"] == 7
     assert submission["circuits"][0]["instructions"] == json.loads(compiled.payload)["instructions"]
-
-
-def test_advanced_run_request_options(offline_backend: IQMBackend, offline_submissions: list[dict[str, Any]]) -> None:
-    """Forward the documented compiler options unchanged for a circuit batch."""
-    options = {
-        "dd_mode": "enabled",
-        "dd_strategy": {
-            "merge_contiguous_waits": True,
-            "skip_leading_wait": True,
-            "skip_trailing_wait": True,
-            "gate_sequences": [[9, "XYXYYXYX", "asap"], [5, "XYXY", "asap"], [2, "XX", "center"]],
-        },
-        "active_reset_cycles": 2,
-        "max_circuit_duration_over_t2": 1.0,
-        "move_gate_validation": "strict",
-        "move_gate_frame_tracking": "full",
-    }
-    circuit = QuantumCircuit(2, 2)
-    circuit.h(0)
-    circuit.cx(0, 1)
-    circuit.measure(0, 0)
-    circuit.measure(1, 1)
-    compiled = offline_backend.compile(circuit)
-    result = offline_backend.run([compiled, compiled], shots=128, run_request_options=options).result()
-    (submission,) = offline_submissions
-    assert len(submission.pop("circuits")) == 2
-    assert submission.pop("shots") == 128
-    assert submission.pop("calibration_set_id") == offline_backend.calibration_set_id
-    assert submission == options
-    assert sum(result.get_counts(0).values()) == 128
-    assert sum(result.get_counts(1).values()) == 128
