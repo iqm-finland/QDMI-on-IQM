@@ -808,6 +808,30 @@ TEST_F(DeviceIntegrationMockTest, BusyDeviceWhileJobsAreQueued) {
   EXPECT_EQ(status, QDMI_DEVICE_STATUS_BUSY);
 }
 
+TEST_F(DeviceIntegrationMockTest, ResonanceHealthAndOperationalStatus) {
+  queue_successful_initialization();
+  ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
+  const auto check = [this](const char *body, QDMI_Device_Status expected) {
+    http_stub.queue_get(200, body);
+    if (expected == QDMI_DEVICE_STATUS_IDLE) {
+      http_stub.queue_get(200, R"({"queue_length":0,"available":[]})");
+    }
+    QDMI_Device_Status status = QDMI_DEVICE_STATUS_OFFLINE;
+    ASSERT_EQ(IQM_QDMI_device_session_query_device_property(
+                  session, QDMI_DEVICE_PROPERTY_STATUS, sizeof(status), &status,
+                  nullptr),
+              QDMI_SUCCESS);
+    EXPECT_EQ(status, expected);
+  };
+  check(R"({"operational_status":"maintenance"})",
+        QDMI_DEVICE_STATUS_MAINTENANCE);
+  check(R"({"operational_status":"online"})", QDMI_DEVICE_STATUS_BUSY);
+  check(R"({"operational_status":"online","health":{"healthy":false}})",
+        QDMI_DEVICE_STATUS_MAINTENANCE);
+  check(R"({"operational_status":"online","health":{"healthy":true}})",
+        QDMI_DEVICE_STATUS_IDLE);
+}
+
 TEST_F(DeviceIntegrationMockTest, StatusFollowsTheQueueRatherThanSubmissions) {
   queue_successful_initialization();
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
