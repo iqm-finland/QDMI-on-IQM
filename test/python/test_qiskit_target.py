@@ -38,6 +38,8 @@ if TYPE_CHECKING:
 def test_compile_calibrated_qubits(offline_backend: IQMBackend, *, calibrated: bool) -> None:
     """Placement uses only sites with both PRX and measurement calibration."""
     assert ((0,) in offline_backend.target["measure"]) is calibrated
+    assert offline_backend.target.instruction_supported("delay", (1,))
+    assert offline_backend.target_environment.target.supports_operation("delay", 1, 1)
     usable = set(offline_backend.target["r"]) & set(offline_backend.target["measure"])
     assert usable
     circuit = QuantumCircuit(1, 1)
