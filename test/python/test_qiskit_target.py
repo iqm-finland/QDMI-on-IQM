@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from mqt.core.mlir import CompiledProgram
 from qiskit import QuantumCircuit
+from qiskit.circuit import Delay, Parameter
 
 if TYPE_CHECKING:
     from iqm.qdmi.qiskit import IQMBackend
@@ -38,6 +39,13 @@ if TYPE_CHECKING:
 def test_compile_calibrated_qubits(offline_backend: IQMBackend, *, calibrated: bool) -> None:
     """Placement uses only sites with both PRX and measurement calibration."""
     assert ((0,) in offline_backend.target["measure"]) is calibrated
+    delay = offline_backend.target.operation_from_name("delay")
+    assert isinstance(delay, Delay)
+    assert isinstance(delay.duration, Parameter)
+    assert offline_backend.target.instruction_supported("delay", (0,)) is calibrated
+    assert offline_backend.target.instruction_supported("delay", (1,))
+    assert offline_backend.target.dt is None
+    assert offline_backend.target_environment.target.supports_operation("delay", 1, 1)
     usable = set(offline_backend.target["r"]) & set(offline_backend.target["measure"])
     assert usable
     circuit = QuantumCircuit(1, 1)

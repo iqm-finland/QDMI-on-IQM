@@ -234,6 +234,24 @@ outcome for the entire job; `IQM_QDMI_device_job_get_program_status` returns
 The number of programs is available through
 `QDMI_DEVICE_JOB_PROPERTY_PROGRAMSNUM`.
 
+### Native delay
+
+IQM JSON allows a delay between operations. The instruction's `duration`
+argument is a nonnegative time in seconds. For example, a delay of 40 ns on one
+physical qubit is expressed as
+
+```json
+{"name": "delay", "locus": ["QB1"], "args": {"duration": 4e-8}}
+```
+
+The device exposes delay as a single-qubit operation with one parameter. When
+IQM's dynamic architecture does not list a calibrated delay gate, the device
+reports it on the registered qubit sites. The duration is a minimum waiting
+time. The server compiler rounds the delay to hardware granularity, and
+scheduling constraints can lengthen it. Duration and fidelity metrics for
+individual delays are not available through QDMI. See the
+[IQM delay documentation](https://docs.iqm.tech/iqm-client/api/iqm.iqm_client.models.html#delay).
+
 ### Native classical feedback
 
 IQM JSON allows a measurement to supply a feedback bit for a subsequent `cc_prx`

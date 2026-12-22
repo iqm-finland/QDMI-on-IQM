@@ -533,6 +533,25 @@ Operation_applicability(size_t num_sites,
   return std::nullopt;
 }
 
+/// Register a gate only when its placements have a describable arity.
+void Register_operation(IQM_QDMI_Device_Session session,
+                        const std::string &name,
+                        const std::string &implementation,
+                        std::vector<std::vector<IQM_QDMI_Site>> loci) {
+  if (!Loci_are_describable(name, loci)) {
+    return;
+  }
+  auto &operation = session->operations_.emplace_back(
+      std::make_unique<IQM_QDMI_Operation_impl_d>());
+  operation->name_ = name;
+  operation->implementation_ = implementation;
+  operation->is_applicable_everywhere_ =
+      Operation_applicability(session->sites_ptr_.size(), loci);
+  session->operations_ptr_.emplace_back(operation.get());
+  session->operations_map_[name] = operation.get();
+  session->operations_sites_map_[operation.get()] = std::move(loci);
+}
+
 int Process_calibrated_gates(IQM_QDMI_Device_Session session) {
   LOG_INFO("Processing calibrated gates");
   const auto bearer_token = session->token_manager_->get_bearer_token();
@@ -565,8 +584,8 @@ int Process_calibrated_gates(IQM_QDMI_Device_Session session) {
   LOG_INFO("Using calibration set ID: " + session->calibration_set_id_);
 
   const auto &gates = dynamic_architecture.at("gates");
-  session->operations_.reserve(gates.size());
-  session->operations_map_.reserve(gates.size());
+  session->operations_.reserve(gates.size() + 1);
+  session->operations_map_.reserve(gates.size() + 1);
   for (const auto &[gate_name, gate_details] : gates.items()) {
     if (gate_name == "cc_prx" || gate_name == "reset_wait" ||
         gate_name == "measure_fidelity") {
@@ -602,21 +621,18 @@ int Process_calibrated_gates(IQM_QDMI_Device_Session session) {
       }
     }
 
-    // The operation is only registered once its loci can be reported, so that
-    // the property interface never sees a gate it cannot describe.
-    if (!Loci_are_describable(gate_name, loci)) {
-      continue;
-    }
+    Register_operation(session, gate_name, default_implementation,
+                       std::move(loci));
+  }
 
-    auto &operation = session->operations_.emplace_back(
-        std::make_unique<IQM_QDMI_Operation_impl_d>());
-    operation->name_ = gate_name;
-    operation->implementation_ = default_implementation;
-    operation->is_applicable_everywhere_ =
-        Operation_applicability(session->sites_ptr_.size(), loci);
-    session->operations_ptr_.emplace_back(operation.get());
-    session->operations_map_[gate_name] = operation.get();
-    session->operations_sites_map_[operation.get()] = std::move(loci);
+  // Delay is an uncalibrated circuit operation on physical qubits.
+  if (!gates.contains("delay") && session->num_qubits_ != 0) {
+    std::vector<std::vector<IQM_QDMI_Site>> loci;
+    loci.reserve(session->num_qubits_);
+    for (size_t i = 0; i < session->num_qubits_; ++i) {
+      loci.push_back({session->sites_ptr_[i]});
+    }
+    Register_operation(session, "delay", "", std::move(loci));
   }
   return QDMI_SUCCESS;
 }
@@ -2562,7 +2578,7 @@ int IQM_QDMI_device_session_query_operation_property(
   size_t num_op_params = 0;
   if (operation->name_ == "prx") {
     num_op_params = 2;
-  } else if (operation->name_ == "prx_12") {
+  } else if (operation->name_ == "prx_12" || operation->name_ == "delay") {
     num_op_params = 1;
   }
   ADD_SINGLE_VALUE_PROPERTY(QDMI_OPERATION_PROPERTY_PARAMETERSNUM, size_t,

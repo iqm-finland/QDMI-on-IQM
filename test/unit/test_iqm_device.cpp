@@ -3081,6 +3081,64 @@ IQM_QDMI_Operation Query_operation(IQM_QDMI_Device_Session session,
   return nullptr;
 }
 
+TEST_F(DeviceIntegrationMockTest, DelayWithoutCalibrationUsesOnlyQubitSites) {
+  auto static_arch =
+      nlohmann::json::parse(get_static_quantum_architectures_response);
+  static_arch[0]["computational_resonators"] = {"CR1"};
+  auto dynamic_arch =
+      nlohmann::json::parse(get_dynamic_quantum_architectures_response);
+  dynamic_arch["computational_resonators"] = {"CR1"};
+  // Delay is also available on a qubit without a calibrated PRX or measure.
+  dynamic_arch["gates"].erase("prx");
+  dynamic_arch["gates"].erase("measure");
+  http_stub.queue_get(200, list_quantum_computers_response);
+  http_stub.queue_get(200, static_arch.dump());
+  http_stub.queue_get(200, dynamic_arch.dump());
+  http_stub.queue_get(200, R"({"observations":[]})");
+  http_stub.queue_get(200, cocos_health_response);
+  ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
+
+  const QDMIClient client{session};
+  const auto sites = client.get_sites();
+  ASSERT_EQ(sites.size(), 3U);
+  auto *const delay = client.get_operation_map().at("delay");
+  EXPECT_EQ(client.get_operation_operands_num(delay), 1U);
+  EXPECT_EQ(client.get_operation_sites(delay),
+            (std::vector{sites[0], sites[1]}));
+  const double seconds = 40e-9;
+  for (const auto property :
+       {QDMI_OPERATION_PROPERTY_DURATION, QDMI_OPERATION_PROPERTY_FIDELITY}) {
+    EXPECT_EQ(IQM_QDMI_device_session_query_operation_property(
+                  session, delay, 1, sites.data(), 1, &seconds, property, 0,
+                  nullptr, nullptr),
+              QDMI_ERROR_NOTSUPPORTED);
+  }
+  EXPECT_EQ(IQM_QDMI_device_session_query_operation_property(
+                session, delay, 1, sites.data() + 2, 1, &seconds,
+                QDMI_OPERATION_PROPERTY_DURATION, 0, nullptr, nullptr),
+            QDMI_ERROR_INVALIDARGUMENT);
+}
+
+TEST_F(DeviceIntegrationMockTest, ExplicitDelayPlacementsArePreserved) {
+  auto dynamic_arch =
+      nlohmann::json::parse(get_dynamic_quantum_architectures_response);
+  dynamic_arch["gates"]["delay"] = {
+      {"default_implementation", "wait"},
+      {"implementations", {{"wait", {{"loci", {{"QB2"}}}}}}},
+  };
+  http_stub.queue_get(200, list_quantum_computers_response);
+  http_stub.queue_get(200, get_static_quantum_architectures_response);
+  http_stub.queue_get(200, dynamic_arch.dump());
+  http_stub.queue_get(200, get_calibration_set_quality_metrics_response);
+  http_stub.queue_get(200, cocos_health_response);
+  ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
+
+  const QDMIClient client{session};
+  auto *const delay = client.get_operation_map().at("delay");
+  EXPECT_EQ(client.get_operation_sites(delay),
+            std::vector{client.get_sites().at(1)});
+}
+
 TEST_F(DeviceIntegrationMockTest, PropertyQueriesRequireTheOwningSession) {
   queue_successful_initialization();
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
