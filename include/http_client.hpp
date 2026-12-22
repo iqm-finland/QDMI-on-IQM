@@ -64,6 +64,9 @@ struct Rate_limit_budget {
   std::chrono::steady_clock::time_point observed_at;
 };
 
+/// @brief Retry transient failures only for standalone reads.
+enum class RETRY_POLICY : uint8_t { RATE_LIMIT_ONLY, TRANSIENT_READ };
+
 /**
  * @brief Perform an HTTP GET request.
  *
@@ -76,9 +79,10 @@ struct Rate_limit_budget {
  * @param bearer_token Bearer token used for authentication, if configured.
  * @param connection_pool Connection pool shared by the owning device session.
  * @param timeout Overall timeout for the request, the rate-limit wait, and any
- * rate-limit retries.
+ * retries.
  * @param rate_limit Quota the calling session last saw, updated in place.
  * A request belonging to no session passes nullptr and relies on Retry-After.
+ * @param retry Allow one extra attempt for transient read failures.
  * @param policy Severity for failed requests.
  * @return CPR response object.
  */
@@ -87,6 +91,7 @@ cpr::Response Get(const cpr::Url &url,
                   const cpr::ConnectionPool &connection_pool,
                   std::chrono::milliseconds timeout = std::chrono::hours{1},
                   Rate_limit_budget *rate_limit = nullptr,
+                  RETRY_POLICY retry = RETRY_POLICY::RATE_LIMIT_ONLY,
                   ERROR_LOG_POLICY policy = ERROR_LOG_POLICY::LOG_AS_ERROR);
 
 /// @brief Perform an HTTP POST request with a JSON content type and body.
