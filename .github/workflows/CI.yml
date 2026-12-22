@@ -23,19 +23,14 @@ jobs:
       extend-default-filters: |
         {
           "cpp-tests": [".github/workflows/CI.yml", ".github/workflows/live-tests.yml"],
-          "cpp-linter": [".github/workflows/CI.yml", ".github/workflows/live-tests.yml"],
+          "cpp-linter": [".github/workflows/CI.yml"],
           "python-tests": [
             ".github/workflows/CI.yml",
             ".github/workflows/live-tests.yml",
             ".github/workflows/python-*.yml",
             "examples/**"
           ],
-          "python-linter": [
-            ".github/workflows/CI.yml",
-            ".github/workflows/live-tests.yml",
-            ".github/workflows/python-*.yml",
-            "examples/**"
-          ],
+          "python-linter": [".github/workflows/CI.yml", "examples/**"],
           "cd": [
             ".github/workflows/CI.yml",
             ".github/workflows/CD.yml",
