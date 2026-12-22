@@ -552,6 +552,40 @@ void Register_operation(IQM_QDMI_Device_Session session,
   session->operations_sites_map_[operation.get()] = std::move(loci);
 }
 
+/// Conditional reset measures a qubit and drives a conditional PRX on it.
+void Register_conditional_reset(
+    IQM_QDMI_Device_Session session,
+    const std::vector<std::vector<IQM_QDMI_Site>> &feedback) {
+  const auto measure = session->operations_map_.find("measure");
+  const auto prx = session->operations_map_.find("prx");
+  if (measure == session->operations_map_.end() ||
+      prx == session->operations_map_.end()) {
+    return;
+  }
+  const auto qubits = [session](const auto &loci) {
+    std::vector<bool> available(session->num_qubits_);
+    for (const auto &locus : loci) {
+      if (locus.size() == 1 && locus.front()->id_ < available.size()) {
+        available[locus.front()->id_] = true;
+      }
+    }
+    return available;
+  };
+  const auto measured =
+      qubits(session->operations_sites_map_.at(measure->second));
+  const auto driven = qubits(session->operations_sites_map_.at(prx->second));
+  const auto conditional = qubits(feedback);
+  std::vector<std::vector<IQM_QDMI_Site>> loci;
+  for (size_t i = 0; i < session->num_qubits_; ++i) {
+    if (measured[i] && driven[i] && conditional[i]) {
+      loci.push_back({session->sites_ptr_[i]});
+    }
+  }
+  if (!loci.empty()) {
+    Register_operation(session, "reset", "", std::move(loci));
+  }
+}
+
 int Process_calibrated_gates(IQM_QDMI_Device_Session session) {
   LOG_INFO("Processing calibrated gates");
   const auto bearer_token = session->token_manager_->get_bearer_token();
@@ -586,11 +620,15 @@ int Process_calibrated_gates(IQM_QDMI_Device_Session session) {
   const auto &gates = dynamic_architecture.at("gates");
   session->operations_.reserve(gates.size() + 1);
   session->operations_map_.reserve(gates.size() + 1);
+  std::vector<std::vector<IQM_QDMI_Site>> feedback_loci;
   for (const auto &[gate_name, gate_details] : gates.items()) {
-    if (gate_name == "cc_prx" || gate_name == "reset_wait" ||
-        gate_name == "measure_fidelity") {
-      LOG_DEBUG("Skipping unsupported gate: " + gate_name);
-      continue; // Skip unsupported gates
+    if (gate_name == "reset_wait" || gate_name == "measure_fidelity") {
+      continue;
+    }
+    // Only the reset fallback needs cc_prx placements. Feedback instructions
+    // are handled in the circuit payload, outside the ordinary gate list.
+    if (gate_name == "cc_prx" && gates.contains("reset")) {
+      continue;
     }
     LOG_DEBUG("Processing gate: " + gate_name);
 
@@ -621,8 +659,16 @@ int Process_calibrated_gates(IQM_QDMI_Device_Session session) {
       }
     }
 
+    if (gate_name == "cc_prx") {
+      feedback_loci = std::move(loci);
+      continue;
+    }
     Register_operation(session, gate_name, default_implementation,
                        std::move(loci));
+  }
+
+  if (!feedback_loci.empty()) {
+    Register_conditional_reset(session, feedback_loci);
   }
 
   // Delay is an uncalibrated circuit operation on physical qubits.

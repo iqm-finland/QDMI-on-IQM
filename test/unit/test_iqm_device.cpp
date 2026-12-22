@@ -3139,6 +3139,57 @@ TEST_F(DeviceIntegrationMockTest, ExplicitDelayPlacementsArePreserved) {
             std::vector{client.get_sites().at(1)});
 }
 
+TEST_F(DeviceIntegrationMockTest, ConditionalResetUsesCalibratedQubits) {
+  queue_successful_initialization();
+  ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
+  const QDMIClient client{session};
+  const auto operations = client.get_operation_map();
+  EXPECT_FALSE(operations.contains("cc_prx"));
+  EXPECT_FALSE(operations.contains("reset_wait"));
+  EXPECT_FALSE(operations.contains("measure_fidelity"));
+  auto *const reset = operations.at("reset");
+  EXPECT_EQ(client.get_operation_operands_num(reset), 1U);
+  const auto sites = client.get_sites();
+  EXPECT_EQ(client.get_operation_sites(reset), sites);
+  for (const auto property :
+       {QDMI_OPERATION_PROPERTY_DURATION, QDMI_OPERATION_PROPERTY_FIDELITY}) {
+    EXPECT_EQ(IQM_QDMI_device_session_query_operation_property(
+                  session, reset, 1, sites.data(), 0, nullptr, property, 0,
+                  nullptr, nullptr),
+              QDMI_ERROR_NOTSUPPORTED);
+  }
+}
+
+TEST_F(DeviceIntegrationMockTest, RelaxationAloneDoesNotProvideReset) {
+  auto arch = nlohmann::json::parse(get_dynamic_quantum_architectures_response);
+  arch["gates"].erase("cc_prx");
+  http_stub.queue_get(200, list_quantum_computers_response);
+  http_stub.queue_get(200, get_static_quantum_architectures_response);
+  http_stub.queue_get(200, arch.dump());
+  http_stub.queue_get(200, get_calibration_set_quality_metrics_response);
+  http_stub.queue_get(200, cocos_health_response);
+  ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
+  EXPECT_EQ(Query_operation(session, "reset"), nullptr);
+}
+
+TEST_F(DeviceIntegrationMockTest, ExplicitResetPlacementsTakePrecedence) {
+  auto arch = nlohmann::json::parse(get_dynamic_quantum_architectures_response);
+  arch["gates"]["reset"] = {
+      {"default_implementation", "conditional"},
+      {"implementations", {{"conditional", {{"loci", {{"QB2"}}}}}}},
+  };
+  http_stub.queue_get(200, list_quantum_computers_response);
+  http_stub.queue_get(200, get_static_quantum_architectures_response);
+  http_stub.queue_get(200, arch.dump());
+  http_stub.queue_get(200, get_calibration_set_quality_metrics_response);
+  http_stub.queue_get(200, cocos_health_response);
+  ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
+  const QDMIClient client{session};
+  auto *const reset = client.get_operation_map().at("reset");
+  EXPECT_EQ(client.get_operation_sites(reset),
+            std::vector{client.get_sites().at(1)});
+}
+
 TEST_F(DeviceIntegrationMockTest, PropertyQueriesRequireTheOwningSession) {
   queue_successful_initialization();
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);

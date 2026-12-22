@@ -252,6 +252,25 @@ scheduling constraints can lengthen it. Duration and fidelity metrics for
 individual delays are not available through QDMI. See the
 [IQM delay documentation](https://docs.iqm.tech/iqm-client/api/iqm.iqm_client.models.html#delay).
 
+### In-circuit reset
+
+Use `reset` to return a qubit to the ground state during a circuit.
+
+```json
+{"name": "reset", "locus": ["QB1"], "args": {}}
+```
+
+The device reports the reset placements supplied by IQM. When the dynamic
+architecture omits `reset`, the device looks for single-qubit placements shared
+by the default implementations of `measure`, `cc_prx` and `prx`. IQM's
+[conditional reset](https://docs.iqm.tech/iqm-client/api/iqm.iqm_client.models.html#reset)
+uses the measurement to condition a drive on the same qubit. The station checks
+feedback availability during compilation. The device reports no timing or
+fidelity estimate for this composite operation.
+
+A `reset_wait` calibration alone only provides passive relaxation. The
+`active_reset_cycles` job option controls preparation before the circuit.
+
 ### Native classical feedback
 
 IQM JSON allows a measurement to supply a feedback bit for a subsequent `cc_prx`
