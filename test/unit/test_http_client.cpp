@@ -217,9 +217,9 @@ TEST(HttpClientTest, FailedRequestsLogOnlySelectedFieldsAtEitherSeverity) {
         .queue_get(
             401,
             R"({"errors":[{"error_code":"E401","message":"Rejected test-credential"},{"message":"one\ntwo"}],"request_id":"request-17","messages":[{"message":"private detail"}]})");
-    const auto response =
-        iqm::http::Get("https://example.test/?url-secret", token, pool,
-                       std::chrono::hours{1}, nullptr, policy);
+    const auto response = iqm::http::Get(
+        "https://example.test/?url-secret", token, pool, std::chrono::hours{1},
+        nullptr, iqm::http::RETRY_POLICY::RATE_LIMIT_ONLY, policy);
     EXPECT_EQ(iqm::http::Handle_response(response),
               QDMI_ERROR_PERMISSIONDENIED);
     const auto logs = capture.str();
@@ -391,6 +391,41 @@ TEST(HttpClientTest, TimeoutIsClampedToTransportRepresentation) {
   EXPECT_EQ(
       iqm::http::internal::Clamp_timeout_for_transport<std::int64_t>(timeout),
       timeout);
+}
+
+TEST(HttpClientTest, SkipTransientRetryWhenTheReadExhaustsItsTimeout) {
+  iqm::test_support::HttpStub http_stub;
+  const cpr::ConnectionPool connection_pool;
+  const auto timeout = std::chrono::milliseconds{250};
+  auto &hooks = iqm::http::internal::Get_hooks();
+  http_stub.queue_get(503);
+  hooks.get = [&, get = hooks.get](const auto &...args) {
+    http_stub.advance(timeout);
+    return get(args...);
+  };
+
+  const auto response = iqm::http::Get(
+      "https://example.test/results", std::nullopt, connection_pool, timeout,
+      nullptr, iqm::http::RETRY_POLICY::TRANSIENT_READ);
+  EXPECT_EQ(response.status_code, 503);
+  EXPECT_EQ(http_stub.get_urls().size(), 1U);
+}
+
+TEST(HttpClientTest, TransientReadLeavesAllRateLimitRetriesAvailable) {
+  iqm::test_support::HttpStub http_stub;
+  const cpr::ConnectionPool connection_pool;
+  http_stub.queue_get(504);
+  for (int i = 0; i < 10; ++i) {
+    http_stub.queue_get(429, "", {{"Retry-After", "1"}});
+  }
+  http_stub.queue_get(200);
+
+  const auto response =
+      iqm::http::Get("https://example.test/results", std::nullopt,
+                     connection_pool, std::chrono::seconds{11}, nullptr,
+                     iqm::http::RETRY_POLICY::TRANSIENT_READ);
+  EXPECT_EQ(response.status_code, 200);
+  EXPECT_EQ(http_stub.sleep_call_count(), 10U);
 }
 
 TEST(HttpClientTest, RetriesHttp429UsingRetryAfterUntilSuccess) {

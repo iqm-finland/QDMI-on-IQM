@@ -2636,6 +2636,36 @@ TEST_F(DeviceJobMockTest, FullLifecycleCalibration) {
 // ERROR HANDLING AND EDGE CASE TESTS
 // ============================================================================
 
+TEST_F(DeviceIntegrationMockTest, DiscoveryRetriesWithinTheRequestTimeout) {
+  const uint64_t timeout_milliseconds = 1'500;
+  ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
+                session, QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT,
+                sizeof(timeout_milliseconds), &timeout_milliseconds),
+            QDMI_SUCCESS);
+  http_stub.queue_get(429, "", {{"Retry-After", "1"}})
+      .queue_get_connection_error();
+  queue_successful_initialization();
+
+  ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
+  ASSERT_EQ(http_stub.get_urls().size(), 7U);
+  EXPECT_EQ(http_stub.get_urls()[0], http_stub.get_urls()[2]);
+  EXPECT_EQ(http_stub.get_timeouts()[2], std::chrono::milliseconds{500});
+}
+
+TEST_F(DeviceIntegrationMockTest, DiscoveryRetriesOnlyOnceAcrossRateLimits) {
+  http_stub.queue_get(502)
+      .queue_get(429, "", {{"Retry-After", "1"}})
+      .queue_get(504);
+  EXPECT_EQ(IQM_QDMI_device_session_init(session), QDMI_ERROR_TIMEOUT);
+  EXPECT_EQ(http_stub.get_urls().size(), 3U);
+}
+
+TEST_F(DeviceIntegrationMockTest, DiscoveryRespectsGatewayRetryAfter) {
+  http_stub.queue_get(503, "", {{"retry-after", "5"}});
+  EXPECT_EQ(IQM_QDMI_device_session_init(session), QDMI_ERROR_FATAL);
+  EXPECT_EQ(http_stub.get_urls().size(), 1U);
+}
+
 TEST_F(DeviceIntegrationMockTest, HTTPTimeoutHandling) {
 
   // Test network timeout (HTTP 408 Request Timeout)
@@ -3550,6 +3580,23 @@ TEST_F(DeviceJobMockTest, JobStatusRejectsResponsesWithoutStatus) {
   http_stub.queue_get(200, R"({"status": "ready"})");
   EXPECT_EQ(IQM_QDMI_device_job_check(job, &status), QDMI_SUCCESS);
   EXPECT_EQ(status, QDMI_JOB_STATUS_DONE);
+}
+
+TEST_F(DeviceJobMockTest, RetryHistogramDownloadWithoutResubmitting) {
+  http_stub.queue_post(200, R"({"id":"job-123"})");
+  http_stub.queue_get(200, R"({"status":"ready"})");
+  ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
+  ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
+  ASSERT_EQ(IQM_QDMI_device_job_wait(job, 0), QDMI_SUCCESS);
+
+  http_stub.queue_get(503).queue_get(
+      200, R"([{"measurement_keys":["meas_2_0_0"],"counts":{"0":1}}])");
+  size_t size = 0;
+  ASSERT_EQ(IQM_QDMI_device_job_get_results(job, 0, QDMI_JOB_RESULT_HIST_KEYS,
+                                            0, nullptr, &size),
+            QDMI_SUCCESS);
+  EXPECT_EQ(size, 2U);
+  EXPECT_EQ(http_stub.post_urls().size(), 1U);
 }
 
 TEST_F(DeviceJobMockTest, HistogramResultsRejectMalformedCountsResponses) {
