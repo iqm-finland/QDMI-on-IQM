@@ -516,6 +516,16 @@ the long-poll parameters, it waits one second between status checks.
 `IQM_QDMI_device_job_check` and queue position queries always request the
 current status without waiting for completion.
 
+## Retrying reads
+
+The device retries a metadata or result download once if the connection fails or
+the server returns HTTP 502, 503 or 504. It skips this retry if the response
+includes `Retry-After` or the request timeout has expired. The second attempt
+uses only the time left in the original timeout.
+
+This retry does not apply to status checks, long polls, submissions or
+cancellations. HTTP 429 responses follow the rate limits below.
+
 ## Rate limiting
 
 The [IQM Server API](https://resonance.iqm.tech/docs/api-reference) meters

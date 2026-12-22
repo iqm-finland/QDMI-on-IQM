@@ -63,6 +63,8 @@ releases may include breaking changes.
 
 ### Fixed
 
+- 🩹 Retry metadata and result downloads once after a temporary connection or
+  gateway failure ([#421] — unverified) ([**@marcelwa**])
 - 🐛 Report idle, busy and maintenance states correctly for Resonance devices
   and hosted mocks ([#418]) ([**@burgholzer**])
 - 🐛 Reject invalid `cc_prx` measurement references and duplicate feedback keys
@@ -450,6 +452,7 @@ Compatible with QDMI `v1.3.0`.
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#421]: https://github.com/iqm-finland/QDMI-on-IQM/pull/421
 [#418]: https://github.com/iqm-finland/QDMI-on-IQM/pull/418
 [#413]: https://github.com/iqm-finland/QDMI-on-IQM/pull/413
 [#412]: https://github.com/iqm-finland/QDMI-on-IQM/pull/412
