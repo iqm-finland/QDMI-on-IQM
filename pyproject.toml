@@ -105,7 +105,7 @@ iqm-sampler = "iqm.qdmi.sampler:main"
 dev = [
   { include-group = "build" },
   { include-group = "test" },
-  "mqt-nox~=1.0.2",
+  "mqt-nox~=1.1.0",
   "nox>=2026.10.20",
 ]
 test = [
@@ -200,7 +200,8 @@ test-skip = [
   "*-musllinux_*", # no musllinux wheels for MQT Core
 ]
 archs = "auto64"
-build-frontend = "uv"
+build-frontend = { name = "uv", args = [ "--no-build-isolation-package", "iqm-qdmi" ] }
+before-build = 'uv pip install --project "{package}" --group build'
 before-test = 'uv pip install --group "{project}/pyproject.toml:test"'
 test-command = "pytest test/python"
 test-sources = [ "test/python", "pyproject.toml" ]
