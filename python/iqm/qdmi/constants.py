@@ -44,6 +44,9 @@ class DeviceProperty:
     #: Calibration set UUID used by the session.
     CALIBRATION_SET_ID: Final = CustomProperty.CUSTOM1
 
+    #: Drive sample period, branching support and directed feedback routes as JSON.
+    PAYLOAD_CAPABILITIES: Final = CustomProperty.CUSTOM3
+
 
 class JobProperty:
     """IQM-specific QDMI job properties."""

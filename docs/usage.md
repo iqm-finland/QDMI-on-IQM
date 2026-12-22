@@ -281,6 +281,29 @@ measured qubits. QDMI-on-IQM checks these references before submission. IQM
 checks the available routes and hardware-specific constraints when compiling the
 circuit.
 
+The optional `IQM_QDMI_DEVICE_PROPERTY_PAYLOAD_CAPABILITIES` property
+(`QDMI_DEVICE_PROPERTY_CUSTOM3`) returns a NUL-terminated UTF-8 JSON document
+using MQT Core's `mqt.payload-capabilities.v1` convention. The top-level
+`feedback_routes` array contains pairs of `QDMI_SITE_PROPERTY_INDEX` values in
+measurement-to-drive order. Each pair appears once. Self-feedback and reverse
+routes require their own entries. The device advertises `forward-branching` only
+when at least one route is available. In IQM JSON a `cc_prx` applies a PRX when
+one measured bit is set.
+
+The first query joins the session's calibrated measurements and conditional
+drives with the station's probe lines and accepted readout channels. The device
+caches the result for this session. Query
+`IQM_QDMI_DEVICE_PROPERTY_CALIBRATION_SET_ID` for the calibration in use. An
+absent `feedback_routes` field means wiring is unknown. This includes stations
+with multiple chip designs when the session cannot identify which one applies.
+An empty array means no routes were found. IQM still checks timing and
+simultaneous use of feedback signals.
+
+If all qubit drives report the same sampling rate, the optional `dt` field gives
+the duration of one sample in seconds. A 2 GHz drive has `dt = 5e-10`. The pulse
+compiler rounds delays up to supported instruction durations. The calibration
+time unit is independent of this sample period.
+
 See the [Python feedback example](python_package.md#native-classical-feedback).
 
 ## Retrieving jobs by ID

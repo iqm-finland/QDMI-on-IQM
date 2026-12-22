@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Report the drive sample period and calibrated feedback routes ([#419])
+  ([**@burgholzer**])
 - ✨ Report in-circuit reset on qubits calibrated for conditional reset ([#415])
   ([**@burgholzer**])
 - ✨ Expose single-qubit delay with a duration parameter in QDMI operation
@@ -454,6 +456,7 @@ Compatible with QDMI `v1.3.0`.
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#419]: https://github.com/iqm-finland/QDMI-on-IQM/pull/419
 [#418]: https://github.com/iqm-finland/QDMI-on-IQM/pull/418
 [#415]: https://github.com/iqm-finland/QDMI-on-IQM/pull/415
 [#414]: https://github.com/iqm-finland/QDMI-on-IQM/pull/414

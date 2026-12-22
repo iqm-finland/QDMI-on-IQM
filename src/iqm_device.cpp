@@ -53,14 +53,17 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <new>
 #include <numeric>
 #include <optional>
 #include <ranges>
+#include <set>
 #include <string>
 #include <string_view>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -126,6 +129,15 @@ struct IQM_QDMI_Device_Session_impl_d {
 
   /// Calibration set id
   std::string calibration_set_id_;
+
+  /// Fetch station data only when a client requests payload capabilities.
+  struct Feedback {
+    std::once_flag discovery;
+    std::set<size_t> measured;
+    std::set<size_t> drives;
+    std::string capabilities;
+  };
+  std::unique_ptr<Feedback> feedback_ = std::make_unique<Feedback>();
 
   /// Supports calibration jobs
   bool supports_calibration_jobs_ = false;
@@ -552,33 +564,38 @@ void Register_operation(IQM_QDMI_Device_Session session,
   session->operations_sites_map_[operation.get()] = std::move(loci);
 }
 
-/// Conditional reset measures a qubit and drives a conditional PRX on it.
-void Register_conditional_reset(
+/// Record calibrated feedback endpoints and infer conditional reset where
+/// the same qubit also has a PRX implementation.
+void Register_feedback(
     IQM_QDMI_Device_Session session,
-    const std::vector<std::vector<IQM_QDMI_Site>> &feedback) {
+    const std::vector<std::vector<IQM_QDMI_Site>> &conditional,
+    bool has_reset) {
   const auto measure = session->operations_map_.find("measure");
-  const auto prx = session->operations_map_.find("prx");
-  if (measure == session->operations_map_.end() ||
-      prx == session->operations_map_.end()) {
+  if (measure == session->operations_map_.end()) {
     return;
   }
   const auto qubits = [session](const auto &loci) {
-    std::vector<bool> available(session->num_qubits_);
+    std::set<size_t> sites;
     for (const auto &locus : loci) {
-      if (locus.size() == 1 && locus.front()->id_ < available.size()) {
-        available[locus.front()->id_] = true;
+      if (locus.size() == 1 && locus.front()->id_ < session->num_qubits_) {
+        sites.insert(locus.front()->id_);
       }
     }
-    return available;
+    return sites;
   };
-  const auto measured =
+  auto &feedback = *session->feedback_;
+  feedback.measured =
       qubits(session->operations_sites_map_.at(measure->second));
+  feedback.drives = qubits(conditional);
+  const auto prx = session->operations_map_.find("prx");
+  if (has_reset || prx == session->operations_map_.end()) {
+    return;
+  }
   const auto driven = qubits(session->operations_sites_map_.at(prx->second));
-  const auto conditional = qubits(feedback);
   std::vector<std::vector<IQM_QDMI_Site>> loci;
-  for (size_t i = 0; i < session->num_qubits_; ++i) {
-    if (measured[i] && driven[i] && conditional[i]) {
-      loci.push_back({session->sites_ptr_[i]});
+  for (const auto site : feedback.drives) {
+    if (feedback.measured.contains(site) && driven.contains(site)) {
+      loci.push_back({session->sites_ptr_[site]});
     }
   }
   if (!loci.empty()) {
@@ -625,11 +642,6 @@ int Process_calibrated_gates(IQM_QDMI_Device_Session session) {
     if (gate_name == "reset_wait" || gate_name == "measure_fidelity") {
       continue;
     }
-    // Only the reset fallback needs cc_prx placements. Feedback instructions
-    // are handled in the circuit payload, outside the ordinary gate list.
-    if (gate_name == "cc_prx" && gates.contains("reset")) {
-      continue;
-    }
     LOG_DEBUG("Processing gate: " + gate_name);
 
     const auto default_implementation =
@@ -668,7 +680,7 @@ int Process_calibrated_gates(IQM_QDMI_Device_Session session) {
   }
 
   if (!feedback_loci.empty()) {
-    Register_conditional_reset(session, feedback_loci);
+    Register_feedback(session, feedback_loci, gates.contains("reset"));
   }
 
   // Delay is an uncalibrated circuit operation on physical qubits.
@@ -847,6 +859,133 @@ int Process_calibration_metrics(IQM_QDMI_Device_Session session) {
     }
   }
   return QDMI_SUCCESS;
+}
+
+/// One device tick is a sample on every qubit drive. Trigger clocks and
+/// instruction granularity do not determine the sample period.
+std::optional<double> Drive_period(IQM_QDMI_Device_Session session,
+                                   const nlohmann::json &channels) try {
+  double rate = 0.;
+  for (size_t i = 0; i < session->num_qubits_; ++i) {
+    const auto &drive =
+        channels.at(session->sites_ptr_[i]->name_ + "__drive.awg");
+    const auto sample = drive.at("sampling_rate").get<double>();
+    if (!(sample > 0.) || (i != 0 && sample != rate)) {
+      return std::nullopt;
+    }
+    rate = sample;
+  }
+  if (rate > 0. && std::isfinite(1. / rate)) {
+    return 1. / rate;
+  }
+  return std::nullopt;
+} catch (const nlohmann::json::exception &) {
+  return std::nullopt;
+}
+
+/// Join calibrated measurements to the readout channels of conditional drives.
+std::optional<std::set<std::pair<size_t, size_t>>>
+Feedback_routes(IQM_QDMI_Device_Session session, const nlohmann::json &channels,
+                const nlohmann::json &design) try {
+  // The station returns one record per DUT, with no guaranteed order.
+  if (!design.is_array() || design.size() != 1) {
+    return std::nullopt;
+  }
+  const auto &drives = session->feedback_->drives;
+  const auto &measured = session->feedback_->measured;
+  const auto &lines =
+      design.front().at("content").at("components").at("probe_line");
+  if (!lines.is_array()) {
+    return std::nullopt;
+  }
+  std::unordered_map<std::string, std::vector<size_t>> sources;
+  for (const auto &line : lines) {
+    const auto [source, inserted] =
+        sources.try_emplace(line.at("name").get<std::string>() + "__readout");
+    if (!inserted) {
+      return std::nullopt;
+    }
+    for (const auto &name :
+         line.at("connections").get_ref<const nlohmann::json::array_t &>()) {
+      const auto site =
+          session->sites_map_.find(name.get_ref<const std::string &>());
+      if (site != session->sites_map_.end() &&
+          measured.contains(site->second->id_)) {
+        source->second.push_back(site->second->id_);
+      }
+    }
+  }
+  std::set<std::pair<size_t, size_t>> routes;
+  for (const auto drive : drives) {
+    const auto &name = session->sites_ptr_[drive]->name_;
+    const auto &inputs =
+        channels.at(name + "__drive.awg").at("fast_feedback_sources");
+    for (const auto &input :
+         inputs.get_ref<const nlohmann::json::array_t &>()) {
+      const auto line = sources.find(input.get_ref<const std::string &>());
+      if (line == sources.end()) {
+        return std::nullopt;
+      }
+      for (const auto source : line->second) {
+        routes.emplace(source, drive);
+      }
+    }
+  }
+  return routes;
+} catch (const nlohmann::json::exception &) {
+  return std::nullopt;
+}
+
+std::string Payload_capabilities(IQM_QDMI_Device_Session session) {
+  const auto artifact = [session](iqm::API_ENDPOINT endpoint) {
+    const auto url =
+        session->api_config_->url(endpoint, session->quantum_computer_alias_);
+    const auto response = iqm::http::Get(
+        url, session->token_manager_->get_bearer_token(),
+        *session->connection_pool_, session->request_timeout_,
+        &session->rate_limit_, iqm::http::ERROR_LOG_POLICY::LOG_AS_DEBUG);
+    if (iqm::http::Handle_response(response) != QDMI_SUCCESS) {
+      return nlohmann::json{};
+    }
+    return nlohmann::json::parse(response.text, nullptr, false);
+  };
+  const auto channels = artifact(iqm::API_ENDPOINT::GET_CHANNEL_PROPERTIES);
+  nlohmann::json metadata = {
+      {"schema", "mqt.payload-capabilities.v1"},
+      {"capabilities", nlohmann::json::array()},
+  };
+  if (auto dt = Drive_period(session, channels)) {
+    metadata["dt"] = *dt;
+  }
+  if (session->feedback_->drives.empty() ||
+      session->feedback_->measured.empty()) {
+    metadata["feedback_routes"] = nlohmann::json::array();
+    return metadata.dump();
+  }
+  if (!channels.is_object()) {
+    return {};
+  }
+  const auto routes = Feedback_routes(
+      session, channels, artifact(iqm::API_ENDPOINT::GET_CHIP_DESIGN_RECORDS));
+  if (!routes) {
+    return metadata.contains("dt") ? metadata.dump() : std::string{};
+  }
+  metadata["feedback_routes"] = *routes;
+  if (!routes->empty()) {
+    metadata["capabilities"].push_back({
+        {"id", "forward-branching"},
+        {
+            "constraints",
+            {
+                {"max-control-flow-nesting-depth", 1},
+                {"max-condition-width", 1},
+                {"requires-register-equality", 1},
+                {"unitary-only-branches", 1},
+            },
+        },
+    });
+  }
+  return metadata.dump();
 }
 
 int Initialize_device_session(IQM_QDMI_Device_Session session) {
@@ -1153,26 +1292,60 @@ Submission_queue_position(const nlohmann::json &response) {
   return position->get<size_t>();
 }
 
-/// Recover the native circuit's output positions without using physical IDs.
+/// Collect output positions and validate feedback references in circuit order.
+/// Reattaching only needs the readout of an already accepted circuit.
 bool Set_output_layout(IQM_QDMI_Device_Job_impl_d::Program_results &result,
-                       const nlohmann::json &circuit) {
+                       const nlohmann::json &circuit, bool validate_feedback) {
   const auto &instructions = circuit.at("instructions");
   if (!instructions.is_array()) {
     return false;
   }
   std::vector<std::pair<std::string, size_t>> layout;
+  std::unordered_set<std::string_view> keys;
+  std::unordered_map<std::string_view, const nlohmann::json *> sources;
   for (const auto &instruction : instructions) {
-    if (instruction.at("name") != "measure") {
-      continue;
+    const auto &name = instruction.at("name");
+    if (name == "measure") {
+      const auto &args = instruction.at("args");
+      const auto &key = args.at("key").get_ref<const std::string &>();
+      const auto &locus = instruction.at("locus");
+      if (key.empty() || !locus.is_array() || locus.empty() ||
+          !keys.insert(key).second) {
+        return false;
+      }
+      layout.emplace_back(key, locus.size());
+      if (validate_feedback) {
+        const auto signal = args.find("feedback_key");
+        if (signal != args.end() &&
+            (!signal->is_string() ||
+             !sources.emplace(signal->get_ref<const std::string &>(), &locus)
+                  .second)) {
+          LOG_ERROR("Measurement feedback keys must be unique strings within a "
+                    "circuit");
+          return false;
+        }
+      }
+    } else if (validate_feedback && name == "cc_prx") {
+      const auto args = instruction.find("args");
+      if (args == instruction.end() || !args->is_object()) {
+        LOG_ERROR("cc_prx requires feedback arguments");
+        return false;
+      }
+      const auto key = args->find("feedback_key");
+      const auto qubit = args->find("feedback_qubit");
+      if (key == args->end() || !key->is_string() || qubit == args->end() ||
+          !qubit->is_string()) {
+        LOG_ERROR("cc_prx requires a string feedback_key and feedback_qubit");
+        return false;
+      }
+      const auto source = sources.find(key->get_ref<const std::string &>());
+      if (source == sources.end() ||
+          std::ranges::find(*source->second, *qubit) == source->second->end()) {
+        LOG_ERROR("cc_prx must refer to an earlier measurement containing the "
+                  "feedback qubit");
+        return false;
+      }
     }
-    const auto key = instruction.at("args").at("key").get<std::string>();
-    const auto &locus = instruction.at("locus");
-    if (key.empty() || !locus.is_array() || locus.empty() ||
-        std::ranges::any_of(
-            layout, [&](const auto &field) { return field.first == key; })) {
-      return false;
-    }
-    layout.emplace_back(key, locus.size());
   }
   result.output_layout = std::move(layout);
   return true;
@@ -1238,7 +1411,8 @@ int IQM_QDMI_device_session_retrieve_device_job_by_id(
     retrieved_job->results_.resize(circuits.size());
     for (size_t i = 0; i < circuits.size(); ++i) {
       if (circuits[i].is_object() &&
-          !Set_output_layout(retrieved_job->results_[i], circuits[i])) {
+          !Set_output_layout(retrieved_job->results_[i], circuits[i],
+                             /*validate_feedback=*/false)) {
         return QDMI_ERROR_FATAL;
       }
     }
@@ -1515,50 +1689,6 @@ std::string_view Program_contents(const std::string &stored_program) {
   return program;
 }
 
-/// Check circuit-local measurement references independently of hardware
-/// routing.
-bool Validate_feedback(const nlohmann::json &circuit) {
-  std::unordered_map<std::string, const nlohmann::json *> sources;
-  for (const auto &instruction : circuit.at("instructions")) {
-    const auto &name = instruction.at("name");
-    if (name == "measure") {
-      const auto &args = instruction.at("args");
-      const auto key = args.find("feedback_key");
-      if (key == args.end()) {
-        continue;
-      }
-      if (!key->is_string() ||
-          !sources.emplace(key->get<std::string>(), &instruction.at("locus"))
-               .second) {
-        LOG_ERROR("Measurement feedback keys must be unique strings within a "
-                  "circuit");
-        return false;
-      }
-    } else if (name == "cc_prx") {
-      const auto args = instruction.find("args");
-      if (args == instruction.end() || !args->is_object()) {
-        LOG_ERROR("cc_prx requires feedback arguments");
-        return false;
-      }
-      const auto key = args->find("feedback_key");
-      const auto qubit = args->find("feedback_qubit");
-      if (key == args->end() || !key->is_string() || qubit == args->end() ||
-          !qubit->is_string()) {
-        LOG_ERROR("cc_prx requires a string feedback_key and feedback_qubit");
-        return false;
-      }
-      const auto source = sources.find(key->get<std::string>());
-      if (source == sources.end() ||
-          std::ranges::find(*source->second, *qubit) == source->second->end()) {
-        LOG_ERROR("cc_prx must refer to an earlier measurement containing the "
-                  "feedback qubit");
-        return false;
-      }
-    }
-  }
-  return true;
-}
-
 int Submit_circuit(IQM_QDMI_Device_Job job) {
   LOG_INFO("Submitting circuit job");
   auto json_program = job->run_request_options_;
@@ -1567,8 +1697,8 @@ int Submit_circuit(IQM_QDMI_Device_Job job) {
     const auto program = Program_contents(job->programs_[i]);
     if (job->program_format_ == QDMI_PROGRAM_FORMAT_IQMJSON) {
       auto circuit = nlohmann::json::parse(program.begin(), program.end());
-      if (!Set_output_layout(job->results_[i], circuit) ||
-          !Validate_feedback(circuit)) {
+      if (!Set_output_layout(job->results_[i], circuit,
+                             /*validate_feedback=*/true)) {
         return QDMI_ERROR_INVALIDARGUMENT;
       }
       json_program["circuits"].push_back(std::move(circuit));
@@ -2512,6 +2642,18 @@ int IQM_QDMI_device_session_query_device_property(
   ADD_LIST_PROPERTY(QDMI_DEVICE_PROPERTY_SUPPORTEDPROGRAMFORMATS,
                     QDMI_Program_Format, SUPPORTED_PROGRAM_FORMATS, prop, size,
                     value, size_ret)
+  if (prop == IQM_QDMI_DEVICE_PROPERTY_PAYLOAD_CAPABILITIES) {
+    auto &feedback = *session->feedback_;
+    std::call_once(feedback.discovery, [&] {
+      feedback.capabilities = Payload_capabilities(session);
+    });
+    if (feedback.capabilities.empty()) {
+      return QDMI_ERROR_NOTSUPPORTED;
+    }
+    ADD_STRING_PROPERTY(IQM_QDMI_DEVICE_PROPERTY_PAYLOAD_CAPABILITIES,
+                        feedback.capabilities.c_str(), prop, size, value,
+                        size_ret)
+  }
   ADD_STRING_PROPERTY(IQM_QDMI_DEVICE_PROPERTY_CALIBRATION_SET_ID,
                       session->calibration_set_id_.c_str(), prop, size, value,
                       size_ret)

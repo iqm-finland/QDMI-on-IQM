@@ -42,6 +42,11 @@
 /// NUL-terminated UUID of the calibration set used by the session.
 #define IQM_QDMI_DEVICE_PROPERTY_CALIBRATION_SET_ID QDMI_DEVICE_PROPERTY_CUSTOM1
 
+/// NUL-terminated mqt.payload-capabilities.v1 JSON with optional dt in
+/// seconds and directed measurement-to-drive site pairs.
+#define IQM_QDMI_DEVICE_PROPERTY_PAYLOAD_CAPABILITIES                          \
+  QDMI_DEVICE_PROPERTY_CUSTOM3
+
 /// NUL-terminated calibration set UUID reported for compilation. Until IQM
 /// reports it, local jobs return the session pin and retrieved jobs return
 /// QDMI_ERROR_NOTSUPPORTED.
