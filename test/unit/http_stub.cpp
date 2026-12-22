@@ -112,9 +112,9 @@ HttpStub::HttpStub() {
     return response;
   };
 
-  hooks.sleep = [this](const int seconds) {
-    sleep_durations_.push_back(seconds);
-    now_ += std::chrono::seconds{seconds};
+  hooks.sleep = [this](const std::chrono::milliseconds delay) {
+    sleep_durations_.push_back(delay);
+    now_ += delay;
   };
 
   hooks.now = [this] { return now_; };
@@ -196,7 +196,8 @@ HttpStub::post_connection_pools() const {
 
 size_t HttpStub::sleep_call_count() const { return sleep_durations_.size(); }
 
-const std::vector<int> &HttpStub::sleep_durations() const {
+const std::vector<std::chrono::milliseconds> &
+HttpStub::sleep_durations() const {
   return sleep_durations_;
 }
 

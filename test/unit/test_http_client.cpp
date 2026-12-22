@@ -359,7 +359,8 @@ TEST(HttpClientTest, PostBorrowsBodyAcrossRetriesWithoutRequestingContinue) {
               200);
     EXPECT_EQ(http_stub.post_bodies(),
               (std::vector<std::string>{payload, payload}));
-    EXPECT_EQ(http_stub.sleep_durations(), std::vector<int>{1});
+    EXPECT_EQ(http_stub.sleep_durations(),
+              std::vector<std::chrono::milliseconds>{std::chrono::seconds{1}});
   }
 }
 
@@ -393,14 +394,14 @@ TEST(HttpClientTest, TimeoutIsClampedToTransportRepresentation) {
       timeout);
 }
 
-TEST(HttpClientTest, SkipTransientRetryWhenTheReadExhaustsItsTimeout) {
+TEST(HttpClientTest, SkipTransientRetryWhenTheDelayWouldExhaustTheTimeout) {
   iqm::test_support::HttpStub http_stub;
   const cpr::ConnectionPool connection_pool;
   const auto timeout = std::chrono::milliseconds{250};
   auto &hooks = iqm::http::internal::Get_hooks();
   http_stub.queue_get(503);
   hooks.get = [&, get = hooks.get](const auto &...args) {
-    http_stub.advance(timeout);
+    http_stub.advance(std::chrono::milliseconds{150});
     return get(args...);
   };
 
@@ -409,6 +410,31 @@ TEST(HttpClientTest, SkipTransientRetryWhenTheReadExhaustsItsTimeout) {
       nullptr, iqm::http::RETRY_POLICY::TRANSIENT_READ);
   EXPECT_EQ(response.status_code, 503);
   EXPECT_EQ(http_stub.get_urls().size(), 1U);
+  EXPECT_EQ(http_stub.sleep_call_count(), 0U);
+}
+
+TEST(HttpClientTest, RetryOnlyTransientTransportFailures) {
+  using enum cpr::ErrorCode;
+  const cpr::ConnectionPool connection_pool;
+  for (const auto &[code, attempts] :
+       {std::pair{GOT_NOTHING, 2U}, std::pair{RECV_ERROR, 2U},
+        std::pair{OPERATION_TIMEDOUT, 1U},
+        std::pair{PEER_FAILED_VERIFICATION, 1U}}) {
+    iqm::test_support::HttpStub http_stub;
+    unsigned int calls = 0;
+    iqm::http::internal::Get_hooks().get = [&](const auto &...) {
+      ++calls;
+      cpr::Response response;
+      response.error.code = code;
+      return response;
+    };
+    const auto response =
+        iqm::http::Get("https://example.test/results", std::nullopt,
+                       connection_pool, std::chrono::seconds{1}, nullptr,
+                       iqm::http::RETRY_POLICY::TRANSIENT_READ);
+    EXPECT_EQ(response.error.code, code);
+    EXPECT_EQ(calls, attempts);
+  }
 }
 
 TEST(HttpClientTest, TransientReadLeavesAllRateLimitRetriesAvailable) {
@@ -425,7 +451,8 @@ TEST(HttpClientTest, TransientReadLeavesAllRateLimitRetriesAvailable) {
                      connection_pool, std::chrono::seconds{11}, nullptr,
                      iqm::http::RETRY_POLICY::TRANSIENT_READ);
   EXPECT_EQ(response.status_code, 200);
-  EXPECT_EQ(http_stub.sleep_call_count(), 10U);
+  EXPECT_EQ(http_stub.sleep_call_count(), 11U);
+  EXPECT_EQ(http_stub.get_timeouts().back(), std::chrono::milliseconds{900});
 }
 
 TEST(HttpClientTest, RetriesHttp429UsingRetryAfterUntilSuccess) {
@@ -441,7 +468,8 @@ TEST(HttpClientTest, RetriesHttp429UsingRetryAfterUntilSuccess) {
   EXPECT_EQ(status, QDMI_SUCCESS);
   EXPECT_EQ(response.status_code, 200);
   EXPECT_EQ(http_stub.sleep_call_count(), 1U);
-  EXPECT_EQ(http_stub.sleep_durations(), std::vector<int>{30});
+  EXPECT_EQ(http_stub.sleep_durations(),
+            std::vector<std::chrono::milliseconds>{std::chrono::seconds{30}});
   EXPECT_EQ(http_stub.get_connection_pools(),
             (std::vector<const cpr::ConnectionPool *>{&connection_pool,
                                                       &connection_pool}));
@@ -463,7 +491,8 @@ TEST(HttpClientTest, RetriesHttp429UsingCaseInsensitiveRetryAfterHeader) {
   const auto status = iqm::http::Handle_response(response);
 
   EXPECT_EQ(status, QDMI_SUCCESS);
-  EXPECT_EQ(http_stub.sleep_durations(), std::vector<int>{7});
+  EXPECT_EQ(http_stub.sleep_durations(),
+            std::vector<std::chrono::milliseconds>{std::chrono::seconds{7}});
 }
 
 TEST(HttpClientTest, RateLimitRetryDoesNotOutliveRequestTimeout) {
@@ -502,7 +531,8 @@ TEST(HttpClientTest, MaximumRequestTimeoutDoesNotOverflowRetryBudget) {
   EXPECT_EQ(http_stub.get_timeouts().front(), timeout);
   EXPECT_GT(http_stub.get_timeouts().back(), std::chrono::milliseconds::zero());
   EXPECT_LE(http_stub.get_timeouts().back(), timeout);
-  EXPECT_EQ(http_stub.sleep_durations(), std::vector<int>{30});
+  EXPECT_EQ(http_stub.sleep_durations(),
+            std::vector<std::chrono::milliseconds>{std::chrono::seconds{30}});
 }
 
 TEST(HttpClientTest,
@@ -516,7 +546,8 @@ TEST(HttpClientTest,
   const auto status = iqm::http::Handle_response(response);
 
   EXPECT_EQ(status, QDMI_SUCCESS);
-  EXPECT_EQ(http_stub.sleep_durations(), std::vector<int>{30});
+  EXPECT_EQ(http_stub.sleep_durations(),
+            std::vector<std::chrono::milliseconds>{std::chrono::seconds{30}});
 }
 
 TEST(HttpClientTest,
@@ -530,7 +561,8 @@ TEST(HttpClientTest,
   const auto status = iqm::http::Handle_response(response);
 
   EXPECT_EQ(status, QDMI_SUCCESS);
-  EXPECT_EQ(http_stub.sleep_durations(), std::vector<int>{30});
+  EXPECT_EQ(http_stub.sleep_durations(),
+            std::vector<std::chrono::milliseconds>{std::chrono::seconds{30}});
 }
 
 TEST(HttpClientTest, RetriesExhaustedForHttp429ReturnsInvalidArgument) {
@@ -562,7 +594,8 @@ TEST_F(RateLimitTest, WaitsForTheWindowWhenTheQuotaRunsLow) {
   get(1);
 
   EXPECT_EQ(http_stub_.get_urls().size(), 2U);
-  EXPECT_EQ(http_stub_.sleep_durations(), std::vector<int>{10});
+  EXPECT_EQ(http_stub_.sleep_durations(),
+            std::vector<std::chrono::milliseconds>{std::chrono::seconds{10}});
   // The wait comes out of the request's own timeout.
   ASSERT_FALSE(http_stub_.get_timeouts().empty());
   EXPECT_EQ(http_stub_.get_timeouts().back(),
@@ -648,7 +681,8 @@ TEST_F(RateLimitTest, AConfiguredThresholdMovesThePoint) {
 
   get(2);
 
-  EXPECT_EQ(http_stub_.sleep_durations(), std::vector<int>{10});
+  EXPECT_EQ(http_stub_.sleep_durations(),
+            std::vector<std::chrono::milliseconds>{std::chrono::seconds{10}});
 }
 
 TEST_F(RateLimitTest, AMalformedThresholdFallsBackToTheDefault) {
@@ -658,7 +692,8 @@ TEST_F(RateLimitTest, AMalformedThresholdFallsBackToTheDefault) {
 
   get(2);
 
-  EXPECT_EQ(http_stub_.sleep_durations(), std::vector<int>{10});
+  EXPECT_EQ(http_stub_.sleep_durations(),
+            std::vector<std::chrono::milliseconds>{std::chrono::seconds{10}});
   EXPECT_NE(logger_capture.str().find(
                 "must be a whole percentage between 0 and 100; using 10"),
             std::string::npos);

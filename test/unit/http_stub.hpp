@@ -121,10 +121,11 @@ public:
   /// Connection pools passed to POST requests, in call order.
   [[nodiscard]] const std::vector<const cpr::ConnectionPool *> &
   post_connection_pools() const;
-  /// Number of retry-delay ("sleep") calls triggered by HTTP 429 retries.
+  /// Number of retry and rate-limit delays.
   [[nodiscard]] size_t sleep_call_count() const;
-  /// Retry-delay durations requested by HTTP 429 handling, in call order.
-  [[nodiscard]] const std::vector<int> &sleep_durations() const;
+  /// Retry and rate-limit delays in call order.
+  [[nodiscard]] const std::vector<std::chrono::milliseconds> &
+  sleep_durations() const;
   /// Move the stubbed clock forward without issuing a request.
   void advance(std::chrono::milliseconds elapsed);
 
@@ -140,7 +141,7 @@ private:
   std::vector<std::optional<cpr::Bearer>> post_bearer_tokens_;
   std::vector<std::chrono::milliseconds> post_timeouts_;
   std::vector<const cpr::ConnectionPool *> post_connection_pools_;
-  std::vector<int> sleep_durations_;
+  std::vector<std::chrono::milliseconds> sleep_durations_;
   /// Time the stubbed clock reports, moved only by sleeps and advance().
   std::chrono::steady_clock::time_point now_{
       std::chrono::steady_clock::time_point{} + std::chrono::hours{1},

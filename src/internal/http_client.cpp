@@ -130,14 +130,16 @@ cpr::Response Default_post(const cpr::Url &url,
   return session.Post();
 }
 
-void Default_sleep(const int seconds) {
-  std::this_thread::sleep_for(std::chrono::seconds(seconds));
+void Default_sleep(const std::chrono::milliseconds delay) {
+  std::this_thread::sleep_for(delay);
 }
 
 std::chrono::steady_clock::time_point Default_now() {
   return std::chrono::steady_clock::now();
 }
 
+/// Give a failing gateway a brief pause before the single read retry.
+constexpr std::chrono::milliseconds READ_RETRY_DELAY{100};
 /// Number of times to retry after receiving HTTP 429. Each retry waits for the
 /// server-provided Retry-After duration.
 constexpr uint8_t RATE_LIMIT_RETRY_COUNT = 10;
@@ -291,7 +293,7 @@ cpr::Response Perform_with_retries(const cpr::Url &url,
       if (std::chrono::seconds{wait} < timeout) {
         LOG_DEBUG("Request is holding back for " + std::to_string(wait) +
                   " second(s) to let the rate-limit window replenish");
-        hooks.sleep(wait);
+        hooks.sleep(std::chrono::seconds{wait});
       } else {
         LOG_DEBUG(
             "Request would wait out the rate-limit window, but that exceeds "
@@ -317,8 +319,10 @@ cpr::Response Perform_with_retries(const cpr::Url &url,
     if (retry == RETRY_POLICY::TRANSIENT_READ &&
         Is_transient_read_failure(http_response) &&
         !http_response.header.contains("Retry-After") &&
-        remaining_timeout() > std::chrono::milliseconds::zero()) {
+        remaining_timeout() > READ_RETRY_DELAY) {
       retry = RETRY_POLICY::RATE_LIMIT_ONLY;
+      LOG_DEBUG("Retrying a transient read failure");
+      hooks.sleep(READ_RETRY_DELAY);
       continue;
     }
 
@@ -351,7 +355,7 @@ cpr::Response Perform_with_retries(const cpr::Url &url,
               " second(s) from the Retry-After header (attempt " +
               std::to_string(rate_limit_retries) + "/" +
               std::to_string(RATE_LIMIT_RETRY_COUNT) + ")");
-    hooks.sleep(delay_seconds);
+    hooks.sleep(retry_delay);
   }
 }
 
