@@ -10,31 +10,32 @@ releases may include breaking changes.
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-22
+
 ### Added
 
-- ✨ Report the drive sample period and calibrated feedback routes ([#419])
+- ✨ Report single-qubit delays with a duration parameter, in-circuit reset on
+  calibrated qubits, the drive sample period and calibrated feedback routes
+  ([#414], [#415], [#419]) ([**@burgholzer**])
+- ✨ Read the calibration set ID used for compilation and redacted server errors
+  from circuit jobs, including jobs reopened by ID ([#412]) ([**@burgholzer**])
+- ✨ Reuse an open QDMI device in PennyLane with `device=` ([#409])
   ([**@burgholzer**])
-- ✨ Report in-circuit reset on qubits calibrated for conditional reset ([#415])
-  ([**@burgholzer**])
-- ✨ Expose single-qubit delay with a duration parameter in QDMI operation
-  metadata ([#414]) ([**@burgholzer**])
-- ✨ Retrieve the calibration set used to compile a circuit job after reopening
-  it by ID ([#412]) ([**@burgholzer**])
-- ✨ Read redacted server errors from circuit jobs ([#412]) ([**@burgholzer**])
-- ✨ Select IQM devices by catalogue ID in PennyLane or reuse an open IQM
-  session with `device=` ([#409]) ([**@burgholzer**])
-- 📦 Install CUDA-Q with `iqm-qdmi[cudaq]` or use `iqm-qdmi[mqt-core]` for
-  direct QDMI access ([#409]) ([**@burgholzer**])
+- 📦 Add the `cudaq` extra for CUDA-Q and the `mqt-core` extra for direct QDMI
+  access ([#409]) ([**@burgholzer**])
 - ✨ Support PennyLane 2 alongside PennyLane Classic ([#403])
   ([**@burgholzer**])
 - ✨ Expose the IQM server timeline as a QDMI job property in C and Python
   ([#399]) ([**@burgholzer**])
-- ✨ Name IQM-specific QDMI slots in Python and configure sessions and job
-  submissions with named arguments ([#388]) ([**@marcelwa**], [**@burgholzer**])
-- ✨ Name IQM-specific QDMI parameters, properties, and results in
-  `iqm-qdmi-device/constants.h` ([#384]) ([**@marcelwa**])
+- ✨ Expose typed aliases for custom QDMI values in Python. Use `open_device`
+  and `job_parameters` to configure sessions and jobs ([#388]) ([**@marcelwa**],
+  [**@burgholzer**])
 - ✨ Report full connectivity and operation applicability through standard QDMI
   properties ([#379]) ([**@burgholzer**])
+- ✨ Name IQM-specific QDMI parameters, properties, and results in
+  `iqm-qdmi-device/constants.h` ([#384]) ([**@marcelwa**])
+- 🧪 Run the shared QDMI device conformance tests with an offline fixture
+  ([#313]) ([**@marcelwa**], [**@burgholzer**])
 - ✨ Expose the installed device catalogue path with `iqm-qdmi --catalog_path`
   and `iqm.qdmi.IQM_QDMI_CATALOG_PATH` ([#368]) ([**@burgholzer**])
 - 📦 Ship installable C++ archives for Linux, macOS, and Windows with GitHub
@@ -52,20 +53,20 @@ releases may include breaking changes.
   ([#409]) ([**@burgholzer**])
 - ⚡ Use IQM Server long polling to return circuit job results sooner with fewer
   status requests ([#400]) ([**@burgholzer**])
-- 💥 Replace the custom session selectors with the standard QDMI backend
-  parameter. Pass a UUID or alias as `backend` in Python or `--backend` in the
-  sampler and estimator ([#390]) ([**@marcelwa**], [**@burgholzer**])
-- 💥 Use `IQM_QUANTUM_COMPUTER` for backend selection. The device no longer
-  reads `IQM_QC_ID` or `IQM_QC_ALIAS` ([#390]) ([**@marcelwa**],
-  [**@burgholzer**])
-- ♻️ Replace the custom HTTP request timeout with the standard QDMI device
-  session parameter. The Python adapters require MQT Core 4.3 ([#386])
+- 💥 Select the backend with the standard QDMI `BACKEND` session parameter. Pass
+  a UUID or alias as `backend` in Python or `--backend` in the sampler and
+  estimator. Replace `IQM_QC_ID` and `IQM_QC_ALIAS` with `IQM_QUANTUM_COMPUTER`
+  ([#390]) ([**@marcelwa**], [**@burgholzer**])
+- 💥 Set HTTP request timeouts in milliseconds. Use
+  `QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT` with a `uint64_t` in C or
+  `request_timeout_ms` in Python. This replaces the custom timeout parameter
+  ([#386]) ([**@burgholzer**])
+- ⬆️ Require MQT Core 4.3.0 or later for the Python integrations ([#386])
   ([**@burgholzer**])
-- 🧪 Run shared QDMI device conformance tests with the offline fixture ([#313])
-  ([**@marcelwa**], [**@burgholzer**])
-- ⬆️ Update [munich-quantum-toolkit/workflows] to `v3.0.0` ([#270])
+- ⬆️ Update [munich-quantum-toolkit/workflows] to `v3.1.1` ([#270], [#420])
   ([**@marcelwa**], [**@denialhaag**])
-- ⬆️ Require CMake 3.28 or newer for source builds ([#355]) ([**@denialhaag**])
+- ⬆️ Require CMake 3.28 or newer for source builds ([#355])
+  ([**@denialhaag**])
 
 ### Fixed
 
@@ -84,8 +85,8 @@ releases may include breaking changes.
   bodies at every log level ([#383]) ([**@marcelwa**])
 - 🐛 Report HTTP transport timeouts during session initialization and job status
   checks as `QDMI_ERROR_TIMEOUT` ([#380]) ([**@marcelwa**])
-- 🐛 Return `QDMI_ERROR_BADSTATE` when submitting a job with no configured
-  program ([#313]) ([**@marcelwa**], [**@burgholzer**])
+- 🐛 Return `QDMI_ERROR_BADSTATE` when submitting a job without a program
+  ([#313]) ([**@marcelwa**], [**@burgholzer**])
 
 ## [1.6.1] - 2026-11-15
 
@@ -442,7 +443,8 @@ Compatible with QDMI `v1.3.0`.
 
 <!-- Version links -->
 
-[Unreleased]: https://github.com/iqm-finland/QDMI-on-IQM/compare/v1.6.1...HEAD
+[Unreleased]: https://github.com/iqm-finland/QDMI-on-IQM/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/iqm-finland/QDMI-on-IQM/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/iqm-finland/QDMI-on-IQM/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/iqm-finland/QDMI-on-IQM/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/iqm-finland/QDMI-on-IQM/compare/v1.4.0...v1.5.0
@@ -456,6 +458,7 @@ Compatible with QDMI `v1.3.0`.
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#420]: https://github.com/iqm-finland/QDMI-on-IQM/pull/420
 [#419]: https://github.com/iqm-finland/QDMI-on-IQM/pull/419
 [#418]: https://github.com/iqm-finland/QDMI-on-IQM/pull/418
 [#415]: https://github.com/iqm-finland/QDMI-on-IQM/pull/415
