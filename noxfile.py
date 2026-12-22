@@ -72,8 +72,7 @@ def live_tests(session: nox.Session) -> None:
     if not os.environ.get("IQM_QUANTUM_COMPUTER"):
         session.error("live-tests requires an explicit IQM backend")
     session.posargs.extend(["-m", "live", "-n", "0"])
-    # The offline PennyLane tests import the framework during collection.
-    mqt.nox.tests(session, groups=["test-base", "qiskit"], pytest_args=["--ignore=test/python/test_pennylane.py"])
+    mqt.nox.tests(session)
 
 
 @nox.session(python=["3.13"], reuse_venv=True)
