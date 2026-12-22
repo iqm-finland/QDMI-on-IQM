@@ -105,18 +105,14 @@ iqm-sampler = "iqm.qdmi.sampler:main"
 dev = [
   { include-group = "build" },
   { include-group = "test" },
-  "mqt-nox~=1.0.2",
+  "mqt-nox~=1.1.0",
   "nox>=2026.10.20",
 ]
 test = [
-  "coverage>=7.15.4",
+  { include-group = "test-base" },
   "mqt-core[pennylane2]>=4.3.0.dev0",
   "pennylane>=0.45.1,<1; python_version<'3.12' or python_version>='3.15'",
   "pennylane2>=2.0.0b1,<3; python_version>='3.12' and python_version<'3.15'",
-  "pytest>=9.0.1",
-  "pytest-console-scripts>=1.4.1",
-  "pytest-cov>=7.1",
-  "pytest-xdist>=3.8",
   { include-group = "qiskit" },
 ]
 docs = [
@@ -142,6 +138,14 @@ qiskit = [
   "qiskit>=2.5",
   "qiskit-algorithms>=0.4",
   "typing-extensions>=4.14",
+]
+test-base = [
+  "coverage>=7.15.4",
+  "mqt-core>=4.3.0.dev0",
+  "pytest>=9.0.1",
+  "pytest-console-scripts>=1.4.1",
+  "pytest-cov>=7.1",
+  "pytest-xdist>=3.8",
 ]
 typing = [ { include-group = "dev" }, "pennylane>=0.45.1,<1" ]
 
@@ -200,8 +204,9 @@ test-skip = [
   "*-musllinux_*", # no musllinux wheels for MQT Core
 ]
 archs = "auto64"
-build-frontend = "uv"
-before-test = 'uv pip install --group "{project}/pyproject.toml:test"'
+build-frontend = { name = "uv", args = [ "--no-build-isolation-package", "iqm-qdmi" ] }
+before-build = "uv pip install --group build"
+before-test = "uv pip install --group test"
 test-command = "pytest test/python"
 test-sources = [ "test/python", "pyproject.toml" ]
 
@@ -224,9 +229,8 @@ before-all = "apk add openssl-dev zlib-dev"
 [[tool.cibuildwheel.overrides]]
 # These interpreters can run the base suite without the optional framework dependencies.
 select = [ "cp3??-win_arm64", "cp3??t-*" ]
-before-test = ""
+before-test = "uv pip install --group test-base"
 test-command = "pytest -n 0 test/python/test_init.py test/python/test_main.py"
-test-requires = [ "mqt-core", "pytest>=9.0.1", "pytest-console-scripts>=1.4.1", "pytest-xdist>=3.8" ]
 
 [[tool.cibuildwheel.overrides]]
 select = "cp3??t-*"
