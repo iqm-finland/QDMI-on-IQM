@@ -201,8 +201,8 @@ test-skip = [
 ]
 archs = "auto64"
 build-frontend = { name = "uv", args = [ "--no-build-isolation-package", "iqm-qdmi" ] }
-before-build = 'uv pip install --project "{package}" --group build'
-before-test = 'uv pip install --group "{project}/pyproject.toml:test"'
+before-build = "uv pip install --group build"
+before-test = "uv pip install --group test"
 test-command = "pytest test/python"
 test-sources = [ "test/python", "pyproject.toml" ]
 
