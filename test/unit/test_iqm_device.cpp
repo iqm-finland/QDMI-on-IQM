@@ -3190,13 +3190,16 @@ TEST_F(DeviceIntegrationMockTest, MissingWiringLeavesFeedbackUnknown) {
   EXPECT_NE(Query_operation(session, "reset"), nullptr);
 }
 
-TEST_F(DeviceIntegrationMockTest, SamplingRateSurvivesMissingChipDesign) {
+TEST_F(DeviceIntegrationMockTest, SamplingRateSurvivesAmbiguousChipDesign) {
   queue_successful_initialization();
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
   http_stub.queue_get(200, R"({
-    "QB1__drive.awg":{"sampling_rate":2e9},
-    "QB2__drive.awg":{"sampling_rate":2e9}})");
-  http_stub.queue_get(404, "{}");
+    "QB1__drive.awg":{"sampling_rate":2e9,"fast_feedback_sources":["PL-1__readout"]},
+    "QB2__drive.awg":{"sampling_rate":2e9,"fast_feedback_sources":[]}})");
+  http_stub.queue_get(200, R"([
+    {"content":{"components":{"probe_line":[{"name":"PL-1","connections":["QB1"]}]}}},
+    {"content":{"components":{"probe_line":[{"name":"PL-1","connections":["QB2"]}]}}}
+  ])");
   std::array<char, 256> metadata{};
   ASSERT_EQ(IQM_QDMI_device_session_query_device_property(
                 session, IQM_QDMI_DEVICE_PROPERTY_PAYLOAD_CAPABILITIES,

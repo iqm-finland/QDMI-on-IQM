@@ -887,10 +887,14 @@ std::optional<double> Drive_period(IQM_QDMI_Device_Session session,
 std::optional<std::set<std::pair<size_t, size_t>>>
 Feedback_routes(IQM_QDMI_Device_Session session, const nlohmann::json &channels,
                 const nlohmann::json &design) try {
+  // The station returns one record per DUT, with no guaranteed order.
+  if (!design.is_array() || design.size() != 1) {
+    return std::nullopt;
+  }
   const auto &drives = session->feedback_->drives;
   const auto &measured = session->feedback_->measured;
   const auto &lines =
-      design.at(0).at("content").at("components").at("probe_line");
+      design.front().at("content").at("components").at("probe_line");
   if (!lines.is_array()) {
     return std::nullopt;
   }

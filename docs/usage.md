@@ -294,9 +294,10 @@ The first query joins the session's calibrated measurements and conditional
 drives with the station's probe lines and accepted readout channels. The device
 caches the result for this session. Query
 `IQM_QDMI_DEVICE_PROPERTY_CALIBRATION_SET_ID` for the calibration in use. An
-absent `feedback_routes` field means wiring is unknown. An empty array means no
-routes were found. IQM still checks timing and simultaneous use of feedback
-signals.
+absent `feedback_routes` field means wiring is unknown. This includes stations
+with multiple chip designs when the session cannot identify which one applies.
+An empty array means no routes were found. IQM still checks timing and
+simultaneous use of feedback signals.
 
 If all qubit drives report the same sampling rate, the optional `dt` field gives
 the duration of one sample in seconds. A 2 GHz drive has `dt = 5e-10`. The pulse
