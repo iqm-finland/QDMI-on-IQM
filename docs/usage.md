@@ -92,7 +92,7 @@ and transfers ownership to the caller on success.
 
 Set optional session parameters, such as the HTTP request timeout, before
 calling `IQM_QDMI_device_session_init`. Include `<iqm-qdmi-device/constants.h>`
-for the IQM-specific parameter, property, and result names.
+for the IQM-specific names used below.
 
 The `IQM_QDMI_device_session_alloc` function allocates a new session object, and
 the `IQM_QDMI_device_session_set_parameter` function is used to set various
@@ -105,9 +105,10 @@ parameters for the session:
   size. In Python, pass `backend`.
 - **HTTP Request Timeout** (`QDMI_DEVICE_SESSION_PARAMETER_REQUESTTIMEOUT`):
   Optional positive `uint64_t` duration in milliseconds applied to every HTTP
-  request made by the session. If not set, each request uses the default
-  one-hour timeout. The Python adapters accept the same duration as
-  `request_timeout_ms`. With CUDA-Q, pass it in
+  request made by the session. The default is one hour for ordinary requests and
+  30 seconds for requests to create, inspect, or end a reservation. The Python
+  adapters accept the same duration as `request_timeout_ms`. With CUDA-Q, pass
+  it in
   [MQT Core’s session settings](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#set-session-parameters).
 - **Calibration Set ID**
   (`IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID`): Optional
@@ -747,10 +748,11 @@ reports that this interval expired, the device updates the job metadata and
 immediately renews the request within the remaining wait budget.
 
 The device reserves one second of the configured request timeout for transport.
-For request timeouts below two seconds, calibration jobs and servers that ignore
-the long-poll parameters, it waits one second between status checks.
-`IQM_QDMI_device_job_check` and queue position queries always request the
-current status without waiting for completion.
+For reservation and calibration jobs, it waits one second between status checks.
+Circuit jobs use the same fallback when the request timeout is below two seconds
+or the server ignores the long-poll parameters. `IQM_QDMI_device_job_check` and
+queue position queries always request the current status without waiting for
+completion.
 
 ## Rate limiting
 

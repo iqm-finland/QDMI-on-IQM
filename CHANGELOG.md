@@ -12,6 +12,9 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Reserve a quantum computer with IQM Iteration Mode and attach circuit jobs
+  with the QDMI reservation ID ([#326], [#396]) ([**@marcelwa**],
+  [**@burgholzer**])
 - ✨ Support PennyLane 2 alongside PennyLane Classic ([#403])
   ([**@burgholzer**])
 - ✨ Expose the IQM server timeline as a QDMI job property in C and Python
@@ -435,6 +438,7 @@ Compatible with QDMI `v1.3.0`.
 [#400]: https://github.com/iqm-finland/QDMI-on-IQM/pull/400
 [#399]: https://github.com/iqm-finland/QDMI-on-IQM/pull/399
 [#391]: https://github.com/iqm-finland/QDMI-on-IQM/pull/391
+[#396]: https://github.com/iqm-finland/QDMI-on-IQM/pull/396
 [#390]: https://github.com/iqm-finland/QDMI-on-IQM/pull/390
 [#388]: https://github.com/iqm-finland/QDMI-on-IQM/pull/388
 [#386]: https://github.com/iqm-finland/QDMI-on-IQM/pull/386
@@ -450,6 +454,7 @@ Compatible with QDMI `v1.3.0`.
 [#334]: https://github.com/iqm-finland/QDMI-on-IQM/pull/334
 [#333]: https://github.com/iqm-finland/QDMI-on-IQM/pull/333
 [#327]: https://github.com/iqm-finland/QDMI-on-IQM/pull/327
+[#326]: https://github.com/iqm-finland/QDMI-on-IQM/pull/326
 [#321]: https://github.com/iqm-finland/QDMI-on-IQM/pull/321
 [#313]: https://github.com/iqm-finland/QDMI-on-IQM/pull/313
 [#311]: https://github.com/iqm-finland/QDMI-on-IQM/pull/311

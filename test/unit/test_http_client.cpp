@@ -485,17 +485,18 @@ TEST(HttpClientTest,
 }
 
 TEST(HttpClientTest,
-     RetriesHttp429WithConservativeFallbackForMalformedRetryAfter) {
-  iqm::test_support::HttpStub http_stub;
+     RetriesHttp429WithConservativeFallbackForInvalidRetryAfter) {
   const cpr::ConnectionPool connection_pool;
-  http_stub.queue_get(429, "", {{"Retry-After", "soon"}}).queue_get(200);
+  for (const auto *value : {"soon", "-1", "2147483648"}) {
+    SCOPED_TRACE(value);
+    iqm::test_support::HttpStub http_stub;
+    http_stub.queue_get(429, "", {{"Retry-After", value}}).queue_get(200);
 
-  const auto response = iqm::http::Get("https://example.test/jobs",
-                                       std::nullopt, connection_pool);
-  const auto status = iqm::http::Handle_response(response);
-
-  EXPECT_EQ(status, QDMI_SUCCESS);
-  EXPECT_EQ(http_stub.sleep_durations(), std::vector<int>{30});
+    const auto response = iqm::http::Get("https://example.test/jobs",
+                                         std::nullopt, connection_pool);
+    EXPECT_EQ(iqm::http::Handle_response(response), QDMI_SUCCESS);
+    EXPECT_EQ(http_stub.sleep_durations(), std::vector<int>{30});
+  }
 }
 
 TEST(HttpClientTest, RetriesExhaustedForHttp429ReturnsInvalidArgument) {
@@ -627,6 +628,54 @@ TEST_F(RateLimitTest, AMalformedThresholdFallsBackToTheDefault) {
   EXPECT_NE(logger_capture.str().find(
                 "must be a whole percentage between 0 and 100; using 10"),
             std::string::npos);
+}
+
+TEST(HttpClientTest, LookupLogsNotFoundAtDebugAndTransportFailuresAtError) {
+  const LoggerCapture capture{iqm::LOG_LEVEL::ERROR};
+  iqm::test_support::HttpStub http;
+  http.queue_get(404).queue_get_connection_error();
+  const cpr::ConnectionPool pool;
+  const auto get = [&] {
+    return iqm::http::Get("https://example.test/jobs/id", std::nullopt, pool,
+                          std::chrono::seconds{1}, nullptr,
+                          iqm::http::ERROR_LOG_POLICY::LOG_NOTFOUND_AS_DEBUG);
+  };
+  EXPECT_EQ(iqm::http::Handle_response(get()), QDMI_ERROR_NOTFOUND);
+  EXPECT_EQ(capture.str().find("Request failed with HTTP 404"),
+            std::string::npos);
+  EXPECT_EQ(iqm::http::Handle_response(get()), QDMI_ERROR_FATAL);
+  EXPECT_NE(capture.str().find("Request failed with transport error"),
+            std::string::npos);
+}
+
+TEST(HttpClientTest, ExhaustedTimeoutDoesNotStartRequest) {
+  // Hooks must record unexpected requests through their captured mutable this.
+  // NOLINTNEXTLINE(misc-const-correctness)
+  iqm::test_support::HttpStub http;
+  const cpr::ConnectionPool pool;
+  const auto response = iqm::http::Get("https://example.test", std::nullopt,
+                                       pool, std::chrono::milliseconds::zero());
+  EXPECT_EQ(response.error.code, cpr::ErrorCode::OPERATION_TIMEDOUT);
+  EXPECT_EQ(iqm::http::Handle_response(response), QDMI_ERROR_TIMEOUT);
+  EXPECT_TRUE(http.get_urls().empty());
+}
+
+TEST(HttpClientTest, RetryAfterMustLeaveAWholeMillisecondForTheNextAttempt) {
+  iqm::test_support::HttpStub http;
+  http.queue_get(429, "", {{"Retry-After", "1"}}).queue_get(200);
+  auto &hooks = iqm::http::internal::Get_hooks();
+  hooks.get = [&http, get = hooks.get](const auto &...args) {
+    http.advance(std::chrono::microseconds{999'500});
+    return get(args...);
+  };
+  const cpr::ConnectionPool pool;
+
+  const auto response = iqm::http::Get("https://example.test", std::nullopt,
+                                       pool, std::chrono::seconds{2});
+
+  EXPECT_EQ(response.status_code, 429);
+  EXPECT_EQ(http.get_urls().size(), 1U);
+  EXPECT_EQ(http.sleep_call_count(), 0U);
 }
 
 } // namespace

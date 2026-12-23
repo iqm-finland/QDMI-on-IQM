@@ -9,3 +9,4 @@
 - [Jobs](cpp/group__device__job__interface.html){.external}
 - [IQM-specific constants](cpp/group__iqm__constants.html){.external}
 <!-- rumdl-enable MD057 -->
+- [Reservation jobs](iteration-mode.md)

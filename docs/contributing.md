@@ -499,6 +499,12 @@ Server API:
   results of a completed job.
 - `CANCEL_JOB`: Cancels a running job.
 
+**IQM Iteration Mode:**
+
+- `CREATE_ITERATION`: Reserves the selected quantum computer.
+- `GET_ITERATION`: Checks the reservation status, including during recovery.
+- `END_ITERATION`: Requests a graceful end on cancellation or owner cleanup.
+
 **Calibration Jobs (if supported):**
 
 - `COCOS_HEALTH`: Health check endpoint to determine if calibration jobs are
@@ -527,17 +533,19 @@ These steps correspond to the initialization sequence described in the
 
 **During Job Submission and Management:**
 
-- `SUBMIT_CIRCUIT_JOB`: Called by `IQM_QDMI_device_job_submit`.
+- `SUBMIT_CIRCUIT_JOB` or `CREATE_ITERATION`: Called by
+  `IQM_QDMI_device_job_submit` according to the program format.
 - `SUBMIT_CALIBRATION_JOB`: Called by the IQM extension
   `IQM_QDMI_device_job_submit_calibration`.
-- `GET_JOB_STATUS` or `GET_CALIBRATION_JOB_STATUS`: Polled when
-  `IQM_QDMI_device_job_check` or `IQM_QDMI_device_job_wait` is called.
+- `GET_JOB_STATUS`, `GET_CALIBRATION_JOB_STATUS`, or `GET_ITERATION`: Polled
+  when `IQM_QDMI_device_job_check` or `IQM_QDMI_device_job_wait` is called.
 - `GET_JOB_ARTIFACT_MEASUREMENT_COUNTS`: Fetched when histogram results are
   queried.
 - `GET_JOB_ARTIFACT_MEASUREMENTS`: Fetched when individual shot results are
   queried.
-- `CANCEL_JOB` or `ABORT_CALIBRATION_JOB`: Called when
-  `IQM_QDMI_device_job_cancel` is invoked.
+- `CANCEL_JOB`, `ABORT_CALIBRATION_JOB`, or `END_ITERATION`: Called by
+  `IQM_QDMI_device_job_cancel` for circuits, calibration jobs, and reservations,
+  respectively.
 
 **When Queue Length Is Queried:**
 

@@ -44,6 +44,7 @@ pennylane
 cudaq
 Examples <examples>
 Native device usage <usage>
+iteration-mode
 python_package
 slurm
 

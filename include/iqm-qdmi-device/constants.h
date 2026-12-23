@@ -18,8 +18,8 @@
  */
 
 /** @file
- * @brief IQM-specific names for custom QDMI parameters, properties, and
- * results.
+ * @brief IQM-specific names for custom QDMI parameters, properties, formats,
+ * and results.
  */
 
 #pragma once
@@ -33,6 +33,9 @@
 /// NUL-terminated calibration set UUID to select during session initialization.
 #define IQM_QDMI_DEVICE_SESSION_PARAMETER_CALIBRATION_SET_ID                   \
   QDMI_DEVICE_SESSION_PARAMETER_CUSTOM4
+
+/// NUL-terminated JSON request to create an IQM iteration-mode reservation.
+#define IQM_QDMI_PROGRAM_FORMAT_RESERVATION QDMI_PROGRAM_FORMAT_CUSTOM1
 
 /// NUL-terminated JSON object containing optional IQM circuit run-request
 /// fields.
