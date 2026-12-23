@@ -39,6 +39,12 @@ git clone https://github.com/iqm-finland/QDMI-on-IQM.git
 
 :::
 
+For a native C++ workload that submits two dependent circuits in one reservation
+and retrieves the saved reservation by UUID for cleanup after an interruption,
+see [Run an IQM iteration on Slurm](slurm.md#run-an-iqm-iteration-on-slurm). The
+example reads `QDMI_DEVICE_JOB_PROPERTY_RESERVATIONID` from the reservation job
+and passes that UUID to each circuit job.
+
 ## Configure Your Environment
 
 The IQM-backed path relies on a small environment-variable contract to
