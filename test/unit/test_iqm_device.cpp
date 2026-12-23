@@ -2991,6 +2991,21 @@ TEST_F(ReservationJobTest, CancelRequestsGracefulEndOfAnActiveReservation) {
             QDMI_ERROR_NOTSUPPORTED);
 }
 
+TEST_F(ReservationJobTest, ExpiredWaitDoesNotReportARequestFailure) {
+  ASSERT_EQ(set_command(job, CREATE), QDMI_SUCCESS);
+  http_stub.queue_post(200, reply("active"))
+      .queue_get(200, reply("active"))
+      .queue_get(200, reply("completed"));
+  ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
+
+  const ScopedLogCapture logs;
+  const auto reads = http_stub.get_urls().size();
+  EXPECT_EQ(IQM_QDMI_device_job_wait(job, 1), QDMI_ERROR_TIMEOUT);
+  EXPECT_EQ(http_stub.get_urls().size(), reads + 1);
+  EXPECT_TRUE(logs.str().empty()) << logs.str();
+  EXPECT_EQ(IQM_QDMI_device_job_wait(job, 1), QDMI_SUCCESS);
+}
+
 TEST_F(ReservationJobTest, OnlyTheOwnerEndsTheReservationAfterSessionClose) {
   ASSERT_EQ(set_command(job, CREATE), QDMI_SUCCESS);
   http_stub.queue_post(200, reply("active"));
