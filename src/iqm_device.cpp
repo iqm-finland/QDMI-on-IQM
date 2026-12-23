@@ -2098,6 +2098,9 @@ int IQM_QDMI_device_job_wait(IQM_QDMI_Device_Job job,
   }
   bool long_poll = Is_circuit_job(job);
   while (!Is_job_done(job)) {
+    if (deadline && Time_left(*deadline) == milliseconds::zero()) {
+      return QDMI_ERROR_TIMEOUT;
+    }
     if (const auto result = Check_job(job, long_poll, deadline);
         result != QDMI_SUCCESS) {
       return result;
@@ -2106,10 +2109,9 @@ int IQM_QDMI_device_job_wait(IQM_QDMI_Device_Job job,
       constexpr milliseconds delay = seconds{1};
       const auto sleep =
           deadline ? std::min(delay, Time_left(*deadline)) : delay;
-      if (sleep == milliseconds::zero()) {
-        return QDMI_ERROR_TIMEOUT;
+      if (sleep > milliseconds::zero()) {
+        clock.sleep(sleep);
       }
-      clock.sleep(sleep);
     }
   }
   return QDMI_SUCCESS;
