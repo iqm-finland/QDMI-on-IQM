@@ -19,6 +19,8 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+from copy import copy
 from typing import TYPE_CHECKING
 
 try:
@@ -32,9 +34,10 @@ except ImportError as e:
 
 from . import IQM_QDMI_DEVICE_ID, job_parameters, open_device
 from .constants import DeviceProperty
+from .iteration import reservation
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Generator, Mapping
     from typing import ClassVar, Unpack
 
     from mqt.core.plugins.qiskit.provider import QDMIProvider
@@ -93,6 +96,30 @@ class IQMBackend(QDMIBackend):
             raise ValueError(msg)
         super().__init__(device=device, provider=provider, device_id=device_id)
         self.set_options(memory=True, run_request_options=run_request_options)
+
+    @contextmanager
+    def reservation(
+        self, *, max_duration_seconds: int, idle_timeout_seconds: int | None = None
+    ) -> Generator[IQMBackend, None, None]:
+        """Reserve the quantum computer using this backend's open device.
+
+        Args:
+            max_duration_seconds: Maximum active duration, from 1 to 2700 seconds.
+            idle_timeout_seconds: Idle limit in seconds, or zero or None for the server default.
+
+        Yields:
+            A backend for runs and primitives inside the context. It retains the
+            reservation ID after exit. Use the original backend for later jobs.
+        """
+        with reservation(
+            self.device, max_duration_seconds=max_duration_seconds, idle_timeout_seconds=idle_timeout_seconds
+        ) as reservation_id:
+            reserved = copy(self)
+            # BackendV2 exposes options read-only. Give the copy its own defaults.
+            reserved._options = copy(self.options)  # ruff:ignore[private-member-access]
+            reserved.set_options(reservation_id=reservation_id)
+            reserved.last_job = None
+            yield reserved
 
     @property
     def calibration_set_id(self) -> str:
