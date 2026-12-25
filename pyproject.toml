@@ -315,7 +315,7 @@ strict-generic-narrowing = true
 # The following packages are solely used in the end-to-end demonstrations and are not required for the core functionality of the library.
 # To avoid limiting the usability of the core library, we purposely do not add these packages as dependencies.
 # As a consequence, we need to ignore the unresolved imports from these packages in the type analysis.
-allowed-unresolved-imports = [ "mqt.bench.**", "qiskit_nature.**", "qiskit_algorithms.**", "pyscf.**" ]
+allowed-unresolved-imports = [ "mqt.bench.**", "ffsim.**", "qiskit_algorithms.**", "pyscf.**" ]
 
 
 [tool.pytest]
