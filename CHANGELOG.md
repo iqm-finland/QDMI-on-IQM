@@ -10,6 +10,11 @@ releases may include breaking changes.
 
 ## [Unreleased]
 
+### Changed
+
+- 📦 Replace Qiskit Nature with ffsim in the standalone H2 QSCI example ([#424])
+  ([**@burgholzer**])
+
 ## [1.7.0] - 2026-12-22
 
 ### Added
@@ -458,6 +463,7 @@ Compatible with QDMI `v1.3.0`.
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#424]: https://github.com/iqm-finland/QDMI-on-IQM/pull/424
 [#420]: https://github.com/iqm-finland/QDMI-on-IQM/pull/420
 [#419]: https://github.com/iqm-finland/QDMI-on-IQM/pull/419
 [#418]: https://github.com/iqm-finland/QDMI-on-IQM/pull/418
