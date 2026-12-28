@@ -416,11 +416,13 @@ TEST(HttpClientTest, SkipTransientRetryWhenTheDelayWouldExhaustTheTimeout) {
 TEST(HttpClientTest, RetryOnlyTransientTransportFailures) {
   using enum cpr::ErrorCode;
   const cpr::ConnectionPool connection_pool;
-  for (const auto &[code, attempts] :
-       {std::pair{GOT_NOTHING, 2U}, std::pair{RECV_ERROR, 2U},
-        std::pair{OPERATION_TIMEDOUT, 1U},
-        std::pair{PEER_FAILED_VERIFICATION, 1U}}) {
-    iqm::test_support::HttpStub http_stub;
+  for (const auto &[code, attempts] : {
+           std::pair{GOT_NOTHING, 2U},
+           std::pair{RECV_ERROR, 2U},
+           std::pair{OPERATION_TIMEDOUT, 1U},
+           std::pair{PEER_FAILED_VERIFICATION, 1U},
+       }) {
+    const iqm::test_support::HttpStub http_stub;
     unsigned int calls = 0;
     iqm::http::internal::Get_hooks().get = [&](const auto &...) {
       ++calls;
