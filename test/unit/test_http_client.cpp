@@ -437,6 +437,25 @@ TEST(HttpClientTest, RetryOnlyTransientTransportFailures) {
   }
 }
 
+TEST(HttpClientTest, InterruptedRateLimitResponseSkipsTransientRetry) {
+  iqm::test_support::HttpStub http_stub;
+  const cpr::ConnectionPool connection_pool;
+  http_stub.queue_get(429);
+  auto &hooks = iqm::http::internal::Get_hooks();
+  hooks.get = [get = hooks.get](const auto &...args) {
+    auto response = get(args...);
+    response.error.code = cpr::ErrorCode::RECV_ERROR;
+    return response;
+  };
+  const auto response =
+      iqm::http::Get("https://example.test/results", std::nullopt,
+                     connection_pool, std::chrono::seconds{1}, nullptr,
+                     iqm::http::RETRY_POLICY::TRANSIENT_READ);
+  EXPECT_EQ(response.status_code, 429);
+  EXPECT_EQ(http_stub.get_urls().size(), 1U);
+  EXPECT_EQ(http_stub.sleep_call_count(), 0U);
+}
+
 TEST(HttpClientTest, TransientReadLeavesAllRateLimitRetriesAvailable) {
   iqm::test_support::HttpStub http_stub;
   const cpr::ConnectionPool connection_pool;

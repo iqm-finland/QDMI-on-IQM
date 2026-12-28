@@ -258,6 +258,10 @@ void Log_error(const ERROR_LOG_POLICY policy, const std::string &message) {
 
 /// Connection failures and temporary gateway errors can clear on a new read.
 bool Is_transient_read_failure(const cpr::Response &response) {
+  // A receive error can follow the status line. Never bypass rate limiting.
+  if (response.status_code == 429) {
+    return false;
+  }
   if (response.error) {
     const auto code = response.error.code;
     return code == cpr::ErrorCode::COULDNT_CONNECT ||
@@ -268,8 +272,7 @@ bool Is_transient_read_failure(const cpr::Response &response) {
          response.status_code == 504;
 }
 
-/// Execute a hooked request, holding back when the session's quota is running
-/// low and obeying Retry-After headers for HTTP 429 rate limiting.
+/// Share one deadline across quota waits, rate limiting and read retries.
 template <typename Perform_attempt>
 cpr::Response Perform_with_retries(const cpr::Url &url,
                                    const std::chrono::milliseconds timeout,

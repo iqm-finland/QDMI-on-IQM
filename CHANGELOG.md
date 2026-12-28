@@ -17,8 +17,9 @@ releases may include breaking changes.
 
 ### Fixed
 
-- 🩹 Retry metadata and result downloads once after a temporary connection or
-  gateway failure ([#430] — unverified) ([**@marcelwa**])
+- 🩹 Retry downloads of device metadata, job payloads and results once after a
+  temporary connection or gateway failure ([#430] — unverified)
+  ([**@marcelwa**])
 
 ## [1.7.0] - 2026-12-22
 
