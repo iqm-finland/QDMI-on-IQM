@@ -422,11 +422,11 @@ TEST(HttpClientTest, RetryOnlyTransientTransportFailures) {
            std::pair{OPERATION_TIMEDOUT, 1U},
            std::pair{PEER_FAILED_VERIFICATION, 1U},
        }) {
-    const iqm::test_support::HttpStub http_stub;
-    unsigned int calls = 0;
-    iqm::http::internal::Get_hooks().get = [&](const auto &...) {
-      ++calls;
-      cpr::Response response;
+    iqm::test_support::HttpStub http_stub;
+    http_stub.queue_get_connection_error().queue_get_connection_error();
+    auto &hooks = iqm::http::internal::Get_hooks();
+    hooks.get = [code, get = hooks.get](const auto &...args) {
+      auto response = get(args...);
       response.error.code = code;
       return response;
     };
@@ -435,7 +435,7 @@ TEST(HttpClientTest, RetryOnlyTransientTransportFailures) {
                        connection_pool, std::chrono::seconds{1}, nullptr,
                        iqm::http::RETRY_POLICY::TRANSIENT_READ);
     EXPECT_EQ(response.error.code, code);
-    EXPECT_EQ(calls, attempts);
+    EXPECT_EQ(http_stub.get_urls().size(), attempts);
   }
 }
 
