@@ -90,3 +90,15 @@ jobs:
         with:
           subject-path: dist/*
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  bump-dev-version:
+    name: 🔖 Bump development version
+    needs: publish-pypi
+    permissions:
+      contents: read
+    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-dev-version-bump.yml@13350d1839a72acdcc87c1b12a9239faf5899b5d # v3.1.2
+    with:
+      version: ${{ inputs.version }}
+    secrets:
+      APP_ID: ${{ secrets.APP_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
