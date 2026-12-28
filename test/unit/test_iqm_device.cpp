@@ -3223,6 +3223,7 @@ TEST_F(DeviceIntegrationMockTest, MissingWiringLeavesFeedbackUnknown) {
 TEST_F(DeviceIntegrationMockTest, SamplingRateSurvivesAmbiguousChipDesign) {
   queue_successful_initialization();
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
+  http_stub.queue_get(503);
   http_stub.queue_get(200, R"({
     "QB1__drive.awg":{"sampling_rate":2e9,"fast_feedback_sources":["PL-1__readout"]},
     "QB2__drive.awg":{"sampling_rate":2e9,"fast_feedback_sources":[]}})");

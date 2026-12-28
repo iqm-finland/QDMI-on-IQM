@@ -947,7 +947,8 @@ std::string Payload_capabilities(IQM_QDMI_Device_Session session) {
     const auto response = iqm::http::Get(
         url, session->token_manager_->get_bearer_token(),
         *session->connection_pool_, session->request_timeout_,
-        &session->rate_limit_, iqm::http::ERROR_LOG_POLICY::LOG_AS_DEBUG);
+        &session->rate_limit_, iqm::http::RETRY_POLICY::TRANSIENT_READ,
+        iqm::http::ERROR_LOG_POLICY::LOG_AS_DEBUG);
     if (iqm::http::Handle_response(response) != QDMI_SUCCESS) {
       return nlohmann::json{};
     }

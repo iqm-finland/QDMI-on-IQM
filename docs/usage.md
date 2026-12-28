@@ -578,11 +578,11 @@ current status without waiting for completion.
 
 ## Retrying reads
 
-The device can retry each request for device metadata, a job payload or results
-once if the connection fails or the server returns HTTP 502, 503 or 504. The 100
-ms delay and the retry both count toward that request's timeout. The device
-skips the retry if the response includes `Retry-After` or the remaining time is
-100 ms or less.
+The device can retry a read of device metadata, a job payload or results once if
+it cannot connect, receives an empty reply, encounters a receive error or gets
+HTTP 502, 503 or 504. The 100 ms delay and the retry both count toward the
+request timeout. The device skips the retry if the response includes
+`Retry-After` or the remaining time is 100 ms or less.
 
 This retry does not apply to status checks, long polls, submissions or
 cancellations. HTTP 429 responses follow the rate limits below.
