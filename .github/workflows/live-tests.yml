@@ -2,6 +2,10 @@ name: ☁️ Live tests
 on:
   workflow_call:
     inputs:
+      macos-only:
+        description: Run only the macOS installation test.
+        type: boolean
+        default: false
       iqm-qc-aliases:
         description: JSON array of IQM quantum computer aliases to test.
         type: string
@@ -15,6 +19,7 @@ permissions:
 jobs:
   integration:
     name: ☁️ Live tests · IQM · ${{ matrix.backend }}
+    if: ${{ !inputs.macos-only }}
     strategy:
       fail-fast: false
       matrix:
@@ -66,10 +71,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runs-on:
-          - ubuntu-26.04
-          - macos-26
-          - windows-2025
+        runs-on: ${{ fromJSON(inputs.macos-only && '["macos-26"]' || '["ubuntu-26.04", "windows-2025"]') }}
     runs-on: ${{ matrix.runs-on }}
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: 4
