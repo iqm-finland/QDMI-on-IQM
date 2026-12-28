@@ -15,20 +15,24 @@ concurrency:
 permissions: {}
 
 jobs:
-  change-detection:
+  change-detection-macos:
     name: 🔍 macOS changes
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-change-detection.yml@13350d1839a72acdcc87c1b12a9239faf5899b5d # v3.1.2
     with:
       extend-default-filters: |
         {
           "cpp-tests": [
-            ".github/workflows/{CI,ci-macos,cpp-*,live-tests}.yml"
+            ".github/workflows/ci-macos.yml",
+            ".github/workflows/CI.yml",
+            ".github/workflows/live-tests.yml"
           ],
-          "python-tests": [".github/workflows/ci-macos.yml"],
           "cd": [
-            ".github/workflows/{ci,CI,ci-macos,CD}.yml",
+            ".github/workflows/ci-macos.yml",
+            ".github/workflows/CI.yml",
+            ".github/workflows/CD.yml",
             "pyproject.toml",
-            "test/python/test_{init,main}.py"
+            "test/python/test_init.py",
+            "test/python/test_main.py"
           ]
         }
     permissions:
@@ -36,8 +40,8 @@ jobs:
 
   cpp-tests-macos:
     name: 🇨 Test 🍎 (advisory)
-    needs: change-detection
-    if: fromJSON(needs.change-detection.outputs.run-cpp-tests)
+    needs: change-detection-macos
+    if: fromJSON(needs.change-detection-macos.outputs.run-cpp-tests)
     strategy:
       fail-fast: false
       matrix:
@@ -58,8 +62,8 @@ jobs:
 
   cpp-install-tests-macos:
     name: 🇨 Installation 🍎 (advisory)
-    needs: change-detection
-    if: fromJSON(needs.change-detection.outputs.run-cpp-tests)
+    needs: change-detection-macos
+    if: fromJSON(needs.change-detection-macos.outputs.run-cpp-tests)
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-cpp-install-tests.yml@13350d1839a72acdcc87c1b12a9239faf5899b5d # v3.1.2
     with:
       runs-on: macos-26
@@ -68,8 +72,8 @@ jobs:
 
   build-python-macos:
     name: 🐍 Packaging 🍎 (advisory)
-    needs: change-detection
-    if: fromJSON(needs.change-detection.outputs.run-cd)
+    needs: change-detection-macos
+    if: fromJSON(needs.change-detection-macos.outputs.run-cd)
     uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-packaging-cibuildwheel.yml@13350d1839a72acdcc87c1b12a9239faf5899b5d # v3.1.2
     with:
       runners: '["macos-26"]'
