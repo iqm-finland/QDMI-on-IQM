@@ -190,13 +190,13 @@ jobs:
 
   live-tests:
     name: ☁️ Live tests
-    needs: &live-needs
+    needs:
       - change-detection
       - cpp-tests-ubuntu
       - cpp-tests-windows
       - python-tests
       - build-python
-    if: &live-condition >-
+    if: >-
       !cancelled()
       && !contains(needs.*.result, 'failure')
       && !contains(needs.*.result, 'cancelled')
@@ -205,17 +205,8 @@ jobs:
         || github.event.pull_request.head.repo.full_name == github.repository
       )
     uses: $/.github/workflows/live-tests.yml
-    secrets: &live-secrets
+    secrets:
       IQM_TOKEN: ${{ secrets.RESONANCE_API_KEY }}
-
-  live-tests-macos:
-    name: ☁️ Live tests 🍎 (advisory)
-    needs: *live-needs
-    if: *live-condition
-    uses: $/.github/workflows/live-tests.yml
-    with:
-      macos-only: true
-    secrets: *live-secrets
 
   # This job does nothing and is only used for branch protection
   required-checks-pass:
