@@ -18,8 +18,7 @@ releases may include breaking changes.
 ### Fixed
 
 - 🩹 Retry downloads of device metadata, job payloads and results once after a
-  temporary connection or gateway failure ([#430] — unverified)
-  ([**@marcelwa**])
+  temporary connection or gateway failure ([#432]) ([**@marcelwa**])
 
 ## [1.7.0] - 2026-12-22
 
@@ -469,7 +468,7 @@ Compatible with QDMI `v1.3.0`.
 
 <!-- PR links (sorted by PR number in descending order) -->
 
-[#430]: https://github.com/iqm-finland/QDMI-on-IQM/pull/430
+[#432]: https://github.com/iqm-finland/QDMI-on-IQM/pull/432
 [#424]: https://github.com/iqm-finland/QDMI-on-IQM/pull/424
 [#420]: https://github.com/iqm-finland/QDMI-on-IQM/pull/420
 [#419]: https://github.com/iqm-finland/QDMI-on-IQM/pull/419
