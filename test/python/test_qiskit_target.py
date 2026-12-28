@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from mqt.core.mlir import CompiledProgram
 from qiskit import QuantumCircuit
+from qiskit.circuit import Delay, Parameter
 
 if TYPE_CHECKING:
     from iqm.qdmi.qiskit import IQMBackend
@@ -38,8 +39,17 @@ if TYPE_CHECKING:
 def test_compile_calibrated_qubits(offline_backend: IQMBackend, *, calibrated: bool) -> None:
     """Placement uses only sites with both PRX and measurement calibration."""
     assert ((0,) in offline_backend.target["measure"]) is calibrated
+    delay = offline_backend.target.operation_from_name("delay")
+    assert isinstance(delay, Delay)
+    assert isinstance(delay.duration, Parameter)
+    assert offline_backend.target.instruction_supported("delay", (0,)) is calibrated
+    assert offline_backend.target.instruction_supported("delay", (1,))
+    assert offline_backend.target.dt is None
+    assert offline_backend.target_environment.target.supports_operation("delay", 1, 1)
     usable = set(offline_backend.target["r"]) & set(offline_backend.target["measure"])
     assert usable
+    for site in ((0,), (1,)):
+        assert offline_backend.target.instruction_supported("reset", site) == (site in usable)
     circuit = QuantumCircuit(1, 1)
     circuit.h(0)
     circuit.measure(0, 0)
@@ -57,6 +67,8 @@ def test_compile_and_submit_sparse_target(
     """Compile and run with ordered CZ placements covering the coupling graph."""
     expected_edges = {(0, 1), (1, 2)}
     assert set(offline_backend.target["cz"]) == expected_edges
+    # QB3 has both PRX and readout but lacks conditional PRX.
+    assert set(offline_backend.target["reset"]) == {(0,), (1,)}
 
     circuit = QuantumCircuit(3, 3)
     circuit.h(0)

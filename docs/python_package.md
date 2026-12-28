@@ -87,6 +87,13 @@ Set the standard HTTP timeout in milliseconds with `request_timeout_ms`. See
 
 ### Native classical feedback
 
+To inspect the available routes, query
+`device.query_custom_property(DeviceProperty.PAYLOAD_CAPABILITIES, str)` and
+read `feedback_routes` from the returned JSON. Each pair lists the measured site
+index first and the driven site index second. This
+[optional property](usage.md#native-classical-feedback) requires station
+metadata. A CZ connection alone does not establish a feedback route.
+
 Submit native IQM JSON when using mid-circuit measurements and conditional PRX
 gates. This example measures `QB1`, conditionally rotates `QB3` by π when the
 first measurement gives one, and then reads out `QB3`. Select a device and

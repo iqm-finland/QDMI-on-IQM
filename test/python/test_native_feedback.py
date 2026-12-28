@@ -27,6 +27,7 @@ import pytest
 from mqt.core.qdmi import ProgramFormat
 
 from iqm.qdmi import open_device
+from iqm.qdmi.constants import DeviceProperty
 
 
 @pytest.mark.parametrize("offline_service", ["sparse_line"], indirect=True)
@@ -52,3 +53,23 @@ def test_native_feedback(offline_service: str, offline_submissions: list[dict[st
     assert job.get_shots() == ["00"] * 128
     (submission,) = offline_submissions
     assert submission["circuits"] == [circuit]
+
+
+@pytest.mark.parametrize("offline_service", ["missing_measure"], indirect=True)
+def test_feedback_metadata(offline_service: str) -> None:
+    """The device exposes measurement-to-drive routes in physical site order."""
+    device = open_device(base_url=offline_service)
+    value = device.query_custom_property(DeviceProperty.PAYLOAD_CAPABILITIES, str)
+    assert value is not None
+    metadata = json.loads(value)
+    assert metadata["schema"] == "mqt.payload-capabilities.v1"
+    # Both qubits can react to QB2. QB1 lacks a calibrated measurement.
+    assert metadata["feedback_routes"] == [[1, 0], [1, 1]]
+    (branch,) = metadata["capabilities"]
+    assert branch["id"] == "forward-branching"
+    assert branch["constraints"] == {
+        "max-control-flow-nesting-depth": 1,
+        "max-condition-width": 1,
+        "requires-register-equality": 1,
+        "unitary-only-branches": 1,
+    }

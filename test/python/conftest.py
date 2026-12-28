@@ -83,6 +83,15 @@ def offline_service(
         "/cocos/health": metadata[4],
     }
 
+    if variant == "missing_measure":
+        # Garnet subset. QB1 and QB2 share PL-1 and both accept its readout.
+        artifacts = "/api/v1/quantum-computers/default/artifacts"
+        responses[f"{artifacts}/channel-properties"] = {
+            f"{name}__drive.awg": {"fast_feedback_sources": ["PL-1__readout"]} for name in ("QB1", "QB2")
+        }
+        lines = [{"name": "PL-1", "connections": ["QB1", "QB2"]}]
+        responses[f"{artifacts}/chip-design-records"] = [{"content": {"components": {"probe_line": lines}}}]
+
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
             if self.path in responses:

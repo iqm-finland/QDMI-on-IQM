@@ -234,6 +234,43 @@ outcome for the entire job; `IQM_QDMI_device_job_get_program_status` returns
 The number of programs is available through
 `QDMI_DEVICE_JOB_PROPERTY_PROGRAMSNUM`.
 
+### Native delay
+
+IQM JSON allows a delay between operations. The instruction's `duration`
+argument is a nonnegative time in seconds. For example, a delay of 40 ns on one
+physical qubit is expressed as
+
+```json
+{"name": "delay", "locus": ["QB1"], "args": {"duration": 4e-8}}
+```
+
+The device exposes delay as a single-qubit operation with one parameter. When
+IQM's dynamic architecture does not list a calibrated delay gate, the device
+reports it on the registered qubit sites. The duration is a minimum waiting
+time. The server compiler rounds the delay to hardware granularity, and
+scheduling constraints can lengthen it. Duration and fidelity metrics for
+individual delays are not available through QDMI. See the
+[IQM delay documentation](https://docs.iqm.tech/iqm-client/api/iqm.iqm_client.models.html#delay).
+
+### In-circuit reset
+
+Use `reset` to return a qubit to the ground state during a circuit.
+
+```json
+{"name": "reset", "locus": ["QB1"], "args": {}}
+```
+
+The device reports the reset placements supplied by IQM. When the dynamic
+architecture omits `reset`, the device looks for single-qubit placements shared
+by the default implementations of `measure`, `cc_prx` and `prx`. IQM's
+[conditional reset](https://docs.iqm.tech/iqm-client/api/iqm.iqm_client.models.html#reset)
+uses the measurement to condition a drive on the same qubit. The station checks
+feedback availability during compilation. The device reports no timing or
+fidelity estimate for this composite operation.
+
+A `reset_wait` calibration alone only provides passive relaxation. The
+`active_reset_cycles` job option controls preparation before the circuit.
+
 ### Native classical feedback
 
 IQM JSON allows a measurement to supply a feedback bit for a subsequent `cc_prx`
@@ -243,6 +280,29 @@ conditional operation references a preceding measurement and names one of its
 measured qubits. QDMI-on-IQM checks these references before submission. IQM
 checks the available routes and hardware-specific constraints when compiling the
 circuit.
+
+The optional `IQM_QDMI_DEVICE_PROPERTY_PAYLOAD_CAPABILITIES` property
+(`QDMI_DEVICE_PROPERTY_CUSTOM3`) returns a NUL-terminated UTF-8 JSON document
+using MQT Core's `mqt.payload-capabilities.v1` convention. The top-level
+`feedback_routes` array contains pairs of `QDMI_SITE_PROPERTY_INDEX` values in
+measurement-to-drive order. Each pair appears once. Self-feedback and reverse
+routes require their own entries. The device advertises `forward-branching` only
+when at least one route is available. In IQM JSON a `cc_prx` applies a PRX when
+one measured bit is set.
+
+The first query joins the session's calibrated measurements and conditional
+drives with the station's probe lines and accepted readout channels. The device
+caches the result for this session. Query
+`IQM_QDMI_DEVICE_PROPERTY_CALIBRATION_SET_ID` for the calibration in use. An
+absent `feedback_routes` field means wiring is unknown. This includes stations
+with multiple chip designs when the session cannot identify which one applies.
+An empty array means no routes were found. IQM still checks timing and
+simultaneous use of feedback signals.
+
+If all qubit drives report the same sampling rate, the optional `dt` field gives
+the duration of one sample in seconds. A 2 GHz drive has `dt = 5e-10`. The pulse
+compiler rounds delays up to supported instruction durations. The calibration
+time unit is independent of this sample period.
 
 See the [Python feedback example](python_package.md#native-classical-feedback).
 

@@ -22,7 +22,7 @@ requires = [ "scikit-build-core>=1.1" ]
 
 [project]
 name = "iqm-qdmi"
-version = "1.7.0.dev0"
+version = "1.7.1.dev0"
 import-names = [ "iqm.qdmi" ]
 import-namespaces = [ "iqm" ]
 description = "Implementation of a QDMI device for IQM Quantum Computers"
@@ -54,12 +54,12 @@ name = "IQM Finland Oy"
 email = "developers@iqm.tech"
 
 [project.optional-dependencies]
-cudaq = [ "mqt-core[cudaq]>=4.3.0.dev0" ]
-mqt-core = [ "mqt-core>=4.3.0.dev0" ]
-pennylane = [ "mqt-core[pennylane]>=4.3.0.dev0" ]
-pennylane2 = [ "mqt-core[pennylane2]>=4.3.0.dev0" ]
+cudaq = [ "mqt-core[cudaq]>=4.3" ]
+mqt-core = [ "mqt-core>=4.3" ]
+pennylane = [ "mqt-core[pennylane]>=4.3" ]
+pennylane2 = [ "mqt-core[pennylane2]>=4.3" ]
 qiskit = [
-  "mqt-core[qiskit]>=4.3.0.dev0",
+  "mqt-core[qiskit]>=4.3",
   "numpy>=2.1; python_version>='3.13'",
   "numpy>=2.3.2; python_version>='3.14'",
   "numpy>=2.5.2; python_version>='3.15'",
@@ -105,18 +105,14 @@ iqm-sampler = "iqm.qdmi.sampler:main"
 dev = [
   { include-group = "build" },
   { include-group = "test" },
-  "mqt-nox~=1.0.2",
+  "mqt-nox~=1.1.0",
   "nox>=2026.10.20",
 ]
 test = [
-  "coverage>=7.15.4",
-  "mqt-core[pennylane2]>=4.3.0.dev0",
+  { include-group = "test-base" },
+  "mqt-core[pennylane2]>=4.3",
   "pennylane>=0.45.1,<1; python_version<'3.12' or python_version>='3.15'",
   "pennylane2>=2.0.0b1,<3; python_version>='3.12' and python_version<'3.15'",
-  "pytest>=9.0.1",
-  "pytest-console-scripts>=1.4.1",
-  "pytest-cov>=7.1",
-  "pytest-xdist>=3.8",
   { include-group = "qiskit" },
 ]
 docs = [
@@ -124,7 +120,7 @@ docs = [
   "cmake>=3.28",
   "furo>=2025.12.19",
   "mqt-bench>=2.2.2",
-  "mqt-core[pennylane2]>=4.3.0.dev0",
+  "mqt-core[pennylane2]>=4.3",
   "myst-nb>=1.4",
   "sphinx>=9.0.4",
   "sphinx-autoapi>=3.6.1",
@@ -134,7 +130,7 @@ docs = [
 ]
 build = [ "scikit-build-core>=1.1" ]
 qiskit = [
-  "mqt-core[qiskit]>=4.3.0.dev0",
+  "mqt-core[qiskit]>=4.3",
   "numpy>=2.1",
   "numpy>=2.1; python_version>='3.13'",
   "numpy>=2.3.2; python_version>='3.14'",
@@ -142,6 +138,14 @@ qiskit = [
   "qiskit>=2.5",
   "qiskit-algorithms>=0.4",
   "typing-extensions>=4.14",
+]
+test-base = [
+  "coverage>=7.15.4",
+  "mqt-core>=4.3",
+  "pytest>=9.0.1",
+  "pytest-console-scripts>=1.4.1",
+  "pytest-cov>=7.1",
+  "pytest-xdist>=3.8",
 ]
 typing = [ { include-group = "dev" }, "pennylane>=0.45.1,<1" ]
 
@@ -190,7 +194,6 @@ cache-keys = [
 
 [tool.uv.sources]
 iqm-qdmi = { workspace = true }
-mqt-core = { git = "https://github.com/munich-quantum-toolkit/core.git", rev = "b3f4b319ab8251c762503e1b2b8889f3cb79376a" }
 
 
 [tool.cibuildwheel]
@@ -200,8 +203,9 @@ test-skip = [
   "*-musllinux_*", # no musllinux wheels for MQT Core
 ]
 archs = "auto64"
-build-frontend = "uv"
-before-test = 'uv pip install --group "{project}/pyproject.toml:test"'
+build-frontend = { name = "uv", args = [ "--no-build-isolation-package", "iqm-qdmi" ] }
+before-build = "uv pip install --group build"
+before-test = "uv pip install --group test"
 test-command = "pytest test/python"
 test-sources = [ "test/python", "pyproject.toml" ]
 
@@ -224,9 +228,8 @@ before-all = "apk add openssl-dev zlib-dev"
 [[tool.cibuildwheel.overrides]]
 # These interpreters can run the base suite without the optional framework dependencies.
 select = [ "cp3??-win_arm64", "cp3??t-*" ]
-before-test = ""
+before-test = "uv pip install --group test-base"
 test-command = "pytest -n 0 test/python/test_init.py test/python/test_main.py"
-test-requires = [ "mqt-core", "pytest>=9.0.1", "pytest-console-scripts>=1.4.1", "pytest-xdist>=3.8" ]
 
 [[tool.cibuildwheel.overrides]]
 select = "cp3??t-*"
@@ -312,7 +315,7 @@ strict-generic-narrowing = true
 # The following packages are solely used in the end-to-end demonstrations and are not required for the core functionality of the library.
 # To avoid limiting the usability of the core library, we purposely do not add these packages as dependencies.
 # As a consequence, we need to ignore the unresolved imports from these packages in the type analysis.
-allowed-unresolved-imports = [ "mqt.bench.**", "qiskit_nature.**", "qiskit_algorithms.**", "pyscf.**" ]
+allowed-unresolved-imports = [ "mqt.bench.**", "ffsim.**", "qiskit_algorithms.**", "pyscf.**" ]
 
 
 [tool.pytest]
