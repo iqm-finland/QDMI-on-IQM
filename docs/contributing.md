@@ -195,6 +195,14 @@ release creates its version tag at the built commit and links to that tag's
 changelog and the changes since the previous release. The workflow then
 publishes the same Python distributions to PyPI.
 
+After PyPI publication, the workflow opens a pull request for the next
+development version if `main` still declares the released version. Review and
+merge the changes to `CMakeLists.txt`, `pyproject.toml`, and `uv.lock`.
+
+This step requires a GitHub App with write access to contents and pull requests
+in this repository. Store its client ID and private key in the `APP_ID` and
+`APP_PRIVATE_KEY` Actions secrets, respectively.
+
 Retry failed jobs in the original workflow run to reuse its build artifacts. The
 workflow leaves published GitHub releases unchanged on retries.
 
