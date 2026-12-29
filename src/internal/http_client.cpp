@@ -214,7 +214,8 @@ std::int64_t Threshold_percent() {
 /// Record the quota a successful response reports. A response that reports no
 /// usable quota teaches nothing and leaves the previous reading in place.
 void Record_rate_limit(Rate_limit_budget &budget,
-                       const cpr::Response &http_response) {
+                       const cpr::Response &http_response,
+                       const std::chrono::steady_clock::time_point start) {
   if (http_response.status_code < 200 || http_response.status_code >= 300) {
     return;
   }
@@ -230,18 +231,24 @@ void Record_rate_limit(Rate_limit_budget &budget,
   if (!limit.has_value() || !remaining.has_value() || *limit <= 0) {
     return;
   }
-  budget = {
-      // A negative count means the quota is overdrawn, which is exhausted.
-      .remaining = std::max<std::int64_t>(0, *remaining),
-      .limit = *limit,
-      .observed_at = Get_hooks().now(),
-  };
+  const std::scoped_lock lock(budget.mutex);
+  // Overlapping responses can arrive out of order. A delayed response must
+  // not lift a hold that another request just reported.
+  if (budget.observed_at > start && budget.limit == *limit &&
+      budget.remaining < *remaining) {
+    return;
+  }
+  // A negative count means the quota is overdrawn, which is exhausted.
+  budget.remaining = std::max<std::int64_t>(0, *remaining);
+  budget.limit = *limit;
+  budget.observed_at = Get_hooks().now();
 }
 
 /// How long to hold back before spending more of a quota running low: the
 /// seconds left of the window @p budget was read in, or zero or less when that
 /// quota is unknown, healthy, or already replenished.
 int Rate_limit_wait_seconds(const Rate_limit_budget &budget) {
+  const std::scoped_lock lock(budget.mutex);
   // Dividing first keeps the product inside the range for any limit a server
   // reports; the threshold is a heuristic, so the truncation is immaterial.
   const auto threshold = budget.limit / 100 * Threshold_percent();
@@ -314,7 +321,7 @@ cpr::Response Perform_with_retries(const cpr::Url &url,
     }
 
     if (budget != nullptr) {
-      Record_rate_limit(*budget, http_response);
+      Record_rate_limit(*budget, http_response, start);
     }
 
     if (http_response.status_code != 429 || attempt == RATE_LIMIT_RETRY_COUNT) {

@@ -43,6 +43,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <future>
 #include <iostream>
 #include <limits>
 #include <new>
@@ -51,6 +52,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -1665,6 +1667,47 @@ TEST_F(DeviceJobMockTest, JobCancelPreservesStatusOnServerError) {
   EXPECT_EQ(http_stub.get_urls().size(), requests_before_recheck + 1);
   EXPECT_EQ(status, QDMI_JOB_STATUS_RUNNING);
   IQM_QDMI_device_job_free(retrieved_job);
+}
+
+TEST_F(DeviceJobMockTest, DistinctJobsCanWaitOnTheSameSession) {
+  IQM_QDMI_Device_Job other = nullptr;
+  ASSERT_EQ(IQM_QDMI_device_session_create_device_job(session, &other),
+            QDMI_SUCCESS);
+  http_stub.queue_post(200, R"({"id":"first"})")
+      .queue_post(200, R"({"id":"second"})");
+  for (auto *handle : {job, other}) {
+    ASSERT_EQ(Set_program(handle, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
+    ASSERT_EQ(IQM_QDMI_device_job_submit(handle), QDMI_SUCCESS);
+  }
+
+  // Keep the first long poll open until the second request arrives.
+  const auto caller = std::this_thread::get_id();
+  std::promise<const cpr::ConnectionPool *> first;
+  std::promise<void> release;
+  auto started = first.get_future();
+  auto resume = release.get_future();
+  iqm::http::internal::Get_hooks().get =
+      [&](const auto &, const auto &, const auto &pool, const auto &, auto) {
+        if (std::this_thread::get_id() != caller) {
+          first.set_value(&pool);
+          EXPECT_EQ(resume.wait_for(std::chrono::seconds{5}),
+                    std::future_status::ready);
+        } else {
+          EXPECT_NE(started.get(), &pool);
+          release.set_value();
+        }
+        cpr::Response response;
+        response.status_code = 200;
+        response.text = R"({"status":"ready"})";
+        return response;
+      };
+  auto waiting = std::async(
+      std::launch::async, [this] { return IQM_QDMI_device_job_wait(job, 10); });
+  ASSERT_EQ(started.wait_for(std::chrono::seconds{5}),
+            std::future_status::ready);
+  EXPECT_EQ(IQM_QDMI_device_job_wait(other, 10), QDMI_SUCCESS);
+  EXPECT_EQ(waiting.get(), QDMI_SUCCESS);
+  IQM_QDMI_device_job_free(other);
 }
 
 TEST_F(DeviceJobMockTest, JobWaitRenewsExpiredLongPollWithinDeadline) {
