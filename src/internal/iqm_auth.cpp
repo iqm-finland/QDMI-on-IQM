@@ -22,8 +22,8 @@
  */
 
 #include "iqm_auth.hpp"
-#include "../study_trace.hpp"
 
+#include "../study_trace.hpp"
 #include "logging.hpp"
 
 #include "cpr/bearer.h"
@@ -270,7 +270,7 @@ TokenManager::TokenManager(const std::optional<std::string> &token,
 }
 
 std::optional<cpr::Bearer> TokenManager::get_bearer_token(const int retries) {
-  iqm_study_trace::Span trace{"get_token"};
+  const iqm_study_trace::Span trace{"get_token"};
   if (token_source_ == TOKEN_SOURCE::NONE) {
     return std::nullopt;
   }

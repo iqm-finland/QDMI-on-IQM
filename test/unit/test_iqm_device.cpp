@@ -41,6 +41,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <exception>
@@ -54,6 +55,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -70,16 +72,17 @@ TEST(ProviderTimingTest, PreservesReportedTimeline) {
       {"status":"queued","timestamp":"2026-01-01T08:00:01Z"},
       {"status":"queued","timestamp":null}
     ]})");
-  const auto record = iqm_study_trace::providerTiming("test-id", response);
+  const auto record = iqm_study_trace::Provider_timing("test-id", response);
   EXPECT_EQ(record.at("remote_id"), "test-id");
   EXPECT_EQ(record.at("status"), "completed");
   EXPECT_EQ(record.at("timeline"), nlohmann::json::parse(R"([
     {"source":"scheduler","status":"queued","timestamp":"2026-01-01T10:00:00.123456+02:00"},
     {"status":"queued","timestamp":"2026-01-01T08:00:01Z"}
   ])"));
-  EXPECT_TRUE(iqm_study_trace::providerTiming("test-id", {{"status", "failed"}})
-                  .at("timeline")
-                  .empty());
+  EXPECT_TRUE(
+      iqm_study_trace::Provider_timing("test-id", {{"status", "failed"}})
+          .at("timeline")
+          .empty());
 }
 
 int Set_program(IQM_QDMI_Device_Job job, const size_t size,
@@ -118,17 +121,18 @@ TEST(StudyTraceDeathTest, RecordsQueryArgumentsWithoutSerializingBuffers) {
       {
         const auto path =
             std::filesystem::temp_directory_path() /
-            ("iqm-arguments-" + std::to_string(iqm_study_trace::now()));
+            ("iqm-arguments-" + std::to_string(iqm_study_trace::Now()));
         Set_env_var_raw("QDMI_STUDY_TRACE", path.string().c_str());
-        const char token[] = "example-private-token";
+        constexpr std::string_view token = "example-private-token";
         IQM_QDMI_device_session_set_parameter(
-            nullptr, QDMI_DEVICE_SESSION_PARAMETER_TOKEN, sizeof(token), token);
+            nullptr, QDMI_DEVICE_SESSION_PARAMETER_TOKEN, token.size() + 1,
+            token.data());
         IQM_QDMI_device_session_query_device_property(
             nullptr, QDMI_DEVICE_PROPERTY_NAME, 0, nullptr, nullptr);
         iqm_study_trace::Span{"cpr::Session::Get"}.finish(
             200, "https://private/api/v1/jobs/private-job/artifacts/"
                  "measurement_counts?access=private");
-        std::fclose(iqm_study_trace::stream());
+        std::fclose(iqm_study_trace::Stream());
         std::ifstream input(path);
         nlohmann::json setter;
         nlohmann::json query;
@@ -139,7 +143,7 @@ TEST(StudyTraceDeathTest, RecordsQueryArgumentsWithoutSerializingBuffers) {
         EXPECT_EQ(
             setter.at("arguments"),
             (nlohmann::json{{"param", QDMI_DEVICE_SESSION_PARAMETER_TOKEN},
-                            {"size", sizeof(token)}}));
+                            {"size", token.size() + 1}}));
         EXPECT_EQ(query.at("arguments"),
                   (nlohmann::json{{"prop", QDMI_DEVICE_PROPERTY_NAME},
                                   {"size", 0},
@@ -149,7 +153,7 @@ TEST(StudyTraceDeathTest, RecordsQueryArgumentsWithoutSerializingBuffers) {
                   "api/v1/jobs/%s/artifacts/measurement_counts");
         EXPECT_EQ(request.dump().find("private"), std::string::npos);
         EXPECT_STREQ(
-            iqm_study_trace::endpointTemplate("https://host/new/private"),
+            iqm_study_trace::Endpoint_template("https://host/new/private"),
             "unclassified");
         std::_Exit(::testing::Test::HasFailure() ? 1 : 0);
       },
@@ -1850,16 +1854,27 @@ TEST_F(DeviceJobMockTest, SubmissionUsesServerDefaultsWhenOptionsUnset) {
 /// Drives the mocked job fixture by hand, so that tracing can be switched on
 /// before the fixture makes its first device call.
 class TracedJobRun : public DeviceJobMockTest {
-public:
   void TestBody() override {
     // Read the trace while it is still open: only flushed records are there.
-    const auto read_events = [] {
+    const auto read_events = [this] {
+      nlohmann::json attempt;
       std::vector<std::string> events;
       std::ifstream input(std::getenv("QDMI_STUDY_TRACE"));
       for (std::string line; std::getline(input, line);) {
         const auto record = nlohmann::json::parse(line, nullptr, false);
         EXPECT_TRUE(record.is_object()) << line;
-        events.push_back(record.is_object() ? record.value("event", "") : "");
+        const auto &event = events.emplace_back(record.value("event", ""));
+        if (event.starts_with("fetch_") || event == "session_init") {
+          EXPECT_EQ(record.at("session"), iqm_study_trace::Handle(session));
+        }
+        if (event == "http_attempt") {
+          attempt = record;
+        } else if (event == "http_transfer") {
+          EXPECT_EQ(record.at("thread"), attempt.at("thread"));
+          EXPECT_EQ(record.at("attempt_start_ns"), attempt.at("start_ns"));
+          EXPECT_GE(record.at("start_ns"), attempt.at("end_ns"));
+          EXPECT_EQ(record.at("server_date"), "");
+        }
       }
       return events;
     };
@@ -1869,6 +1884,8 @@ public:
     ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
     auto events = read_events();
     EXPECT_EQ(std::ranges::count(events, "accepted"), 1);
+    EXPECT_EQ(std::ranges::count(events, "http_transfer"), 6);
+    EXPECT_EQ(std::ranges::count(events, "fetch_calibrated_gates"), 1);
     // The flush follows the outermost span of the call.
     ASSERT_FALSE(events.empty());
     EXPECT_EQ(events.back(), "job_submit");
@@ -1885,11 +1902,13 @@ public:
     EXPECT_EQ(events.back(), "job_check");
   }
 
-  void Run() {
+public:
+  void run() {
     SetUp();
     if (!HasFatalFailure()) {
       TestBody();
     }
+    TearDown();
   }
 };
 
@@ -1899,10 +1918,11 @@ TEST(StudyTraceDeathTest, KeepsAcceptedAndTerminalRecordsBeforeExit) {
       {
         const auto path =
             std::filesystem::temp_directory_path() /
-            ("iqm-flush-" + std::to_string(iqm_study_trace::now()));
+            ("iqm-flush-" + std::to_string(iqm_study_trace::Now()));
         Set_env_var_raw("QDMI_STUDY_TRACE", path.string().c_str());
         TracedJobRun run;
-        run.Run();
+        run.run();
+        std::fclose(iqm_study_trace::Stream());
         std::filesystem::remove(path);
         std::_Exit(::testing::Test::HasFailure() ? 1 : 0);
       },
@@ -1912,7 +1932,7 @@ TEST(StudyTraceDeathTest, KeepsAcceptedAndTerminalRecordsBeforeExit) {
 
 TEST_F(DeviceJobMockTest, MultiProgramResultsPreserveInputOrderAndRetrieval) {
   const auto wire_path = std::filesystem::temp_directory_path() /
-                         ("iqm-wire-" + std::to_string(iqm_study_trace::now()));
+                         ("iqm-wire-" + std::to_string(iqm_study_trace::Now()));
   const ScopedEnvVar capture_wire("QDMI_STUDY_WIRE_PROGRAMS");
   Set_env_var_raw("QDMI_STUDY_WIRE_PROGRAMS", wire_path.string().c_str());
   constexpr auto format = QDMI_PROGRAM_FORMAT_IQMJSON;

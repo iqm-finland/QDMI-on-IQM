@@ -23,6 +23,8 @@
 
 #include "iqm_api_config.hpp"
 
+#include "../study_trace.hpp"
+
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -124,7 +126,7 @@ std::string APIConfig::join_paths(const std::string &base,
 } // namespace iqm
 
 namespace iqm_study_trace {
-const char *endpointTemplate(std::string_view url) noexcept {
+const char *Endpoint_template(std::string_view url) noexcept {
   url = url.substr(0, url.find_first_of("?#"));
   for (const auto &[endpoint, pattern] : iqm::URLS) {
     std::string_view path = url;

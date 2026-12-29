@@ -22,10 +22,10 @@
  */
 
 #include "http_client.hpp"
-#include "../study_trace.hpp"
 
 #include "iqm_qdmi/constants.h"
 
+#include "../study_trace.hpp"
 #include "logging.hpp"
 
 #include "cpr/bearer.h"
@@ -268,7 +268,8 @@ cpr::Response Perform_with_retries(const cpr::Url &url,
                                    const std::chrono::milliseconds timeout,
                                    Rate_limit_budget *budget,
                                    Perform_attempt perform_attempt) {
-  iqm_study_trace::Span trace{"iqm::http::internal::Perform_with_retries"};
+  const iqm_study_trace::Span trace{
+      "iqm::http::internal::Perform_with_retries"};
   const auto &hooks = Get_hooks();
   const auto start = hooks.now();
   const auto remaining_timeout = [&] {
@@ -286,7 +287,7 @@ cpr::Response Perform_with_retries(const cpr::Url &url,
       if (std::chrono::seconds{wait} < timeout) {
         LOG_DEBUG("Request is holding back for " + std::to_string(wait) +
                   " second(s) to let the rate-limit window replenish");
-        iqm_study_trace::Span delay_trace{"http_rate_limit_sleep"};
+        const iqm_study_trace::Span delay_trace{"http_rate_limit_sleep"};
         hooks.sleep(wait);
       } else {
         LOG_DEBUG(
@@ -310,12 +311,12 @@ cpr::Response Perform_with_retries(const cpr::Url &url,
     iqm_study_trace::Span attempt_trace{"http_attempt"};
     auto http_response = perform_attempt(remaining);
     attempt_trace.finish(http_response.status_code);
-    if (iqm_study_trace::stream() != nullptr) {
+    if (iqm_study_trace::Stream() != nullptr) {
       const auto date = http_response.header.find("Date");
-      iqm_study_trace::transfer(
-          static_cast<int>(http_response.status_code),
-          static_cast<long long>(http_response.uploaded_bytes),
-          static_cast<long long>(http_response.downloaded_bytes),
+      iqm_study_trace::Transfer(
+          attempt_trace.start(), static_cast<int>(http_response.status_code),
+          static_cast<std::int64_t>(http_response.uploaded_bytes),
+          static_cast<std::int64_t>(http_response.downloaded_bytes),
           date != http_response.header.end() ? std::string_view{date->second}
                                              : std::string_view{});
     }
@@ -347,7 +348,7 @@ cpr::Response Perform_with_retries(const cpr::Url &url,
               " second(s) from the Retry-After header (attempt " +
               std::to_string(attempt + 1) + "/" +
               std::to_string(RATE_LIMIT_RETRY_COUNT) + ")");
-    iqm_study_trace::Span delay_trace{"http_retry_sleep"};
+    const iqm_study_trace::Span delay_trace{"http_retry_sleep"};
     hooks.sleep(delay_seconds);
   }
 
@@ -507,7 +508,7 @@ cpr::Response Get(const cpr::Url &url,
                   const std::chrono::milliseconds timeout,
                   Rate_limit_budget *rate_limit,
                   const ERROR_LOG_POLICY policy) {
-  iqm_study_trace::Span trace{"http_get"};
+  const iqm_study_trace::Span trace{"http_get"};
   LOG_INFO("Performing GET request");
   const auto &hooks = internal::Get_hooks();
   auto response = internal::Perform_with_retries(
@@ -522,7 +523,7 @@ cpr::Response
 Post(const cpr::Url &url, const std::optional<cpr::Bearer> &bearer_token,
      const cpr::ConnectionPool &connection_pool, const std::string_view data,
      const std::chrono::milliseconds timeout, Rate_limit_budget *rate_limit) {
-  iqm_study_trace::Span trace{"http_post"};
+  const iqm_study_trace::Span trace{"http_post"};
   LOG_INFO("Performing POST request");
   const auto &hooks = internal::Get_hooks();
   const cpr::Header headers{{"Content-Type", "application/json"}};
