@@ -26,6 +26,7 @@
 #include "cpr/bearer.h"
 
 #include <cstdint>
+#include <mutex>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -93,6 +94,7 @@ private:
 
   TOKEN_SOURCE token_source_ = TOKEN_SOURCE::NONE;
   std::optional<std::string> token_source_value_;
+  std::mutex mutex_;
   std::optional<std::string> access_token_;
 };
 

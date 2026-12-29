@@ -38,6 +38,7 @@
 #include <exception>
 #include <fstream>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <ranges>
 #include <sstream>
@@ -273,41 +274,27 @@ std::optional<cpr::Bearer> TokenManager::get_bearer_token(const int retries) {
     return std::nullopt;
   }
 
-  // Use the existing access token if it is still valid
+  if (token_source_ == TOKEN_SOURCE::EXTERNAL_TOKEN) {
+    return cpr::Bearer{*token_source_value_};
+  }
+
+  const std::scoped_lock lock(mutex_);
   if (access_token_.has_value() &&
       time_left_seconds(*access_token_) > REFRESH_MARGIN_SECONDS) {
     return cpr::Bearer{*access_token_};
   }
-
-  try {
-    switch (token_source_) {
-    case TOKEN_SOURCE::EXTERNAL_TOKEN:
-      access_token_ = token_source_value_;
-      break;
-    case TOKEN_SOURCE::TOKENS_FILE:
-      if (!token_source_value_.has_value()) {
-        throw ClientAuthenticationError("No tokens file available");
-      }
+  for (int attempt = 0;; ++attempt) {
+    try {
       access_token_ = Read_access_token_from_file(*token_source_value_);
-      break;
-    case TOKEN_SOURCE::NONE:
-      return std::nullopt;
-    }
-
-    if (!access_token_.has_value()) {
-      throw ClientAuthenticationError("No external token available");
-    }
-    return cpr::Bearer{*access_token_};
-  } catch (const ClientAuthenticationError &e) {
-    LOG_ERROR("Failed to get access token: " + std::string(e.what()));
-    if (retries < 1) {
-      throw;
+      return cpr::Bearer{*access_token_};
+    } catch (const ClientAuthenticationError &e) {
+      LOG_ERROR("Failed to get access token: " + std::string(e.what()));
+      if (attempt >= retries) {
+        throw;
+      }
+      LOG_INFO("Retrying to get access token");
     }
   }
-
-  // Try again
-  LOG_INFO("Retrying to get access token");
-  return get_bearer_token(retries - 1);
 }
 
 } // namespace iqm

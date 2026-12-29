@@ -120,6 +120,8 @@ if(NOT USE_INSTALLED_IQM_QDMI_DEVICE)
   # Configuring curl directly avoids CPR's bundled zlib build.
   set(CPR_USE_EXISTING_CURL_TARGET ON)
   set(CPR_FORCE_OPENSSL_BACKEND OFF)
+  # Concurrent transfers must not manipulate process-wide signal handlers.
+  set(CPR_CURL_NOSIGNAL ON)
   # renovate: datasource=github-tags depName=libcpr/cpr
   set(CPR_REV "3139b2682f0b1d6af8c7ae48cf400f9d9988deec" # tag=1.15.1
   )
