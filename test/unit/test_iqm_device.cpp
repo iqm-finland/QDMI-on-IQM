@@ -28,6 +28,7 @@
 #include "logging.hpp"
 #include "qdmi_client.hpp"
 
+#include "cpr/connection_pool.h"
 #include "cpr/cprtypes.h"
 #include "cpr/response.h"
 #include "cpr/timeout.h"
