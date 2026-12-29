@@ -35,6 +35,7 @@
 
 #include "cpr/bearer.h"
 #include "cpr/connection_pool.h"
+#include "cpr/cprtypes.h"
 #include "cpr/response.h"
 #include "cpr/timeout.h"
 #include "nlohmann/json.hpp"
@@ -54,6 +55,7 @@
 #include <ios>
 #include <iterator>
 #include <limits>
+#include <list>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -81,7 +83,14 @@ struct IQM_QDMI_Site_impl_d;
 
 namespace {
 enum class IQM_QDMI_DEVICE_SESSION_STATUS : uint8_t { ALLOCATED, INITIALIZED };
-}
+
+struct Session_http {
+  std::mutex mutex;
+  std::list<cpr::ConnectionPool> idle;
+  iqm::http::Rate_limit_budget quota;
+};
+
+} // namespace
 
 /**
  * @brief Implementation of the IQM_QDMI_Device_Session structure.
@@ -103,13 +112,7 @@ struct IQM_QDMI_Device_Session_impl_d {
   /// Timeout applied to each HTTP request made by this session.
   std::chrono::milliseconds request_timeout_ = std::chrono::hours{1};
 
-  /// HTTP connection cache shared by requests belonging to this session.
-  std::unique_ptr<cpr::ConnectionPool> connection_pool_ =
-      std::make_unique<cpr::ConnectionPool>();
-
-  /// Rate-limit quota this session's requests last saw, so they can slow down
-  /// before the account's quota runs out.
-  iqm::http::Rate_limit_budget rate_limit_;
+  std::unique_ptr<Session_http> http_;
 
   /// Session status
   IQM_QDMI_DEVICE_SESSION_STATUS session_status_ =
@@ -338,6 +341,52 @@ int IQM_QDMI_device_session_alloc(IQM_QDMI_Device_Session *session) {
 }
 
 namespace {
+/// Each active request needs its own libcurl connection cache. Keep this
+/// object alive until CPR has destroyed the response and its curl handle.
+class Request {
+  Session_http &http_;
+  std::list<cpr::ConnectionPool> active_;
+
+public:
+  const std::optional<cpr::Bearer> token;
+  std::chrono::milliseconds timeout;
+
+  explicit Request(IQM_QDMI_Device_Session session)
+      : http_(*session->http_),
+        token(session->token_manager_->get_bearer_token()),
+        timeout(session->request_timeout_) {
+    const std::scoped_lock lock(http_.mutex);
+    if (http_.idle.empty()) {
+      active_.emplace_back();
+    } else {
+      active_.splice(active_.begin(), http_.idle, http_.idle.begin());
+    }
+  }
+  Request(const Request &) = delete;
+  Request &operator=(const Request &) = delete;
+  Request(Request &&) = delete;
+  Request &operator=(Request &&) = delete;
+
+  ~Request() {
+    const std::scoped_lock lock(http_.mutex);
+    http_.idle.splice(http_.idle.begin(), active_);
+  }
+
+  [[nodiscard]] cpr::Response
+  get(const cpr::Url &url,
+      const iqm::http::ERROR_LOG_POLICY policy =
+          iqm::http::ERROR_LOG_POLICY::LOG_AS_ERROR) const {
+    return iqm::http::Get(url, token, active_.front(), timeout, &http_.quota,
+                          policy);
+  }
+
+  [[nodiscard]] cpr::Response post(const cpr::Url &url,
+                                   std::string_view body) const {
+    return iqm::http::Post(url, token, active_.front(), body, timeout,
+                           &http_.quota);
+  }
+};
+
 std::optional<std::string> Get_nonempty_env_var(const char *name) {
   if (const char *value = std::getenv(name);
       value != nullptr && value[0] != '\0') {
@@ -372,10 +421,8 @@ int Process_static_quantum_architecture(IQM_QDMI_Device_Session session) {
 
   const auto qc_list_url =
       session->api_config_->url(iqm::API_ENDPOINT::GET_QUANTUM_COMPUTERS);
-  const auto bearer_token = session->token_manager_->get_bearer_token();
-  const auto qc_list_response =
-      iqm::http::Get(qc_list_url, bearer_token, *session->connection_pool_,
-                     session->request_timeout_, &session->rate_limit_);
+  const Request request{session};
+  const auto qc_list_response = request.get(qc_list_url);
   if (const auto status = iqm::http::Handle_response(qc_list_response);
       status != QDMI_SUCCESS) {
     return status;
@@ -420,9 +467,7 @@ int Process_static_quantum_architecture(IQM_QDMI_Device_Session session) {
   const auto arch_url = session->api_config_->url(
       iqm::API_ENDPOINT::GET_STATIC_QUANTUM_ARCHITECTURE,
       session->quantum_computer_alias_);
-  const auto arch_response =
-      iqm::http::Get(arch_url, bearer_token, *session->connection_pool_,
-                     session->request_timeout_, &session->rate_limit_);
+  const auto arch_response = request.get(arch_url);
   if (const auto status = iqm::http::Handle_response(arch_response);
       status != QDMI_SUCCESS) {
     return status;
@@ -616,13 +661,11 @@ void Register_feedback(
 
 int Process_calibrated_gates(IQM_QDMI_Device_Session session) {
   LOG_INFO("Processing calibrated gates");
-  const auto bearer_token = session->token_manager_->get_bearer_token();
   const auto dyn_arch_url = session->api_config_->url(
       iqm::API_ENDPOINT::GET_DYNAMIC_QUANTUM_ARCHITECTURE,
       session->quantum_computer_alias_, session->calibration_set_id_);
-  const auto dyn_arch_response =
-      iqm::http::Get(dyn_arch_url, bearer_token, *session->connection_pool_,
-                     session->request_timeout_, &session->rate_limit_);
+  const Request request{session};
+  const auto dyn_arch_response = request.get(dyn_arch_url);
   if (const auto status = iqm::http::Handle_response(dyn_arch_response);
       status != QDMI_SUCCESS) {
     return status;
@@ -761,10 +804,8 @@ int Process_calibration_metrics(IQM_QDMI_Device_Session session) {
   const auto calibration_url = session->api_config_->url(
       iqm::API_ENDPOINT::GET_CALIBRATION_SET_QUALITY_METRICS,
       session->quantum_computer_alias_, session->calibration_set_id_);
-  const auto bearer_token = session->token_manager_->get_bearer_token();
-  const auto calibration_response =
-      iqm::http::Get(calibration_url, bearer_token, *session->connection_pool_,
-                     session->request_timeout_, &session->rate_limit_);
+  const Request request{session};
+  const auto calibration_response = request.get(calibration_url);
   if (const auto status = iqm::http::Handle_response(calibration_response);
       status != QDMI_SUCCESS) {
     return status;
@@ -951,10 +992,9 @@ std::string Payload_capabilities(IQM_QDMI_Device_Session session) {
   const auto artifact = [session](iqm::API_ENDPOINT endpoint) {
     const auto url =
         session->api_config_->url(endpoint, session->quantum_computer_alias_);
-    const auto response = iqm::http::Get(
-        url, session->token_manager_->get_bearer_token(),
-        *session->connection_pool_, session->request_timeout_,
-        &session->rate_limit_, iqm::http::ERROR_LOG_POLICY::LOG_AS_DEBUG);
+    const Request request{session};
+    const auto response =
+        request.get(url, iqm::http::ERROR_LOG_POLICY::LOG_AS_DEBUG);
     if (iqm::http::Handle_response(response) != QDMI_SUCCESS) {
       return nlohmann::json{};
     }
@@ -1040,10 +1080,9 @@ int Initialize_device_session(IQM_QDMI_Device_Session session,
   LOG_INFO("Checking whether calibration jobs are supported");
   const auto cocos_health_url =
       session->api_config_->url(iqm::API_ENDPOINT::COCOS_HEALTH);
-  const auto cocos_health_response = iqm::http::Get(
-      cocos_health_url, session->token_manager_->get_bearer_token(),
-      *session->connection_pool_, session->request_timeout_,
-      &session->rate_limit_, iqm::http::ERROR_LOG_POLICY::LOG_AS_DEBUG);
+  const Request request{session};
+  const auto cocos_health_response =
+      request.get(cocos_health_url, iqm::http::ERROR_LOG_POLICY::LOG_AS_DEBUG);
   const auto status = iqm::http::Handle_response(cocos_health_response);
   session->supports_calibration_jobs_ = (status == QDMI_SUCCESS);
   if (!session->supports_calibration_jobs_) {
@@ -1071,8 +1110,7 @@ int IQM_QDMI_device_session_init(IQM_QDMI_Device_Session session) try {
   initialized.token_ = session->token_;
   initialized.tokens_file_ = session->tokens_file_;
   initialized.request_timeout_ = session->request_timeout_;
-  initialized.connection_pool_ =
-      std::make_unique<cpr::ConnectionPool>(*session->connection_pool_);
+  initialized.http_ = std::make_unique<Session_http>();
   initialized.requested_backend_ = session->requested_backend_;
   initialized.requested_calibration_set_id_ =
       session->requested_calibration_set_id_;
@@ -1412,35 +1450,34 @@ int IQM_QDMI_device_session_retrieve_device_job_by_id(
   }
 
   try {
-    const auto job_status_url =
-        session->api_config_->url(iqm::API_ENDPOINT::GET_JOB_STATUS, job_id);
-    const auto token = session->token_manager_->get_bearer_token();
-    const auto job_status_response =
-        iqm::http::Get(job_status_url, token, *session->connection_pool_,
-                       session->request_timeout_, &session->rate_limit_);
-    if (const auto status = iqm::http::Handle_response(job_status_response);
-        status != QDMI_SUCCESS) {
-      return status;
-    }
-
-    auto job_status_json = nlohmann::json::parse(job_status_response.text);
-    if (job_status_json.value("type", "circuit") != "circuit") {
-      return QDMI_ERROR_NOTSUPPORTED;
-    }
-
     auto retrieved_job = std::make_unique<IQM_QDMI_Device_Job_impl_d>();
     retrieved_job->session_ = session;
     retrieved_job->job_id_ = job_id;
     retrieved_job->retrieved_ = true;
-    if (const auto status =
-            Set_job_status(retrieved_job.get(), job_status_json, token);
-        status != QDMI_SUCCESS) {
-      return status;
+    {
+      const auto job_status_url =
+          session->api_config_->url(iqm::API_ENDPOINT::GET_JOB_STATUS, job_id);
+      const Request request{session};
+      const auto job_status_response = request.get(job_status_url);
+      if (const auto status = iqm::http::Handle_response(job_status_response);
+          status != QDMI_SUCCESS) {
+        return status;
+      }
+
+      auto job_status_json = nlohmann::json::parse(job_status_response.text);
+      if (job_status_json.value("type", "circuit") != "circuit") {
+        return QDMI_ERROR_NOTSUPPORTED;
+      }
+
+      if (const auto status = Set_job_status(retrieved_job.get(),
+                                             job_status_json, request.token);
+          status != QDMI_SUCCESS) {
+        return status;
+      }
     }
-    const auto payload_response = iqm::http::Get(
-        session->api_config_->url(iqm::API_ENDPOINT::GET_JOB_PAYLOAD, job_id),
-        session->token_manager_->get_bearer_token(), *session->connection_pool_,
-        session->request_timeout_, &session->rate_limit_);
+    const Request request{session};
+    const auto payload_response = request.get(
+        session->api_config_->url(iqm::API_ENDPOINT::GET_JOB_PAYLOAD, job_id));
     if (const auto status = iqm::http::Handle_response(payload_response);
         status != QDMI_SUCCESS) {
       return status;
@@ -1810,12 +1847,11 @@ int Submit_circuit(IQM_QDMI_Device_Job job) {
       return QDMI_ERROR_FATAL;
     }
   }
-  const auto token = job->session_->token_manager_->get_bearer_token();
+  const Request request{job->session_};
   // A failed response can still represent an accepted remote job.
   job->status_ = QDMI_JOB_STATUS_FAILED;
-  const auto job_submission_response = iqm::http::Post(
-      job_submission_url, token, *job->session_->connection_pool_, payload,
-      job->session_->request_timeout_, &job->session_->rate_limit_);
+  const auto job_submission_response =
+      request.post(job_submission_url, payload);
   const auto status = iqm::http::Handle_response(job_submission_response);
   if (status != QDMI_SUCCESS) {
     job->status_ = QDMI_JOB_STATUS_FAILED;
@@ -1832,7 +1868,7 @@ int Submit_circuit(IQM_QDMI_Device_Job job) {
   iqm_study_trace::Accepted(job->session_, job, job->job_id_);
   job->status_ = QDMI_JOB_STATUS_SUBMITTED;
 
-  Update_job_metadata(job, job_submission_json_response, token);
+  Update_job_metadata(job, job_submission_json_response, request.token);
 
   // Log queue position if available
   std::string log_message = "Submitted job with ID: " + job->job_id_;
@@ -1871,12 +1907,11 @@ int IQM_QDMI_device_job_submit_calibration(IQM_QDMI_Device_Job job) try {
   const auto program = Program_contents(job->programs_.front());
   const auto job_submission_url = job->session_->api_config_->url(
       iqm::API_ENDPOINT::SUBMIT_CALIBRATION_JOB);
-  const auto token = job->session_->token_manager_->get_bearer_token();
+  const Request request{job->session_};
   // A failed response can still represent an accepted remote job.
   job->status_ = QDMI_JOB_STATUS_FAILED;
-  const auto job_submission_response = iqm::http::Post(
-      job_submission_url, token, *job->session_->connection_pool_, program,
-      job->session_->request_timeout_, &job->session_->rate_limit_);
+  const auto job_submission_response =
+      request.post(job_submission_url, program);
   const auto status = iqm::http::Handle_response(job_submission_response);
   if (status != QDMI_SUCCESS) {
     job->status_ = QDMI_JOB_STATUS_FAILED;
@@ -1987,10 +2022,8 @@ int IQM_QDMI_device_job_cancel(IQM_QDMI_Device_Job job) try {
                 iqm::API_ENDPOINT::ABORT_CALIBRATION_JOB, job->job_id_)
           : job->session_->api_config_->url(iqm::API_ENDPOINT::CANCEL_JOB,
                                             job->job_id_);
-  const auto job_abortion_response = iqm::http::Post(
-      job_abortion_url, job->session_->token_manager_->get_bearer_token(),
-      *job->session_->connection_pool_, "", job->session_->request_timeout_,
-      &job->session_->rate_limit_);
+  const Request request{job->session_};
+  const auto job_abortion_response = request.post(job_abortion_url, "");
   const auto status = iqm::http::Handle_response(job_abortion_response);
   if (status != QDMI_SUCCESS) {
     if (Reports_illegal_job_status(job_abortion_response)) {
@@ -2036,8 +2069,8 @@ int Check_job(IQM_QDMI_Device_Job job, bool &long_poll,
                 iqm::API_ENDPOINT::GET_CALIBRATION_JOB_STATUS, job->job_id_)
           : job->session_->api_config_->url(iqm::API_ENDPOINT::GET_JOB_STATUS,
                                             job->job_id_);
-  const auto token = job->session_->token_manager_->get_bearer_token();
-  auto timeout = job->session_->request_timeout_;
+  Request request{job->session_};
+  auto &timeout = request.timeout;
   if (deadline) {
     const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(
         *deadline - Wait_clock::now());
@@ -2060,9 +2093,7 @@ int Check_job(IQM_QDMI_Device_Job job, bool &long_poll,
                         std::to_string(hold.count());
     }
   }
-  const auto job_status_response =
-      iqm::http::Get(job_status_url, token, *job->session_->connection_pool_,
-                     timeout, &job->session_->rate_limit_);
+  const auto job_status_response = request.get(job_status_url);
   const auto status_code = iqm::http::Handle_response(job_status_response);
   if (status_code != QDMI_SUCCESS) {
     // A failed status query says nothing about the job itself, which keeps
@@ -2083,7 +2114,7 @@ int Check_job(IQM_QDMI_Device_Job job, bool &long_poll,
   const auto job_status =
       job_status_json_response.at("status").get<std::string>();
   if (const auto update_status =
-          Set_job_status(job, job_status_json_response, token);
+          Set_job_status(job, job_status_json_response, request.token);
       update_status != QDMI_SUCCESS) {
     return update_status;
   }
@@ -2173,13 +2204,9 @@ int Get_histogram_results(IQM_QDMI_Device_Job job, const size_t program_index,
                           void *data, size_t *size_ret) {
   auto &program_result = job->results_.at(program_index);
   if (!program_result.measurement_keys.has_value()) {
-    const auto response = iqm::http::Get(
-        job->session_->api_config_->url(
-            iqm::API_ENDPOINT::GET_JOB_ARTIFACT_MEASUREMENT_COUNTS,
-            job->job_id_),
-        job->session_->token_manager_->get_bearer_token(),
-        *job->session_->connection_pool_, job->session_->request_timeout_,
-        &job->session_->rate_limit_);
+    const Request request{job->session_};
+    const auto response = request.get(job->session_->api_config_->url(
+        iqm::API_ENDPOINT::GET_JOB_ARTIFACT_MEASUREMENT_COUNTS, job->job_id_));
     if (const auto status = iqm::http::Handle_response(response);
         status != QDMI_SUCCESS) {
       return status;
@@ -2302,10 +2329,8 @@ int Get_calibration_id_result(IQM_QDMI_Device_Job job, const size_t size,
     LOG_INFO("Fetching calibration results for job " + job->job_id_);
     const auto job_calibration_url = job->session_->api_config_->url(
         iqm::API_ENDPOINT::GET_CALIBRATION_JOB_STATUS, job->job_id_);
-    const auto job_calibration_response = iqm::http::Get(
-        job_calibration_url, job->session_->token_manager_->get_bearer_token(),
-        *job->session_->connection_pool_, job->session_->request_timeout_,
-        &job->session_->rate_limit_);
+    const Request request{job->session_};
+    const auto job_calibration_response = request.get(job_calibration_url);
     const auto status = iqm::http::Handle_response(job_calibration_response);
     if (status != QDMI_SUCCESS) {
       // Only mark the job as failed for truly fatal errors, but always
@@ -2357,12 +2382,9 @@ int Get_shot_results(IQM_QDMI_Device_Job job, const size_t program_index,
         status != QDMI_SUCCESS) {
       return status;
     }
-    const auto response = iqm::http::Get(
-        job->session_->api_config_->url(
-            iqm::API_ENDPOINT::GET_JOB_ARTIFACT_MEASUREMENTS, job->job_id_),
-        job->session_->token_manager_->get_bearer_token(),
-        *job->session_->connection_pool_, job->session_->request_timeout_,
-        &job->session_->rate_limit_);
+    const Request request{job->session_};
+    const auto response = request.get(job->session_->api_config_->url(
+        iqm::API_ENDPOINT::GET_JOB_ARTIFACT_MEASUREMENTS, job->job_id_));
     if (const auto status = iqm::http::Handle_response(response);
         status != QDMI_SUCCESS) {
       return status;
@@ -2576,10 +2598,9 @@ Probe_quantum_computer(IQM_QDMI_Device_Session session,
                        const iqm::API_ENDPOINT endpoint) {
   const auto url =
       session->api_config_->url(endpoint, session->quantum_computer_id_);
-  const auto http_response = iqm::http::Get(
-      url, session->token_manager_->get_bearer_token(),
-      *session->connection_pool_, session->request_timeout_,
-      &session->rate_limit_, iqm::http::ERROR_LOG_POLICY::LOG_AS_DEBUG);
+  const Request request{session};
+  const auto http_response =
+      request.get(url, iqm::http::ERROR_LOG_POLICY::LOG_AS_DEBUG);
   switch (iqm::http::Handle_response(http_response)) {
   case QDMI_SUCCESS:
     break;

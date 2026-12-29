@@ -72,7 +72,12 @@ call
 from `mqt.core.mlir`. You can also
 [reuse `device` and `parameters`](https://mqt.readthedocs.io/projects/core/latest/qdmi/driver.html#reuse-a-device-across-sdks)
 with MQT Core's generic Qiskit and PennyLane adapters and the standard CUDA-Q
-wheel. Use separate sessions for concurrent requests.
+wheel.
+
+After submission, you can wait, check status, and retrieve results concurrently
+for distinct jobs in one session. Use one worker per active job. Keep the
+session alive and finish collection before making other session calls or freeing
+the jobs. Use separate sessions for other concurrent requests.
 
 ### Native session parameters
 

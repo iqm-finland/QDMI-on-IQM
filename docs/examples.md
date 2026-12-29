@@ -20,8 +20,8 @@ or benchmark hardware with [MQT Bench][mqt-bench], the example scripts in this
 repository provide a practical starting point. This tutorial focuses on two
 application areas:
 
-- **Quantum chemistry:** using [QSCI][qsci] and [Qiskit Nature][qiskit-nature]
-  to estimate the ground-state energy of an H2 molecule.
+- **Quantum chemistry:** using [QSCI][qsci] and [ffsim][ffsim] to estimate the
+  ground-state energy of an H2 molecule.
 - **Benchmarking:** running [MQT Bench][mqt-bench] programs such as
   [GHZ states][ghz-state], [Deutsch-Jozsa][deutsch-jozsa],
   [QFT][quantum-fourier-transform], [graph states][graph-state],
@@ -83,17 +83,19 @@ Our first workload is a quantum chemistry application that estimates the
 ground-state energy of a hydrogen molecule. The script `examples/qsci_h2.py`
 follows a [Quantum-Selected Configuration Interaction][qsci]-style workflow: a
 hybrid quantum-classical approach that combines variational optimization,
-circuit sampling, and classical diagonalization in a reduced subspace. To build
-the chemistry problem, it leans on [Qiskit Nature][qiskit-nature] to map an
-electronic-structure model to qubit operators.
+circuit sampling, and classical diagonalization in a reduced subspace.
 
 By running `examples/qsci_h2.py`, you will:
 
-1. Build an electronic-structure problem for an H2 molecule.
-2. Map the physical system to qubits with [Qiskit Nature][qiskit-nature].
-3. Optimize a UCCSD ansatz against an IQM backend.
-4. Sample the circuit to gather bitstrings.
-5. Reconstruct the energy estimate.
+1. Compute the Hartree–Fock reference for H2 in the STO-3G basis with PySCF.
+2. Use [ffsim][ffsim] to map the electronic Hamiltonian to four qubits with the
+   Jordan–Wigner transformation.
+3. Optimize a UCCSD circuit with one parameter for each of the two single
+   excitations and one for the double excitation.
+4. Sample the circuit and select the most frequent bitstrings with one electron
+   of each spin.
+5. Diagonalize the same Hamiltonian in the selected subspace and add the nuclear
+   repulsion energy.
 
 The script prints an execution trace along the way, showing the progress of the
 demonstration. QSCI is a great first end-to-end workload beyond a simple toy
@@ -181,7 +183,7 @@ authentication before running the script.
 [graph-state]: https://en.wikipedia.org/wiki/Graph_state
 [measurement-based-quantum-computing]: https://en.wikipedia.org/wiki/Measurement-based_quantum_computation
 [mqt-bench]: https://mqt.readthedocs.io/projects/bench/
-[qiskit-nature]: https://qiskit-community.github.io/qiskit-nature/
+[ffsim]: https://qiskit-community.github.io/ffsim/
 [qsci]: https://arxiv.org/abs/2302.11320
 [quantum-fourier-transform]: https://en.wikipedia.org/wiki/Quantum_Fourier_transform
 [w-state]: https://en.wikipedia.org/wiki/W_state
