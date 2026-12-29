@@ -45,6 +45,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -85,6 +86,14 @@ std::string Resolve_ca_bundle() {
 
 namespace {
 
+// CPR queries curl_version_info during construction. The bundled libcurl
+// writes to a shared buffer there, even after global initialization.
+cpr::Session Make_session() {
+  static std::mutex mutex;
+  const std::scoped_lock lock(mutex);
+  return cpr::Session{};
+}
+
 void Apply_common_options(cpr::Session &session, const cpr::Url &url,
                           const std::optional<cpr::Bearer> &bearer_token,
                           const cpr::ConnectionPool &connection_pool,
@@ -110,7 +119,7 @@ cpr::Response Default_get(const cpr::Url &url,
                           const cpr::ConnectionPool &connection_pool,
                           const cpr::Header &headers,
                           const std::chrono::milliseconds timeout) {
-  cpr::Session session;
+  auto session = Make_session();
   Apply_common_options(session, url, bearer_token, connection_pool, headers,
                        timeout);
   return session.Get();
@@ -122,7 +131,7 @@ cpr::Response Default_post(const cpr::Url &url,
                            const cpr::Header &headers,
                            const std::string_view body,
                            const std::chrono::milliseconds timeout) {
-  cpr::Session session;
+  auto session = Make_session();
   Apply_common_options(session, url, bearer_token, connection_pool, headers,
                        timeout);
   // The caller owns the body until this synchronous request returns.
