@@ -33,7 +33,10 @@
     },
     {
       "name": "lint",
-      "inherits": "debug"
+      "inherits": "debug",
+      "cacheVariables": {
+        "CMAKE_CXX_SCAN_FOR_MODULES": "OFF"
+      }
     },
     {
       "name": "sanitizers",
