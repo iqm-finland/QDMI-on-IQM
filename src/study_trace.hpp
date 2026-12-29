@@ -52,53 +52,28 @@ inline auto Stream() noexcept -> std::FILE * {
   return output;
 }
 
-/// Hand buffered records to the operating system so that they survive a killed
-/// process. Does nothing when tracing is off.
-inline void Flush() noexcept {
-  if (auto *output = Stream(); output != nullptr) {
-    std::fflush(output);
-  }
-}
-
-/// Postpones the flushes requested on this thread until the outermost scope
-/// ends. Declared before the spans of a call, it writes after their records,
-/// outside their timed regions.
+/// Flush accepted and terminal records after the outermost timed call.
 class FlushScope {
 public:
   explicit FlushScope(const bool flush_at_end = false) noexcept {
-    auto &current = state();
-    ++current.depth;
-    current.requested = current.requested || flush_at_end;
+    ++depth;
+    requested = requested || flush_at_end;
   }
   FlushScope(const FlushScope &) = delete;
   auto operator=(const FlushScope &) -> FlushScope & = delete;
   FlushScope(FlushScope &&) = delete;
   auto operator=(FlushScope &&) -> FlushScope & = delete;
   ~FlushScope() {
-    if (auto &current = state(); --current.depth == 0 && current.requested) {
-      current.requested = false;
-      Flush();
-    }
-  }
-
-  /// Flush now, or when the outermost scope on this thread ends.
-  static void request() noexcept {
-    if (auto &current = state(); current.depth == 0) {
-      Flush();
-    } else {
-      current.requested = true;
+    if (--depth == 0 && std::exchange(requested, false)) {
+      if (auto *output = Stream(); output != nullptr) {
+        std::fflush(output);
+      }
     }
   }
 
 private:
-  struct State {
-    int depth = 0;
-    bool requested = false;
-  };
-  static auto state() noexcept -> State & {
-    thread_local State current;
-    return current;
-  }
+  inline static thread_local unsigned depth = 0;
+  inline static thread_local bool requested = false;
 };
 
 inline auto Now() noexcept -> std::int64_t {
@@ -260,10 +235,10 @@ private:
 
 /// Job IDs and provider timelines can be longer than a fixed span record.
 inline void Write_job_event(std::FILE *output, const nlohmann::json &event) {
+  const FlushScope flush_scope{true};
   auto record = event.dump();
   record.push_back('\n');
   std::fwrite(record.data(), 1, record.size(), output);
-  FlushScope::request();
 }
 
 inline void Accepted(const void *session, const void *job,

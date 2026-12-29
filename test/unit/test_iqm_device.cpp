@@ -1900,6 +1900,22 @@ class TracedJobRun : public DeviceJobMockTest {
     events = read_events();
     EXPECT_EQ(std::ranges::count(events, "provider_timing"), 1);
     EXPECT_EQ(events.back(), "job_check");
+
+    http_stub.queue_get(
+        200, R"([{"measurement_keys":["meas_2_0_0"],"counts":{"0":1}}])");
+    size_t size = 0;
+    ASSERT_EQ(IQM_QDMI_device_job_get_results(job, 0, QDMI_JOB_RESULT_HIST_KEYS,
+                                              0, nullptr, &size),
+              QDMI_SUCCESS);
+    std::vector<char> keys(size);
+    ASSERT_EQ(IQM_QDMI_device_job_get_results(job, 0, QDMI_JOB_RESULT_HIST_KEYS,
+                                              size, keys.data(), nullptr),
+              QDMI_SUCCESS);
+    IQM_QDMI_device_job_free(std::exchange(job, nullptr));
+    events = read_events();
+    EXPECT_EQ(std::ranges::count(events, "job_get_results"), 2);
+    EXPECT_EQ(std::ranges::count(events, "decode_result_artifact"), 1);
+    EXPECT_EQ(events.back(), "job_free");
   }
 
 public:
@@ -1968,10 +1984,7 @@ TEST_F(DeviceJobMockTest, MultiProgramResultsPreserveInputOrderAndRetrieval) {
   std::ifstream input(wire_path);
   std::string line;
   ASSERT_TRUE(std::getline(input, line));
-  EXPECT_EQ(
-      nlohmann::json::parse(line),
-      nlohmann::json::array({request.at("circuits").at(0).at("instructions"),
-                             request.at("circuits").at(1).at("instructions")}));
+  EXPECT_EQ(line, http_stub.post_bodies().front());
   EXPECT_FALSE(std::getline(input, line));
   input.close();
   std::filesystem::remove(wire_path);

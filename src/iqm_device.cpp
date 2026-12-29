@@ -1264,6 +1264,13 @@ void Update_job_metadata(IQM_QDMI_Device_Job job, nlohmann::json &response,
   }
 }
 
+bool Is_job_done(IQM_QDMI_Device_Job job) {
+  assert(job != nullptr);
+  return job->status_ == QDMI_JOB_STATUS_DONE ||
+         job->status_ == QDMI_JOB_STATUS_CANCELED ||
+         job->status_ == QDMI_JOB_STATUS_FAILED;
+}
+
 int Set_job_status(IQM_QDMI_Device_Job job, nlohmann::json &response,
                    const std::optional<cpr::Bearer> &token) {
   const auto native_status = response.at("status").get<std::string>();
@@ -1304,9 +1311,7 @@ int Set_job_status(IQM_QDMI_Device_Job job, nlohmann::json &response,
     return QDMI_ERROR_FATAL;
   }
   if (auto *output = iqm_study_trace::Stream();
-      output != nullptr && (job->status_ == QDMI_JOB_STATUS_DONE ||
-                            job->status_ == QDMI_JOB_STATUS_FAILED ||
-                            job->status_ == QDMI_JOB_STATUS_CANCELED)) {
+      output != nullptr && Is_job_done(job)) {
     iqm_study_trace::Write_job_event(
         output, iqm_study_trace::Provider_timing(job->job_id_, response));
   }
@@ -1795,12 +1800,11 @@ int Submit_circuit(IQM_QDMI_Device_Job job) {
   payload_trace.finish(static_cast<std::int64_t>(payload.size()));
   if (const auto *path = std::getenv("QDMI_STUDY_WIRE_PROGRAMS");
       path != nullptr && *path != '\0') {
-    auto programs = nlohmann::json::array();
-    for (auto &circuit : json_program.at("circuits")) {
-      programs.push_back(std::move(circuit.at("instructions")));
-    }
+    // Keep each smoke-test request on one line across concurrent sessions.
+    static std::mutex wire_mutex;
+    const std::scoped_lock lock(wire_mutex);
     std::ofstream output(path, std::ios::app);
-    output << programs.dump() << '\n';
+    output << payload << '\n';
     output.close();
     if (!output) {
       return QDMI_ERROR_FATAL;
@@ -2108,12 +2112,6 @@ int Check_job(IQM_QDMI_Device_Job job, bool &long_poll,
   return QDMI_ERROR_FATAL;
 }
 
-bool Is_job_done(IQM_QDMI_Device_Job job) {
-  assert(job != nullptr);
-  return job->status_ == QDMI_JOB_STATUS_DONE ||
-         job->status_ == QDMI_JOB_STATUS_CANCELED ||
-         job->status_ == QDMI_JOB_STATUS_FAILED;
-}
 } // namespace
 
 int IQM_QDMI_device_job_check(IQM_QDMI_Device_Job job,
@@ -2173,14 +2171,6 @@ namespace {
 int Get_histogram_results(IQM_QDMI_Device_Job job, const size_t program_index,
                           const QDMI_Job_Result result, const size_t size,
                           void *data, size_t *size_ret) {
-  const iqm_study_trace::Span trace("Get_histogram_results", job->session_, job,
-                                    -1,
-                                    {
-                                        {"result", result},
-                                        {"programIndex", program_index},
-                                        {"size", size},
-                                        {"sizeOnly", data == nullptr},
-                                    });
   auto &program_result = job->results_.at(program_index);
   if (!program_result.measurement_keys.has_value()) {
     const auto response = iqm::http::Get(
