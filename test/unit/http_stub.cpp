@@ -145,10 +145,12 @@ HttpStub &HttpStub::queue_post(const int64_t status_code, std::string body,
 }
 
 HttpStub &HttpStub::queue_post_connection_error() {
-  post_responses_.push_back({.status_code = 0,
-                             .body = {},
-                             .error = cpr::ErrorCode::COULDNT_CONNECT,
-                             .headers = {}});
+  post_responses_.push_back({
+      .status_code = 0,
+      .body = {},
+      .error = cpr::ErrorCode::COULDNT_CONNECT,
+      .headers = {},
+  });
   return *this;
 }
 
