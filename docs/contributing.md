@@ -284,11 +284,12 @@ These steps correspond to the initialization sequence described in the
    calibration set, or resolves the default when none was selected.
 5. `GET_CALIBRATION_SET_QUALITY_METRICS`: Retrieves quality metrics (T1, T2,
    fidelities) if available.
-6. `COCOS_HEALTH`: Checks whether calibration jobs are supported.
 
 **During Job Submission and Management:**
 
 - `SUBMIT_CIRCUIT_JOB`: Called by `IQM_QDMI_device_job_submit`.
+- `COCOS_HEALTH`: Checks support on the first calibration submission per
+  session.
 - `SUBMIT_CALIBRATION_JOB`: Called by the IQM extension
   `IQM_QDMI_device_job_submit_calibration`.
 - `GET_JOB_STATUS` or `GET_CALIBRATION_JOB_STATUS`: Polled when
@@ -324,9 +325,8 @@ quantum computer alias, calibration set ID, and job ID.
 
 - If an API call fails, the HTTP client returns an appropriate QDMI status code.
 - Error messages are logged using the logging system.
-- For calibration job endpoints, if the server doesn't support them (e.g.,
-  `COCOS_HEALTH` check fails), the `supports_calibration_jobs_` flag is set to
-  false, and calibration job submissions will return `QDMI_ERROR_NOTSUPPORTED`.
+- If the optional `COCOS_HEALTH` request fails, calibration submissions return
+  `QDMI_ERROR_NOTSUPPORTED` for the rest of the session.
 
 ### API Response Expectations
 

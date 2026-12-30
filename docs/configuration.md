@@ -129,8 +129,7 @@ Availability queries use the UUID.
 
 The session caches the static architecture and the calibrated gates for the
 requested or default calibration set. Jobs use that set's ID. When available,
-the device also fetches T1 and T2 times and gate fidelities. A COCOS health
-check determines whether you can submit calibration jobs.
+the device also fetches T1 and T2 times and gate fidelities.
 
 For the REST API endpoints called during each of these steps, see
 [IQM API Usage in QDMI Device Implementation](contributing.md#iqm-api-usage-in-qdmi-device-implementation)
