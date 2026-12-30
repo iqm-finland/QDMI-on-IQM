@@ -454,7 +454,8 @@ API.
 
 Use `IQM_QDMI_device_job_submit_calibration` from `iqm_qdmi/calibration.h`. The
 extension returns `QDMI_ERROR_NOTSUPPORTED` if the server does not support
-calibration jobs, as checked during session initialization.
+calibration jobs. The first call checks support and caches the result for the
+session.
 
 Create a regular IQM job and use `IQM_QDMI_device_job_set_programs` to set one
 `QDMI_PROGRAM_FORMAT_IQMJSON` program containing the calibration configuration

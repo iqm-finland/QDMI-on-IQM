@@ -85,6 +85,8 @@ struct Session_http {
   std::mutex mutex;
   std::list<cpr::ConnectionPool> idle;
   iqm::http::Rate_limit_budget quota;
+  std::once_flag calibration_probe;
+  bool supports_calibration_jobs = false;
 };
 
 } // namespace
@@ -141,9 +143,6 @@ struct IQM_QDMI_Device_Session_impl_d {
     std::string capabilities;
   };
   std::unique_ptr<Feedback> feedback_ = std::make_unique<Feedback>();
-
-  /// Supports calibration jobs
-  bool supports_calibration_jobs_ = false;
 
   /// Sites of the device
   std::unordered_map<IQM_QDMI_Site, std::unique_ptr<IQM_QDMI_Site_impl_d>>
@@ -1057,19 +1056,6 @@ int Initialize_device_session(IQM_QDMI_Device_Session session) {
     return ret;
   }
 
-  LOG_INFO("Checking whether calibration jobs are supported");
-  const auto cocos_health_url =
-      session->api_config_->url(iqm::API_ENDPOINT::COCOS_HEALTH);
-  const Request request{session};
-  const auto cocos_health_response =
-      request.get(cocos_health_url, iqm::http::ERROR_LOG_POLICY::LOG_AS_DEBUG);
-  const auto status = iqm::http::Handle_response(cocos_health_response);
-  session->supports_calibration_jobs_ = (status == QDMI_SUCCESS);
-  if (!session->supports_calibration_jobs_) {
-    LOG_DEBUG("Calibration jobs are unavailable on this backend; "
-              "optional COCOS health check failed");
-  }
-
   LOG_INFO("Device session initialized successfully");
   return QDMI_SUCCESS;
 }
@@ -1788,6 +1774,19 @@ int Submit_circuit(IQM_QDMI_Device_Job job) {
   return QDMI_SUCCESS;
 }
 
+bool Supports_calibration_jobs(IQM_QDMI_Device_Session session) {
+  auto &http = *session->http_;
+  std::call_once(http.calibration_probe, [&] {
+    const Request request{session};
+    const auto response =
+        request.get(session->api_config_->url(iqm::API_ENDPOINT::COCOS_HEALTH),
+                    iqm::http::ERROR_LOG_POLICY::LOG_AS_DEBUG);
+    http.supports_calibration_jobs =
+        iqm::http::Handle_response(response) == QDMI_SUCCESS;
+  });
+  return http.supports_calibration_jobs;
+}
+
 } // namespace
 
 int IQM_QDMI_device_job_submit_calibration(IQM_QDMI_Device_Job job) try {
@@ -1797,17 +1796,13 @@ int IQM_QDMI_device_job_submit_calibration(IQM_QDMI_Device_Job job) try {
   if (job->status_ != QDMI_JOB_STATUS_CREATED || job->session_ == nullptr) {
     return QDMI_ERROR_BADSTATE;
   }
-  if (!job->session_->supports_calibration_jobs_) {
-    LOG_DEBUG("Calibration jobs are not supported by this device");
+  if (job->programs_.size() > 1 || !Supports_calibration_jobs(job->session_)) {
     return QDMI_ERROR_NOTSUPPORTED;
   }
   if (job->programs_.empty()) {
     return QDMI_ERROR_INVALIDARGUMENT;
   }
   LOG_INFO("Submitting calibration job");
-  if (job->programs_.size() != 1) {
-    return QDMI_ERROR_NOTSUPPORTED;
-  }
   const auto program = Program_contents(job->programs_.front());
   const auto job_submission_url = job->session_->api_config_->url(
       iqm::API_ENDPOINT::SUBMIT_CALIBRATION_JOB);
