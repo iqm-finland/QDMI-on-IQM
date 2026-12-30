@@ -27,6 +27,7 @@
 #include "cpr/bearer.h"
 #include "cpr/connection_pool.h"
 #include "cpr/cprtypes.h"
+#include "cpr/error.h"
 
 #include <chrono>
 #include <cstddef>
@@ -41,13 +42,12 @@ namespace iqm::test_support {
 /// A single scripted low-level HTTP response used to drive the iqm::http
 /// hook seam.
 struct Scripted_response {
-  /// HTTP status code to report (ignored when connection_error is true).
+  /// HTTP status code to report.
   int64_t status_code = 200;
   /// Response body to report.
   std::string body;
-  /// If true, simulate a transport-level failure (e.g. connection refused)
-  /// instead of returning a status code.
-  bool connection_error = false;
+  /// Transport failures can arrive after the HTTP status and headers.
+  cpr::ErrorCode error = cpr::ErrorCode::OK;
   /// Response headers to report.
   cpr::Header headers;
 };
@@ -88,7 +88,8 @@ public:
 
   /// Queue the next scripted GET response.
   HttpStub &queue_get(int64_t status_code, std::string body = {},
-                      cpr::Header headers = {});
+                      cpr::Header headers = {},
+                      cpr::ErrorCode error = cpr::ErrorCode::OK);
   /// Queue the next GET request to fail at the transport level.
   HttpStub &queue_get_connection_error();
   /// Queue the next scripted POST response.
@@ -121,10 +122,11 @@ public:
   /// Connection pools passed to POST requests, in call order.
   [[nodiscard]] const std::vector<const cpr::ConnectionPool *> &
   post_connection_pools() const;
-  /// Number of retry-delay ("sleep") calls triggered by HTTP 429 retries.
+  /// Number of retry and rate-limit delays.
   [[nodiscard]] size_t sleep_call_count() const;
-  /// Retry-delay durations requested by HTTP 429 handling, in call order.
-  [[nodiscard]] const std::vector<int> &sleep_durations() const;
+  /// Retry and rate-limit delays in call order.
+  [[nodiscard]] const std::vector<std::chrono::milliseconds> &
+  sleep_durations() const;
   /// Move the stubbed clock forward without issuing a request.
   void advance(std::chrono::milliseconds elapsed);
 
@@ -140,7 +142,7 @@ private:
   std::vector<std::optional<cpr::Bearer>> post_bearer_tokens_;
   std::vector<std::chrono::milliseconds> post_timeouts_;
   std::vector<const cpr::ConnectionPool *> post_connection_pools_;
-  std::vector<int> sleep_durations_;
+  std::vector<std::chrono::milliseconds> sleep_durations_;
   /// Time the stubbed clock reports, moved only by sleeps and advance().
   std::chrono::steady_clock::time_point now_{
       std::chrono::steady_clock::time_point{} + std::chrono::hours{1},

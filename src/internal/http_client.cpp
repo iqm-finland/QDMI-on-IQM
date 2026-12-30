@@ -139,14 +139,16 @@ cpr::Response Default_post(const cpr::Url &url,
   return session.Post();
 }
 
-void Default_sleep(const int seconds) {
-  std::this_thread::sleep_for(std::chrono::seconds(seconds));
+void Default_sleep(const std::chrono::milliseconds delay) {
+  std::this_thread::sleep_for(delay);
 }
 
 std::chrono::steady_clock::time_point Default_now() {
   return std::chrono::steady_clock::now();
 }
 
+/// Give a failing gateway a brief pause before the single read retry.
+constexpr std::chrono::milliseconds READ_RETRY_DELAY{100};
 /// Number of times to retry after receiving HTTP 429. Each retry waits for the
 /// server-provided Retry-After duration.
 constexpr uint8_t RATE_LIMIT_RETRY_COUNT = 10;
@@ -270,12 +272,29 @@ void Log_error(const ERROR_LOG_POLICY policy, const std::string &message) {
   LOG_ERROR(message);
 }
 
-/// Execute a hooked request, holding back when the session's quota is running
-/// low and obeying Retry-After headers for HTTP 429 rate limiting.
+/// Connection failures and temporary gateway errors can clear on a new read.
+bool Is_transient_read_failure(const cpr::Response &response) {
+  // A receive error can follow the status line. Never bypass rate limiting.
+  if (response.status_code == 429) {
+    return false;
+  }
+  if (response.error) {
+    const auto code = response.error.code;
+    return code == cpr::ErrorCode::COULDNT_CONNECT ||
+           code == cpr::ErrorCode::GOT_NOTHING ||
+           code == cpr::ErrorCode::PARTIAL_FILE ||
+           code == cpr::ErrorCode::RECV_ERROR;
+  }
+  return response.status_code == 502 || response.status_code == 503 ||
+         response.status_code == 504;
+}
+
+/// Share one deadline across quota waits, rate limiting and read retries.
 template <typename Perform_attempt>
 cpr::Response Perform_with_retries(const cpr::Url &url,
                                    const std::chrono::milliseconds timeout,
                                    Rate_limit_budget *budget,
+                                   RETRY_POLICY retry,
                                    Perform_attempt perform_attempt) {
   const auto &hooks = Get_hooks();
   const auto start = hooks.now();
@@ -294,7 +313,7 @@ cpr::Response Perform_with_retries(const cpr::Url &url,
       if (std::chrono::seconds{wait} < timeout) {
         LOG_DEBUG("Request is holding back for " + std::to_string(wait) +
                   " second(s) to let the rate-limit window replenish");
-        hooks.sleep(wait);
+        hooks.sleep(std::chrono::seconds{wait});
       } else {
         LOG_DEBUG(
             "Request would wait out the rate-limit window, but that exceeds "
@@ -303,18 +322,28 @@ cpr::Response Perform_with_retries(const cpr::Url &url,
     }
   }
 
-  for (uint8_t attempt = 0; attempt <= RATE_LIMIT_RETRY_COUNT; ++attempt) {
+  uint8_t rate_limit_retries = 0;
+  while (true) {
     const auto remaining = remaining_timeout();
     if (remaining <= std::chrono::milliseconds::zero()) {
       cpr::Response response;
       response.url = url;
-      response.error =
-          cpr::Error{static_cast<int>(cpr::ErrorCode::OPERATION_TIMEDOUT),
-                     "Request and rate-limit retry deadline exceeded"};
+      response.error.code = cpr::ErrorCode::OPERATION_TIMEDOUT;
+      response.error.message = "Request deadline exceeded";
       return response;
     }
 
     auto http_response = perform_attempt(remaining);
+    // The read retry and HTTP 429 retries share one deadline.
+    if (retry == RETRY_POLICY::TRANSIENT_READ &&
+        Is_transient_read_failure(http_response) &&
+        !http_response.header.contains("Retry-After") &&
+        remaining_timeout() > READ_RETRY_DELAY) {
+      retry = RETRY_POLICY::RATE_LIMIT_ONLY;
+      LOG_DEBUG("Retrying a transient read failure");
+      hooks.sleep(READ_RETRY_DELAY);
+      continue;
+    }
 
     if (http_response.error) {
       return http_response;
@@ -324,7 +353,8 @@ cpr::Response Perform_with_retries(const cpr::Url &url,
       Record_rate_limit(*budget, http_response, start);
     }
 
-    if (http_response.status_code != 429 || attempt == RATE_LIMIT_RETRY_COUNT) {
+    if (http_response.status_code != 429 ||
+        rate_limit_retries == RATE_LIMIT_RETRY_COUNT) {
       return http_response;
     }
 
@@ -338,19 +368,14 @@ cpr::Response Perform_with_retries(const cpr::Url &url,
       return http_response;
     }
 
+    ++rate_limit_retries;
     LOG_DEBUG("Request hit HTTP 429 rate limiting; retrying after " +
               std::to_string(delay_seconds) +
               " second(s) from the Retry-After header (attempt " +
-              std::to_string(attempt + 1) + "/" +
+              std::to_string(rate_limit_retries) + "/" +
               std::to_string(RATE_LIMIT_RETRY_COUNT) + ")");
-    hooks.sleep(delay_seconds);
+    hooks.sleep(retry_delay);
   }
-
-  cpr::Response response;
-  response.url = url;
-  response.error = cpr::Error{static_cast<int>(cpr::ErrorCode::UNKNOWN_ERROR),
-                              "Rate-limit retry loop ended without a response"};
-  return response;
 }
 
 } // namespace
@@ -500,12 +525,12 @@ cpr::Response Get(const cpr::Url &url,
                   const std::optional<cpr::Bearer> &bearer_token,
                   const cpr::ConnectionPool &connection_pool,
                   const std::chrono::milliseconds timeout,
-                  Rate_limit_budget *rate_limit,
+                  Rate_limit_budget *rate_limit, const RETRY_POLICY retry,
                   const ERROR_LOG_POLICY policy) {
   LOG_INFO("Performing GET request");
   const auto &hooks = internal::Get_hooks();
   auto response = internal::Perform_with_retries(
-      url, timeout, rate_limit, [&](const auto remaining) {
+      url, timeout, rate_limit, retry, [&](const auto remaining) {
         return hooks.get(url, bearer_token, connection_pool, {}, remaining);
       });
   Log_response(response, bearer_token, policy);
@@ -520,7 +545,8 @@ Post(const cpr::Url &url, const std::optional<cpr::Bearer> &bearer_token,
   const auto &hooks = internal::Get_hooks();
   const cpr::Header headers{{"Content-Type", "application/json"}};
   auto response = internal::Perform_with_retries(
-      url, timeout, rate_limit, [&](const auto remaining) {
+      url, timeout, rate_limit, RETRY_POLICY::RATE_LIMIT_ONLY,
+      [&](const auto remaining) {
         return hooks.post(url, bearer_token, connection_pool, headers, data,
                           remaining);
       });

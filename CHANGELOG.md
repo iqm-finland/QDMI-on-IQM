@@ -22,6 +22,8 @@ releases may include breaking changes.
 
 ### Fixed
 
+- 🩹 Retry downloads of device metadata, job payloads and results once after a
+  temporary connection or gateway failure ([#432]) ([**@marcelwa**])
 - 🐛 Prevent a race when concurrent IQM requests initialize HTTP sessions
   ([#434]) ([**@burgholzer**])
 
@@ -474,6 +476,7 @@ Compatible with QDMI `v1.3.0`.
 <!-- PR links (sorted by PR number in descending order) -->
 
 [#434]: https://github.com/iqm-finland/QDMI-on-IQM/pull/434
+[#432]: https://github.com/iqm-finland/QDMI-on-IQM/pull/432
 [#424]: https://github.com/iqm-finland/QDMI-on-IQM/pull/424
 [#420]: https://github.com/iqm-finland/QDMI-on-IQM/pull/420
 [#419]: https://github.com/iqm-finland/QDMI-on-IQM/pull/419

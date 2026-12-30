@@ -366,7 +366,15 @@ public:
       const iqm::http::ERROR_LOG_POLICY policy =
           iqm::http::ERROR_LOG_POLICY::LOG_AS_ERROR) const {
     return iqm::http::Get(url, token, active_.front(), timeout, &http_.quota,
-                          policy);
+                          iqm::http::RETRY_POLICY::RATE_LIMIT_ONLY, policy);
+  }
+
+  [[nodiscard]] cpr::Response
+  get_with_read_retry(const cpr::Url &url,
+                      const iqm::http::ERROR_LOG_POLICY policy =
+                          iqm::http::ERROR_LOG_POLICY::LOG_AS_ERROR) const {
+    return iqm::http::Get(url, token, active_.front(), timeout, &http_.quota,
+                          iqm::http::RETRY_POLICY::TRANSIENT_READ, policy);
   }
 
   [[nodiscard]] cpr::Response post(const cpr::Url &url,
@@ -411,7 +419,7 @@ int Process_static_quantum_architecture(IQM_QDMI_Device_Session session) {
   const auto qc_list_url =
       session->api_config_->url(iqm::API_ENDPOINT::GET_QUANTUM_COMPUTERS);
   const Request request{session};
-  const auto qc_list_response = request.get(qc_list_url);
+  const auto qc_list_response = request.get_with_read_retry(qc_list_url);
   if (const auto status = iqm::http::Handle_response(qc_list_response);
       status != QDMI_SUCCESS) {
     return status;
@@ -456,7 +464,7 @@ int Process_static_quantum_architecture(IQM_QDMI_Device_Session session) {
   const auto arch_url = session->api_config_->url(
       iqm::API_ENDPOINT::GET_STATIC_QUANTUM_ARCHITECTURE,
       session->quantum_computer_alias_);
-  const auto arch_response = request.get(arch_url);
+  const auto arch_response = request.get_with_read_retry(arch_url);
   if (const auto status = iqm::http::Handle_response(arch_response);
       status != QDMI_SUCCESS) {
     return status;
@@ -654,7 +662,7 @@ int Process_calibrated_gates(IQM_QDMI_Device_Session session) {
       iqm::API_ENDPOINT::GET_DYNAMIC_QUANTUM_ARCHITECTURE,
       session->quantum_computer_alias_, session->calibration_set_id_);
   const Request request{session};
-  const auto dyn_arch_response = request.get(dyn_arch_url);
+  const auto dyn_arch_response = request.get_with_read_retry(dyn_arch_url);
   if (const auto status = iqm::http::Handle_response(dyn_arch_response);
       status != QDMI_SUCCESS) {
     return status;
@@ -794,7 +802,8 @@ int Process_calibration_metrics(IQM_QDMI_Device_Session session) {
       iqm::API_ENDPOINT::GET_CALIBRATION_SET_QUALITY_METRICS,
       session->quantum_computer_alias_, session->calibration_set_id_);
   const Request request{session};
-  const auto calibration_response = request.get(calibration_url);
+  const auto calibration_response =
+      request.get_with_read_retry(calibration_url);
   if (const auto status = iqm::http::Handle_response(calibration_response);
       status != QDMI_SUCCESS) {
     return status;
@@ -982,8 +991,8 @@ std::string Payload_capabilities(IQM_QDMI_Device_Session session) {
     const auto url =
         session->api_config_->url(endpoint, session->quantum_computer_alias_);
     const Request request{session};
-    const auto response =
-        request.get(url, iqm::http::ERROR_LOG_POLICY::LOG_AS_DEBUG);
+    const auto response = request.get_with_read_retry(
+        url, iqm::http::ERROR_LOG_POLICY::LOG_AS_DEBUG);
     if (iqm::http::Handle_response(response) != QDMI_SUCCESS) {
       return nlohmann::json{};
     }
@@ -1429,7 +1438,7 @@ int IQM_QDMI_device_session_retrieve_device_job_by_id(
       }
     }
     const Request request{session};
-    const auto payload_response = request.get(
+    const auto payload_response = request.get_with_read_retry(
         session->api_config_->url(iqm::API_ENDPOINT::GET_JOB_PAYLOAD, job_id));
     if (const auto status = iqm::http::Handle_response(payload_response);
         status != QDMI_SUCCESS) {
@@ -2101,8 +2110,10 @@ int Get_histogram_results(IQM_QDMI_Device_Job job, const size_t program_index,
   auto &program_result = job->results_.at(program_index);
   if (!program_result.measurement_keys.has_value()) {
     const Request request{job->session_};
-    const auto response = request.get(job->session_->api_config_->url(
-        iqm::API_ENDPOINT::GET_JOB_ARTIFACT_MEASUREMENT_COUNTS, job->job_id_));
+    const auto response =
+        request.get_with_read_retry(job->session_->api_config_->url(
+            iqm::API_ENDPOINT::GET_JOB_ARTIFACT_MEASUREMENT_COUNTS,
+            job->job_id_));
     if (const auto status = iqm::http::Handle_response(response);
         status != QDMI_SUCCESS) {
       return status;
@@ -2224,7 +2235,8 @@ int Get_calibration_id_result(IQM_QDMI_Device_Job job, const size_t size,
     const auto job_calibration_url = job->session_->api_config_->url(
         iqm::API_ENDPOINT::GET_CALIBRATION_JOB_STATUS, job->job_id_);
     const Request request{job->session_};
-    const auto job_calibration_response = request.get(job_calibration_url);
+    const auto job_calibration_response =
+        request.get_with_read_retry(job_calibration_url);
     const auto status = iqm::http::Handle_response(job_calibration_response);
     if (status != QDMI_SUCCESS) {
       // Only mark the job as failed for truly fatal errors, but always
@@ -2277,8 +2289,9 @@ int Get_shot_results(IQM_QDMI_Device_Job job, const size_t program_index,
       return status;
     }
     const Request request{job->session_};
-    const auto response = request.get(job->session_->api_config_->url(
-        iqm::API_ENDPOINT::GET_JOB_ARTIFACT_MEASUREMENTS, job->job_id_));
+    const auto response =
+        request.get_with_read_retry(job->session_->api_config_->url(
+            iqm::API_ENDPOINT::GET_JOB_ARTIFACT_MEASUREMENTS, job->job_id_));
     if (const auto status = iqm::http::Handle_response(response);
         status != QDMI_SUCCESS) {
       return status;
