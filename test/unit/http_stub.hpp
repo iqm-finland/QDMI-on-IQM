@@ -27,6 +27,7 @@
 #include "cpr/bearer.h"
 #include "cpr/connection_pool.h"
 #include "cpr/cprtypes.h"
+#include "cpr/error.h"
 
 #include <chrono>
 #include <cstddef>
@@ -41,13 +42,12 @@ namespace iqm::test_support {
 /// A single scripted low-level HTTP response used to drive the iqm::http
 /// hook seam.
 struct Scripted_response {
-  /// HTTP status code to report (ignored when connection_error is true).
+  /// HTTP status code to report.
   int64_t status_code = 200;
   /// Response body to report.
   std::string body;
-  /// If true, simulate a transport-level failure (e.g. connection refused)
-  /// instead of returning a status code.
-  bool connection_error = false;
+  /// Transport failures can arrive after the HTTP status and headers.
+  cpr::ErrorCode error = cpr::ErrorCode::OK;
   /// Response headers to report.
   cpr::Header headers;
 };
@@ -88,7 +88,8 @@ public:
 
   /// Queue the next scripted GET response.
   HttpStub &queue_get(int64_t status_code, std::string body = {},
-                      cpr::Header headers = {});
+                      cpr::Header headers = {},
+                      cpr::ErrorCode error = cpr::ErrorCode::OK);
   /// Queue the next GET request to fail at the transport level.
   HttpStub &queue_get_connection_error();
   /// Queue the next scripted POST response.

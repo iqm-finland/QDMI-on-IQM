@@ -413,6 +413,43 @@ TEST(HttpClientTest, SkipTransientRetryWhenTheDelayWouldExhaustTheTimeout) {
   EXPECT_EQ(http_stub.sleep_call_count(), 0U);
 }
 
+TEST(HttpClientTest, RetrySleepCanExhaustTheDeadline) {
+  iqm::test_support::HttpStub http_stub;
+  const cpr::ConnectionPool connection_pool;
+  http_stub.queue_get(504);
+  auto &hooks = iqm::http::internal::Get_hooks();
+  hooks.sleep = [&, sleep = hooks.sleep](const auto delay) {
+    sleep(delay);
+    http_stub.advance(std::chrono::milliseconds{1});
+  };
+
+  const auto response =
+      iqm::http::Get("https://example.test/results", std::nullopt,
+                     connection_pool, std::chrono::milliseconds{101}, nullptr,
+                     iqm::http::RETRY_POLICY::TRANSIENT_READ);
+  EXPECT_EQ(iqm::http::Handle_response(response), QDMI_ERROR_TIMEOUT);
+  EXPECT_EQ(http_stub.get_urls().size(), 1U);
+  EXPECT_EQ(http_stub.sleep_call_count(), 1U);
+}
+
+TEST(HttpClientTest, RetriesTruncatedDownload) {
+  const cpr::ConnectionPool connection_pool;
+  for (const auto status : {200, 503}) {
+    iqm::test_support::HttpStub http_stub;
+    http_stub
+        .queue_get(status, "pa", {{"Content-Length", "7"}},
+                   cpr::ErrorCode::PARTIAL_FILE)
+        .queue_get(200, "payload");
+    const auto response =
+        iqm::http::Get("https://example.test/results", std::nullopt,
+                       connection_pool, std::chrono::seconds{1}, nullptr,
+                       iqm::http::RETRY_POLICY::TRANSIENT_READ);
+    EXPECT_EQ(iqm::http::Handle_response(response), QDMI_SUCCESS);
+    EXPECT_EQ(response.text, "payload");
+    EXPECT_EQ(http_stub.get_urls().size(), 2U);
+  }
+}
+
 TEST(HttpClientTest, RetryOnlyTransientTransportFailures) {
   using enum cpr::ErrorCode;
   const cpr::ConnectionPool connection_pool;
@@ -423,13 +460,7 @@ TEST(HttpClientTest, RetryOnlyTransientTransportFailures) {
            std::pair{PEER_FAILED_VERIFICATION, 1U},
        }) {
     iqm::test_support::HttpStub http_stub;
-    http_stub.queue_get_connection_error().queue_get_connection_error();
-    auto &hooks = iqm::http::internal::Get_hooks();
-    hooks.get = [code, get = hooks.get](const auto &...args) {
-      auto response = get(args...);
-      response.error.code = code;
-      return response;
-    };
+    http_stub.queue_get(0, {}, {}, code).queue_get(0, {}, {}, code);
     const auto response =
         iqm::http::Get("https://example.test/results", std::nullopt,
                        connection_pool, std::chrono::seconds{1}, nullptr,
@@ -442,13 +473,7 @@ TEST(HttpClientTest, RetryOnlyTransientTransportFailures) {
 TEST(HttpClientTest, InterruptedRateLimitResponseSkipsTransientRetry) {
   iqm::test_support::HttpStub http_stub;
   const cpr::ConnectionPool connection_pool;
-  http_stub.queue_get(429);
-  auto &hooks = iqm::http::internal::Get_hooks();
-  hooks.get = [get = hooks.get](const auto &...args) {
-    auto response = get(args...);
-    response.error.code = cpr::ErrorCode::RECV_ERROR;
-    return response;
-  };
+  http_stub.queue_get(429, {}, {}, cpr::ErrorCode::RECV_ERROR);
   const auto response =
       iqm::http::Get("https://example.test/results", std::nullopt,
                      connection_pool, std::chrono::seconds{1}, nullptr,

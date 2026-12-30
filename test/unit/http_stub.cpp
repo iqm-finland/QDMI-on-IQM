@@ -41,14 +41,11 @@ namespace iqm::test_support {
 
 namespace {
 
-int Cpr_error_code(const cpr::ErrorCode code) { return static_cast<int>(code); }
-
 cpr::Response Make_response(const Scripted_response &scripted) {
   cpr::Response response;
-  if (scripted.connection_error) {
-    response.error = cpr::Error{Cpr_error_code(cpr::ErrorCode::COULDNT_CONNECT),
-                                "Failed to connect to host"};
-    return response;
+  response.error.code = scripted.error;
+  if (scripted.error == cpr::ErrorCode::COULDNT_CONNECT) {
+    response.error.message = "Failed to connect to host";
   }
   response.status_code = scripted.status_code;
   response.text = scripted.body;
@@ -123,20 +120,18 @@ HttpStub::HttpStub() {
 HttpStub::~HttpStub() { http::internal::Reset_hooks(); }
 
 HttpStub &HttpStub::queue_get(const int64_t status_code, std::string body,
-                              cpr::Header headers) {
+                              cpr::Header headers, const cpr::ErrorCode error) {
   get_responses_.push_back({
       .status_code = status_code,
       .body = std::move(body),
-      .connection_error = false,
+      .error = error,
       .headers = std::move(headers),
   });
   return *this;
 }
 
 HttpStub &HttpStub::queue_get_connection_error() {
-  get_responses_.push_back(
-      {.status_code = 0, .body = {}, .connection_error = true, .headers = {}});
-  return *this;
+  return queue_get(0, {}, {}, cpr::ErrorCode::COULDNT_CONNECT);
 }
 
 HttpStub &HttpStub::queue_post(const int64_t status_code, std::string body,
@@ -144,15 +139,16 @@ HttpStub &HttpStub::queue_post(const int64_t status_code, std::string body,
   post_responses_.push_back({
       .status_code = status_code,
       .body = std::move(body),
-      .connection_error = false,
       .headers = std::move(headers),
   });
   return *this;
 }
 
 HttpStub &HttpStub::queue_post_connection_error() {
-  post_responses_.push_back(
-      {.status_code = 0, .body = {}, .connection_error = true, .headers = {}});
+  post_responses_.push_back({.status_code = 0,
+                             .body = {},
+                             .error = cpr::ErrorCode::COULDNT_CONNECT,
+                             .headers = {}});
   return *this;
 }
 

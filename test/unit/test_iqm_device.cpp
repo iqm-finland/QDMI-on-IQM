@@ -1810,14 +1810,18 @@ TEST_F(DeviceJobMockTest, MultiProgramResultsPreserveInputOrderAndRetrieval) {
   EXPECT_EQ(request.at("circuits").at(1).at("name"), "second");
   EXPECT_EQ(request.at("shots"), shots);
 
+  const auto gets_before_retrieval = http_stub.get_urls().size();
   http_stub.queue_get(200, R"({"type":"circuit","status":"waiting"})");
-  http_stub.queue_get(200, request.dump());
+  http_stub.queue_get(503).queue_get(200, request.dump());
   IQM_QDMI_Device_Job retrieved_job = nullptr;
   ASSERT_EQ(IQM_QDMI_device_session_retrieve_device_job_by_id(
                 session, "multi-job", &retrieved_job),
             QDMI_SUCCESS);
-  ASSERT_FALSE(http_stub.get_urls().empty());
-  EXPECT_TRUE(http_stub.get_urls().back().ends_with("/multi-job/payload"));
+  ASSERT_EQ(http_stub.get_urls().size(), gets_before_retrieval + 3);
+  EXPECT_TRUE(http_stub.get_urls()[gets_before_retrieval + 1].ends_with(
+      "/multi-job/payload"));
+  EXPECT_EQ(http_stub.get_urls().back(),
+            http_stub.get_urls()[gets_before_retrieval + 1]);
   size_t num_programs = 0;
   ASSERT_EQ(IQM_QDMI_device_job_query_property(
                 retrieved_job, QDMI_DEVICE_JOB_PROPERTY_PROGRAMSNUM,

@@ -34,6 +34,7 @@
 
 #include "cpr/bearer.h"
 #include "cpr/connection_pool.h"
+#include "cpr/cprtypes.h"
 #include "cpr/response.h"
 #include "cpr/timeout.h"
 #include "nlohmann/json.hpp"
@@ -356,6 +357,16 @@ bool Has_fewer_than_all_pairs(size_t num_sites, size_t num_entries) {
   return num_sites > 1 && num_entries / num_sites < num_sites - 1;
 }
 
+cpr::Response
+Get_with_read_retry(IQM_QDMI_Device_Session session, const cpr::Url &url,
+                    const std::optional<cpr::Bearer> &token,
+                    const iqm::http::ERROR_LOG_POLICY policy =
+                        iqm::http::ERROR_LOG_POLICY::LOG_AS_ERROR) {
+  return iqm::http::Get(url, token, *session->connection_pool_,
+                        session->request_timeout_, &session->rate_limit_,
+                        iqm::http::RETRY_POLICY::TRANSIENT_READ, policy);
+}
+
 int Process_static_quantum_architecture(IQM_QDMI_Device_Session session) {
   LOG_INFO("Processing static quantum architecture");
 
@@ -363,9 +374,7 @@ int Process_static_quantum_architecture(IQM_QDMI_Device_Session session) {
       session->api_config_->url(iqm::API_ENDPOINT::GET_QUANTUM_COMPUTERS);
   const auto bearer_token = session->token_manager_->get_bearer_token();
   const auto qc_list_response =
-      iqm::http::Get(qc_list_url, bearer_token, *session->connection_pool_,
-                     session->request_timeout_, &session->rate_limit_,
-                     iqm::http::RETRY_POLICY::TRANSIENT_READ);
+      Get_with_read_retry(session, qc_list_url, bearer_token);
   if (const auto status = iqm::http::Handle_response(qc_list_response);
       status != QDMI_SUCCESS) {
     return status;
@@ -411,9 +420,7 @@ int Process_static_quantum_architecture(IQM_QDMI_Device_Session session) {
       iqm::API_ENDPOINT::GET_STATIC_QUANTUM_ARCHITECTURE,
       session->quantum_computer_alias_);
   const auto arch_response =
-      iqm::http::Get(arch_url, bearer_token, *session->connection_pool_,
-                     session->request_timeout_, &session->rate_limit_,
-                     iqm::http::RETRY_POLICY::TRANSIENT_READ);
+      Get_with_read_retry(session, arch_url, bearer_token);
   if (const auto status = iqm::http::Handle_response(arch_response);
       status != QDMI_SUCCESS) {
     return status;
@@ -612,9 +619,7 @@ int Process_calibrated_gates(IQM_QDMI_Device_Session session) {
       iqm::API_ENDPOINT::GET_DYNAMIC_QUANTUM_ARCHITECTURE,
       session->quantum_computer_alias_, session->calibration_set_id_);
   const auto dyn_arch_response =
-      iqm::http::Get(dyn_arch_url, bearer_token, *session->connection_pool_,
-                     session->request_timeout_, &session->rate_limit_,
-                     iqm::http::RETRY_POLICY::TRANSIENT_READ);
+      Get_with_read_retry(session, dyn_arch_url, bearer_token);
   if (const auto status = iqm::http::Handle_response(dyn_arch_response);
       status != QDMI_SUCCESS) {
     return status;
@@ -755,9 +760,7 @@ int Process_calibration_metrics(IQM_QDMI_Device_Session session) {
       session->quantum_computer_alias_, session->calibration_set_id_);
   const auto bearer_token = session->token_manager_->get_bearer_token();
   const auto calibration_response =
-      iqm::http::Get(calibration_url, bearer_token, *session->connection_pool_,
-                     session->request_timeout_, &session->rate_limit_,
-                     iqm::http::RETRY_POLICY::TRANSIENT_READ);
+      Get_with_read_retry(session, calibration_url, bearer_token);
   if (const auto status = iqm::http::Handle_response(calibration_response);
       status != QDMI_SUCCESS) {
     return status;
@@ -944,10 +947,8 @@ std::string Payload_capabilities(IQM_QDMI_Device_Session session) {
   const auto artifact = [session](iqm::API_ENDPOINT endpoint) {
     const auto url =
         session->api_config_->url(endpoint, session->quantum_computer_alias_);
-    const auto response = iqm::http::Get(
-        url, session->token_manager_->get_bearer_token(),
-        *session->connection_pool_, session->request_timeout_,
-        &session->rate_limit_, iqm::http::RETRY_POLICY::TRANSIENT_READ,
+    const auto response = Get_with_read_retry(
+        session, url, session->token_manager_->get_bearer_token(),
         iqm::http::ERROR_LOG_POLICY::LOG_AS_DEBUG);
     if (iqm::http::Handle_response(response) != QDMI_SUCCESS) {
       return nlohmann::json{};
@@ -1396,11 +1397,10 @@ int IQM_QDMI_device_session_retrieve_device_job_by_id(
         status != QDMI_SUCCESS) {
       return status;
     }
-    const auto payload_response = iqm::http::Get(
+    const auto payload_response = Get_with_read_retry(
+        session,
         session->api_config_->url(iqm::API_ENDPOINT::GET_JOB_PAYLOAD, job_id),
-        session->token_manager_->get_bearer_token(), *session->connection_pool_,
-        session->request_timeout_, &session->rate_limit_,
-        iqm::http::RETRY_POLICY::TRANSIENT_READ);
+        session->token_manager_->get_bearer_token());
     if (const auto status = iqm::http::Handle_response(payload_response);
         status != QDMI_SUCCESS) {
       return status;
@@ -2076,13 +2076,12 @@ int Get_histogram_results(IQM_QDMI_Device_Job job, const size_t program_index,
                           void *data, size_t *size_ret) {
   auto &program_result = job->results_.at(program_index);
   if (!program_result.measurement_keys.has_value()) {
-    const auto response = iqm::http::Get(
+    const auto response = Get_with_read_retry(
+        job->session_,
         job->session_->api_config_->url(
             iqm::API_ENDPOINT::GET_JOB_ARTIFACT_MEASUREMENT_COUNTS,
             job->job_id_),
-        job->session_->token_manager_->get_bearer_token(),
-        *job->session_->connection_pool_, job->session_->request_timeout_,
-        &job->session_->rate_limit_, iqm::http::RETRY_POLICY::TRANSIENT_READ);
+        job->session_->token_manager_->get_bearer_token());
     if (const auto status = iqm::http::Handle_response(response);
         status != QDMI_SUCCESS) {
       return status;
@@ -2203,10 +2202,9 @@ int Get_calibration_id_result(IQM_QDMI_Device_Job job, const size_t size,
     LOG_INFO("Fetching calibration results for job " + job->job_id_);
     const auto job_calibration_url = job->session_->api_config_->url(
         iqm::API_ENDPOINT::GET_CALIBRATION_JOB_STATUS, job->job_id_);
-    const auto job_calibration_response = iqm::http::Get(
-        job_calibration_url, job->session_->token_manager_->get_bearer_token(),
-        *job->session_->connection_pool_, job->session_->request_timeout_,
-        &job->session_->rate_limit_, iqm::http::RETRY_POLICY::TRANSIENT_READ);
+    const auto job_calibration_response =
+        Get_with_read_retry(job->session_, job_calibration_url,
+                            job->session_->token_manager_->get_bearer_token());
     const auto status = iqm::http::Handle_response(job_calibration_response);
     if (status != QDMI_SUCCESS) {
       // Only mark the job as failed for truly fatal errors, but always
@@ -2258,12 +2256,11 @@ int Get_shot_results(IQM_QDMI_Device_Job job, const size_t program_index,
         status != QDMI_SUCCESS) {
       return status;
     }
-    const auto response = iqm::http::Get(
+    const auto response = Get_with_read_retry(
+        job->session_,
         job->session_->api_config_->url(
             iqm::API_ENDPOINT::GET_JOB_ARTIFACT_MEASUREMENTS, job->job_id_),
-        job->session_->token_manager_->get_bearer_token(),
-        *job->session_->connection_pool_, job->session_->request_timeout_,
-        &job->session_->rate_limit_, iqm::http::RETRY_POLICY::TRANSIENT_READ);
+        job->session_->token_manager_->get_bearer_token());
     if (const auto status = iqm::http::Handle_response(response);
         status != QDMI_SUCCESS) {
       return status;

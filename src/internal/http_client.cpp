@@ -266,6 +266,7 @@ bool Is_transient_read_failure(const cpr::Response &response) {
     const auto code = response.error.code;
     return code == cpr::ErrorCode::COULDNT_CONNECT ||
            code == cpr::ErrorCode::GOT_NOTHING ||
+           code == cpr::ErrorCode::PARTIAL_FILE ||
            code == cpr::ErrorCode::RECV_ERROR;
   }
   return response.status_code == 502 || response.status_code == 503 ||
@@ -311,9 +312,8 @@ cpr::Response Perform_with_retries(const cpr::Url &url,
     if (remaining <= std::chrono::milliseconds::zero()) {
       cpr::Response response;
       response.url = url;
-      response.error =
-          cpr::Error{static_cast<int>(cpr::ErrorCode::OPERATION_TIMEDOUT),
-                     "Request deadline exceeded"};
+      response.error.code = cpr::ErrorCode::OPERATION_TIMEDOUT;
+      response.error.message = "Request deadline exceeded";
       return response;
     }
 
