@@ -34,6 +34,7 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -59,6 +60,7 @@ enum class ERROR_LOG_POLICY : uint8_t {
  * zero means no response has reported one yet.
  */
 struct Rate_limit_budget {
+  mutable std::mutex mutex;
   std::int64_t remaining = 0;
   std::int64_t limit = 0;
   std::chrono::steady_clock::time_point observed_at;

@@ -10,6 +10,11 @@ releases may include breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- ⚡ Wait for distinct IQM jobs and collect their results concurrently in one
+  QDMI session ([#434]) ([**@burgholzer**])
+
 ### Changed
 
 - 📦 Replace Qiskit Nature with ffsim in the standalone H2 QSCI example ([#424])
@@ -19,6 +24,8 @@ releases may include breaking changes.
 
 - 🩹 Retry downloads of device metadata, job payloads and results once after a
   temporary connection or gateway failure ([#432]) ([**@marcelwa**])
+- 🐛 Prevent a race when concurrent IQM requests initialize HTTP sessions
+  ([#434]) ([**@burgholzer**])
 
 ## [1.7.0] - 2026-12-22
 
@@ -468,6 +475,7 @@ Compatible with QDMI `v1.3.0`.
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#434]: https://github.com/iqm-finland/QDMI-on-IQM/pull/434
 [#432]: https://github.com/iqm-finland/QDMI-on-IQM/pull/432
 [#424]: https://github.com/iqm-finland/QDMI-on-IQM/pull/424
 [#420]: https://github.com/iqm-finland/QDMI-on-IQM/pull/420

@@ -579,8 +579,8 @@ current status without waiting for completion.
 ## Retrying reads
 
 The device can retry a read of device metadata, a job payload or results once if
-it cannot connect, receives an empty reply, encounters a receive error or gets
-HTTP 502, 503 or 504. The 100 ms delay and the retry both count toward the
+it cannot connect, receives an empty or truncated reply, encounters a receive
+error or gets HTTP 502, 503 or 504. The 100 ms delay and retry count toward the
 request timeout. The device skips the retry if the response includes
 `Retry-After` or the remaining time is 100 ms or less.
 

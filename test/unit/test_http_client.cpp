@@ -651,6 +651,25 @@ TEST_F(RateLimitTest, WaitsForTheWindowWhenTheQuotaRunsLow) {
             std::string::npos);
 }
 
+TEST_F(RateLimitTest, LateResponseCannotUndoConcurrentLowQuotaReading) {
+  http_stub_.queue_get(200, "", Quota_headers("1500"))
+      .queue_get(200, "", Quota_headers("50"))
+      .queue_get(200);
+  auto &hook = iqm::http::internal::Get_hooks().get;
+  hook = [this, scripted = hook](const auto &...args) {
+    auto response = scripted(args...);
+    if (http_stub_.get_urls().size() == 1) {
+      // Complete a second request before returning the first response.
+      http_stub_.advance(std::chrono::milliseconds{1});
+      get(1);
+    }
+    return response;
+  };
+  get(2);
+  EXPECT_EQ(http_stub_.sleep_durations(),
+            std::vector<std::chrono::milliseconds>{std::chrono::seconds{10}});
+}
+
 TEST_F(RateLimitTest, DoesNotWaitWhileTheQuotaIsHealthy) {
   // 200 units is exactly the default threshold of ten percent, which is not
   // yet low enough to hold anything back.
