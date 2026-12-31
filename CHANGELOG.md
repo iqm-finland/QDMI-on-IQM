@@ -13,8 +13,7 @@ releases may include breaking changes.
 ### Added
 
 - ✨ Read device status and queue length together with one health and one queue
-  availability request
-
+  availability request ([#437]) ([**@burgholzer**])
 - ⚡ Wait for distinct IQM jobs and collect their results concurrently in one
   QDMI session ([#434]) ([**@burgholzer**])
 
@@ -480,6 +479,7 @@ Compatible with QDMI `v1.3.0`.
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#437]: https://github.com/iqm-finland/QDMI-on-IQM/pull/437
 [#436]: https://github.com/iqm-finland/QDMI-on-IQM/pull/436
 [#435]: https://github.com/iqm-finland/QDMI-on-IQM/pull/435
 [#434]: https://github.com/iqm-finland/QDMI-on-IQM/pull/434
