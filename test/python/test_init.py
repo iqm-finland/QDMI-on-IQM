@@ -42,29 +42,19 @@ def test_qdmi_device_metadata() -> None:
     assert IQM_QDMI_PREFIX == "IQM"
 
 
-def test_include_dir_exists() -> None:
-    """Test that IQM_QDMI_INCLUDE_DIR exists and is a directory."""
-    assert IQM_QDMI_INCLUDE_DIR.exists()
-    assert IQM_QDMI_INCLUDE_DIR.is_dir()
-    assert "include" in str(IQM_QDMI_INCLUDE_DIR)
-
-
-def test_include_dir_has_iqm_qdmi_headers() -> None:
-    """Test that the include directory contains IQM QDMI headers."""
-    iqm_qdmi_include = IQM_QDMI_INCLUDE_DIR / "iqm_qdmi"
-    assert iqm_qdmi_include.exists()
-    assert iqm_qdmi_include.is_dir()
-
-
-def test_cmake_dir_exists() -> None:
-    """Test that IQM_QDMI_CMAKE_DIR exists and is a directory."""
-    assert IQM_QDMI_CMAKE_DIR.exists()
-    assert IQM_QDMI_CMAKE_DIR.is_dir()
-    assert "cmake" in str(IQM_QDMI_CMAKE_DIR)
+def test_installed_headers_and_cmake() -> None:
+    """Check the files used by C and CMake consumers."""
+    assert IQM_QDMI_INCLUDE_DIR.name == "include"
+    assert (IQM_QDMI_INCLUDE_DIR / "iqm_qdmi" / "device.h").is_file()
+    assert IQM_QDMI_CMAKE_DIR.name == "cmake"
+    package = IQM_QDMI_CMAKE_DIR / "iqm-qdmi-device"
+    assert (package / "iqm-qdmi-device-config.cmake").is_file()
 
 
 def test_installed_library_loads() -> None:
-    """Load the packaged device library and resolve its QDMI entry point."""
+    """Load the exported library and resolve the device entry point."""
+    assert IQM_QDMI_LIBRARY_PATH.is_file()
+    assert "iqm-qdmi-device" in IQM_QDMI_LIBRARY_PATH.name
     library = ctypes.CDLL(str(IQM_QDMI_LIBRARY_PATH))
     assert callable(library.IQM_QDMI_device_initialize)
 

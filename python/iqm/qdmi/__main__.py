@@ -18,8 +18,7 @@
 """Command line interface for the IQM QDMI device library."""
 
 import argparse
-import importlib.metadata
-import sys
+from importlib.metadata import version
 
 from . import IQM_QDMI_CATALOG_PATH, IQM_QDMI_CMAKE_DIR, IQM_QDMI_INCLUDE_DIR, IQM_QDMI_LIBRARY_PATH
 
@@ -27,17 +26,15 @@ from . import IQM_QDMI_CATALOG_PATH, IQM_QDMI_CMAKE_DIR, IQM_QDMI_INCLUDE_DIR, I
 def main() -> None:
     """Print the selected installed path or package version."""
     parser = argparse.ArgumentParser(prog="iqm-qdmi", description=__doc__)
-    if sys.version_info >= (3, 14):
-        parser.suggest_on_error = True
     options = parser.add_mutually_exclusive_group()
-    options.add_argument("--version", action="version", version=importlib.metadata.version("iqm-qdmi"))
+    options.add_argument("--version", action="version", version=version("iqm-qdmi"))
     for option, path, resource in (
-        ("include_dir", IQM_QDMI_INCLUDE_DIR, "C and C++ headers"),
-        ("cmake_dir", IQM_QDMI_CMAKE_DIR, "CMake package directory"),
-        ("lib_path", IQM_QDMI_LIBRARY_PATH, "native device library"),
-        ("catalog_path", IQM_QDMI_CATALOG_PATH, "device catalogue"),
+        ("--include_dir", IQM_QDMI_INCLUDE_DIR, "C and C++ headers"),
+        ("--cmake_dir", IQM_QDMI_CMAKE_DIR, "CMake package directory"),
+        ("--lib_path", IQM_QDMI_LIBRARY_PATH, "native device library"),
+        ("--catalog_path", IQM_QDMI_CATALOG_PATH, "device catalogue"),
     ):
-        options.add_argument(f"--{option}", dest="path", action="store_const", const=path, help=resource)
+        options.add_argument(option, dest="path", action="store_const", const=path, help=resource)
     args = parser.parse_args()
     if args.path is None:
         parser.print_help()

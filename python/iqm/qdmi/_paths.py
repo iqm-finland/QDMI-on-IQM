@@ -21,71 +21,29 @@ import sys
 from importlib.metadata import distribution
 from pathlib import Path
 
+_headers = distribution("iqm-qdmi").locate_file("iqm/qdmi/data/include/iqm_qdmi")
+IQM_QDMI_INCLUDE_DIR = Path(str(_headers)).resolve(strict=True).parent
+_DATA = IQM_QDMI_INCLUDE_DIR.parent
+_TARGET = "iqm-qdmi-device"
 
-def _require_existing_path(path: Path, *, name: str) -> Path:
-    """Return ``path`` if it exists, otherwise raise a file-not-found error.
+if sys.platform == "win32":
+    _lib_dir = _DATA / "bin"
+    _pattern = f"*{_TARGET}.dll"
+else:
+    _lib_dir = _DATA / "lib"
+    if not _lib_dir.exists():
+        _lib_dir = _DATA / "lib64"
+    _pattern = f"lib{_TARGET}*.dylib" if sys.platform == "darwin" else f"lib{_TARGET}.so*"
 
-    Raises:
-        FileNotFoundError: If ``path`` does not exist.
-    """
-    if not path.exists():
-        msg = f"{name} does not exist: {path}"
-        raise FileNotFoundError(msg)
-    return path
-
-
-dist = distribution("iqm-qdmi")
-located_include_dir = dist.locate_file("iqm/qdmi/data/include/iqm_qdmi")
-resolved_include_dir = Path(str(located_include_dir)).resolve(strict=True)
-
-IQM_QDMI_DATA = _require_existing_path(resolved_include_dir.parents[1], name="IQM_QDMI_DATA")
-
-
-def _resolve_library_dir() -> Path:
-    """Return the directory containing the packaged IQM QDMI shared library.
-
-    Raises:
-        FileNotFoundError: If the expected library directory does not exist.
-    """
-    if sys.platform == "win32":
-        library_dir = IQM_QDMI_DATA / "bin"
-        return _require_existing_path(library_dir, name="IQM_QDMI_LIBRARY_DIR")
-
-    library_dir = IQM_QDMI_DATA / "lib"
-    if library_dir.exists():
-        return library_dir
-    library_dir = IQM_QDMI_DATA / "lib64"
-    if library_dir.exists():
-        return library_dir
-    msg = (
-        f"Expected 'lib' or 'lib64' directory for IQM QDMI library on Unix-like systems, "
-        f"but neither exists: {library_dir}"
-    )
-    raise FileNotFoundError(msg)
-
-
-IQM_QDMI_LIBRARY_DIR = _require_existing_path(_resolve_library_dir(), name="IQM_QDMI_LIBRARY_DIR")
-IQM_QDMI_CATALOG_PATH = _require_existing_path(
-    IQM_QDMI_LIBRARY_DIR / "iqm-qdmi-device.qdmi.json", name="IQM_QDMI_CATALOG_PATH"
-)
+IQM_QDMI_CATALOG_PATH = (_lib_dir / f"{_TARGET}.qdmi.json").resolve(strict=True)
 IQM_QDMI_DEVICE_ID = "iqm.default"
 
-library_files = sorted(
-    (path for path in IQM_QDMI_LIBRARY_DIR.glob("*iqm-qdmi-device*") if path != IQM_QDMI_CATALOG_PATH),
-    key=lambda path: path.name,
-)
-if not library_files:
-    msg = f"No IQM QDMI library found in: {IQM_QDMI_LIBRARY_DIR}"
+_libraries = sorted(path for path in _lib_dir.glob(_pattern) if path.is_file())
+if not _libraries:
+    msg = f"No IQM QDMI library found in: {_lib_dir}"
     raise FileNotFoundError(msg)
-if len(library_files) > 1:
-    msg = (
-        f"Multiple IQM QDMI libraries found in {IQM_QDMI_LIBRARY_DIR}: {', '.join(str(path) for path in library_files)}"
-    )
+if len(_libraries) > 1:
+    msg = f"Multiple IQM QDMI libraries found in {_lib_dir}: {', '.join(map(str, _libraries))}"
     raise RuntimeError(msg)
-IQM_QDMI_LIBRARY_PATH = library_files[0]
-
-IQM_QDMI_INCLUDE_DIR = _require_existing_path(IQM_QDMI_DATA / "include", name="IQM_QDMI_INCLUDE_DIR")
-
-IQM_QDMI_CMAKE_DIR = _require_existing_path(IQM_QDMI_DATA / "share" / "cmake", name="IQM_QDMI_CMAKE_DIR")
-
-del dist, located_include_dir, resolved_include_dir
+IQM_QDMI_LIBRARY_PATH = _libraries[0]
+IQM_QDMI_CMAKE_DIR = (_DATA / "share" / "cmake").resolve(strict=True)
