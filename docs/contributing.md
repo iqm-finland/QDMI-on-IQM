@@ -275,15 +275,16 @@ Server API:
 These steps correspond to the initialization sequence described in the
 [Usage Guide](configuration.md#session-initialization-details).
 
-1. `GET_QUANTUM_COMPUTERS`: Fetches the list of available quantum computers.
-2. The appropriate quantum computer is selected based on ID, alias, or first
-   available.
-3. `GET_STATIC_QUANTUM_ARCHITECTURE`: Retrieves the static architecture (qubits,
-   connectivity).
-4. `GET_DYNAMIC_QUANTUM_ARCHITECTURE`: Fetches calibrated gates for the selected
-   calibration set, or resolves the default when none was selected.
-5. `GET_CALIBRATION_SET_QUALITY_METRICS`: Retrieves quality metrics (T1, T2,
-   fidelities) if available.
+1. `GET_QUANTUM_COMPUTERS` selects the first available computer or resolves a
+   UUID or alias. An explicit URL-safe alias skips this step.
+2. `GET_STATIC_QUANTUM_ARCHITECTURE` supplies the qubits and connectivity.
+   `GET_DYNAMIC_QUANTUM_ARCHITECTURE` supplies the calibrated gates and the
+   calibration set ID. With a direct alias, these requests can run concurrently.
+3. `GET_CALIBRATION_SET_QUALITY_METRICS` requests T1, T2 and fidelities using
+   that calibration set ID.
+
+The first payload capability query can reuse both connections for channel
+properties and the chip design when the calibrated gates support feedback.
 
 **During Job Submission and Management:**
 
