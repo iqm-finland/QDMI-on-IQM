@@ -26,6 +26,8 @@ import sys
 from importlib.metadata import distribution
 from pathlib import Path
 
+import pytest
+
 from iqm.qdmi import (
     IQM_QDMI_CATALOG_PATH,
     IQM_QDMI_CMAKE_DIR,
@@ -34,6 +36,7 @@ from iqm.qdmi import (
     IQM_QDMI_LIBRARY_PATH,
     IQM_QDMI_PREFIX,
 )
+from iqm.qdmi._paths import library_path  # ruff: ignore[import-private-name] Test foreign wheel layouts.
 
 
 def test_qdmi_device_metadata() -> None:
@@ -49,6 +52,40 @@ def test_installed_headers_and_cmake() -> None:
     assert IQM_QDMI_CMAKE_DIR.name == "cmake"
     package = IQM_QDMI_CMAKE_DIR / "iqm-qdmi-device"
     assert (package / "iqm-qdmi-device-config.cmake").is_file()
+
+
+def test_windows_library(tmp_path: Path) -> None:
+    """Ignore adjacent catalogue and symbol files when locating the DLL."""
+    directory = tmp_path / "bin"
+    directory.mkdir()
+    (directory / "iqm-qdmi-device.qdmi.json").touch()
+    (directory / "iqm-qdmi-device.pdb").touch()
+    with pytest.raises(FileNotFoundError):
+        library_path(tmp_path, "win32")
+    dll = directory / "iqm-qdmi-device.dll"
+    dll.touch()
+    assert library_path(tmp_path, "win32") == dll
+
+
+def test_lib64_fallback(tmp_path: Path) -> None:
+    """Use lib64 only when lib is absent."""
+    library = tmp_path / "lib64" / "libiqm-qdmi-device.so"
+    library.parent.mkdir()
+    library.touch()
+    assert library_path(tmp_path, "linux") == library
+    (tmp_path / "lib").mkdir()
+    with pytest.raises(FileNotFoundError):
+        library_path(tmp_path, "linux")
+
+
+def test_ambiguous_libraries(tmp_path: Path) -> None:
+    """Reject multiple IQM libraries instead of selecting one by directory order."""
+    directory = tmp_path / "lib"
+    directory.mkdir()
+    (directory / "libiqm-qdmi-device.dylib").touch()
+    (directory / "libiqm-qdmi-device.1.dylib").touch()
+    with pytest.raises(RuntimeError, match="Multiple IQM QDMI libraries"):
+        library_path(tmp_path, "darwin")
 
 
 def test_installed_library_loads() -> None:

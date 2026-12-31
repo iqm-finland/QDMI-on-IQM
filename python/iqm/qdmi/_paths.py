@@ -21,29 +21,42 @@ import sys
 from importlib.metadata import distribution
 from pathlib import Path
 
+_TARGET = "iqm-qdmi-device"
+
+
+def library_path(data: Path, platform: str) -> Path:
+    """Find the device library in the first installed platform directory.
+
+    Returns:
+        The unique IQM library path.
+
+    Raises:
+        FileNotFoundError: The directory contains no matching library.
+        RuntimeError: More than one IQM library matches.
+    """
+    if platform == "win32":
+        directory = data / "bin"
+        pattern = f"*{_TARGET}.dll"
+    else:
+        directory = data / "lib"
+        if not directory.exists():
+            directory = data / "lib64"
+        pattern = f"lib{_TARGET}*.dylib" if platform == "darwin" else f"lib{_TARGET}.so*"
+
+    libraries = sorted(path for path in directory.glob(pattern) if path.is_file())
+    if not libraries:
+        msg = f"No IQM QDMI library found in: {directory}"
+        raise FileNotFoundError(msg)
+    if len(libraries) > 1:
+        msg = f"Multiple IQM QDMI libraries found in {directory}: {', '.join(map(str, libraries))}"
+        raise RuntimeError(msg)
+    return libraries[0]
+
+
 _headers = distribution("iqm-qdmi").locate_file("iqm/qdmi/data/include/iqm_qdmi")
 IQM_QDMI_INCLUDE_DIR = Path(str(_headers)).resolve(strict=True).parent
 _DATA = IQM_QDMI_INCLUDE_DIR.parent
-_TARGET = "iqm-qdmi-device"
-
-if sys.platform == "win32":
-    _lib_dir = _DATA / "bin"
-    _pattern = f"*{_TARGET}.dll"
-else:
-    _lib_dir = _DATA / "lib"
-    if not _lib_dir.exists():
-        _lib_dir = _DATA / "lib64"
-    _pattern = f"lib{_TARGET}*.dylib" if sys.platform == "darwin" else f"lib{_TARGET}.so*"
-
-IQM_QDMI_CATALOG_PATH = (_lib_dir / f"{_TARGET}.qdmi.json").resolve(strict=True)
 IQM_QDMI_DEVICE_ID = "iqm.default"
-
-_libraries = sorted(path for path in _lib_dir.glob(_pattern) if path.is_file())
-if not _libraries:
-    msg = f"No IQM QDMI library found in: {_lib_dir}"
-    raise FileNotFoundError(msg)
-if len(_libraries) > 1:
-    msg = f"Multiple IQM QDMI libraries found in {_lib_dir}: {', '.join(map(str, _libraries))}"
-    raise RuntimeError(msg)
-IQM_QDMI_LIBRARY_PATH = _libraries[0]
+IQM_QDMI_LIBRARY_PATH = library_path(_DATA, sys.platform)
+IQM_QDMI_CATALOG_PATH = IQM_QDMI_LIBRARY_PATH.with_name(f"{_TARGET}.qdmi.json").resolve(strict=True)
 IQM_QDMI_CMAKE_DIR = (_DATA / "share" / "cmake").resolve(strict=True)
