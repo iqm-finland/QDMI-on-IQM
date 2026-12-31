@@ -513,6 +513,31 @@ protected:
     http_stub.queue_get(200, get_calibration_set_quality_metrics_response);
   }
 
+  // Static discovery runs independently of the scripted dynamic and metrics
+  // requests.
+  void serve_alias() {
+    auto &get = iqm::http::internal::Get_hooks().get;
+    get = [this, scripted = get](const cpr::Url &url, const auto &...args) {
+      if (!url.str().ends_with("/static-quantum-architectures")) {
+        return scripted(url, args...);
+      }
+      cpr::Response response;
+      response.url = url;
+      response.status_code =
+          url.str().ends_with("/other/artifacts/static-quantum-architectures")
+              ? 200
+              : 404;
+      response.text = get_static_quantum_architectures_response;
+      return response;
+    };
+  }
+
+  void queue_alias_initialization() {
+    serve_alias();
+    http_stub.queue_get(200, get_dynamic_quantum_architectures_response);
+    http_stub.queue_get(200, get_calibration_set_quality_metrics_response);
+  }
+
   static constexpr auto PRX_CZ_MEASURE_QB1 = std::to_array(R"(
     {
       "name": "test_circuit",
@@ -629,9 +654,12 @@ TEST_F(DeviceIntegrationMockTest, RemovedSelectorsDoNotOverrideFirstBackend) {
 
 TEST_F(DeviceIntegrationMockTest, SessionSelectsBackendFromEnvironment) {
   ASSERT_EQ(Set_env_var_raw("IQM_QUANTUM_COMPUTER", "other"), 0);
-  queue_successful_initialization();
+  queue_alias_initialization();
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
   EXPECT_EQ(QDMIClient{session}.get_name(), "other");
+  ASSERT_EQ(http_stub.get_urls().size(), 2U);
+  EXPECT_TRUE(http_stub.get_urls().front().ends_with(
+      "/other/default/dynamic-quantum-architecture"));
 }
 
 TEST_F(DeviceIntegrationMockTest, ExplicitBackendOverridesEnvironment) {
@@ -640,9 +668,43 @@ TEST_F(DeviceIntegrationMockTest, ExplicitBackendOverridesEnvironment) {
                 session, QDMI_DEVICE_SESSION_PARAMETER_BACKEND, sizeof("other"),
                 "other"),
             QDMI_SUCCESS);
-  queue_successful_initialization();
+  queue_alias_initialization();
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
   EXPECT_EQ(QDMIClient{session}.get_name(), "other");
+  http_stub.queue_get(200, R"({"queue_length": 7})");
+  size_t count = 0;
+  ASSERT_EQ(IQM_QDMI_device_session_query_device_property(
+                session, QDMI_DEVICE_PROPERTY_QUEUELENGTH, sizeof(count),
+                &count, nullptr),
+            QDMI_SUCCESS);
+  EXPECT_EQ(count, 7U);
+  EXPECT_TRUE(
+      http_stub.get_urls().back().ends_with("/other/queue-availability"));
+}
+
+TEST_F(DeviceIntegrationMockTest, LegacyAvailabilityResolvesIdOnce) {
+  ASSERT_EQ(Set_env_var_raw("IQM_QUANTUM_COMPUTER", "other"), 0);
+  queue_alias_initialization();
+  ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
+
+  http_stub.queue_get(404);
+  http_stub.queue_get(200, list_quantum_computers_response);
+  http_stub.queue_get(200, R"({"healthy":true})");
+  http_stub.queue_get(200, R"({"queue_length":0,"available":[{}]})");
+  QDMI_Device_Status status{};
+  ASSERT_EQ(IQM_QDMI_device_session_query_device_property(
+                session, QDMI_DEVICE_PROPERTY_STATUS, sizeof(status), &status,
+                nullptr),
+            QDMI_SUCCESS);
+  EXPECT_EQ(status, QDMI_DEVICE_STATUS_IDLE);
+  const auto &urls = http_stub.get_urls();
+  ASSERT_EQ(urls.size(), 6U);
+  EXPECT_TRUE(urls[2].ends_with("/other/health"));
+  EXPECT_TRUE(urls[3].ends_with("/quantum-computers"));
+  EXPECT_TRUE(
+      urls[4].ends_with("/01966208-f3ec-73b7-890d-100000000001/health"));
+  EXPECT_TRUE(urls[5].ends_with(
+      "/01966208-f3ec-73b7-890d-100000000001/queue-availability"));
 }
 
 TEST_F(DeviceIntegrationMockTest, UnknownBackendDoesNotFallBack) {
@@ -651,9 +713,9 @@ TEST_F(DeviceIntegrationMockTest, UnknownBackendDoesNotFallBack) {
                 session, QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
                 sizeof("missing"), "missing"),
             QDMI_SUCCESS);
-  queue_successful_initialization();
+  serve_alias();
+  http_stub.queue_get(404);
   EXPECT_EQ(IQM_QDMI_device_session_init(session), QDMI_ERROR_FATAL);
-  EXPECT_EQ(http_stub.get_urls().size(), 1);
 }
 
 TEST_F(DeviceIntegrationMockTest,
@@ -2785,8 +2847,8 @@ TEST_F(DeviceIntegrationMockTest,
   http_stub.queue_get(200, qc_list_without_identifiers);
   EXPECT_EQ(IQM_QDMI_device_session_init(session), QDMI_ERROR_FATAL);
 
-  // Selection by alias.
-  const std::string alias = "default";
+  // An alias that cannot be inserted into a URL path requires discovery.
+  const std::string alias = "untrusted/path";
   ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
                 session, QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
                 alias.size() + 1, alias.c_str()),
