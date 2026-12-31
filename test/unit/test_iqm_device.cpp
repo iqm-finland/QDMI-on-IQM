@@ -2023,7 +2023,8 @@ class TracedJobRun : public DeviceJobMockTest {
     ASSERT_EQ(IQM_QDMI_device_job_submit(job), QDMI_SUCCESS);
     auto events = read_events();
     EXPECT_EQ(std::ranges::count(events, "accepted"), 1);
-    EXPECT_EQ(std::ranges::count(events, "http_transfer"), 6);
+    // Discovery, two architectures, calibration metrics and submission.
+    EXPECT_EQ(std::ranges::count(events, "http_transfer"), 5);
     EXPECT_EQ(std::ranges::count(events, "fetch_architectures"), 1);
     // The flush follows the outermost span of the call.
     ASSERT_FALSE(events.empty());
