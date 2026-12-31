@@ -1,159 +1,89 @@
-# QDMI-on-IQM
+# QDMI-on-IQM Agent Guide
 
-## C++
+Follow the [contribution guide](docs/contributing.md). Use
+[development and testing](docs/development.md) for build and test commands and
+[capabilities](docs/capabilities.md) for the supported device behavior.
 
-- Configure: `cmake --preset release`
-- Build: `cmake --build --preset release`
-- Run offline tests: `ctest --preset release`
-- Run a single unit test binary: `./build/release/test/unit/unit_tests`
-- Check installation with `cmake -P test/install.cmake`.
-- Run live tests only when explicitly intended:
-  `ctest --test-dir build/release -L live --output-on-failure`
-- For debug builds, replace the `release` preset with `debug`.
+## Scope and design
 
-Integration tests under `test/integration/` require access to an IQM backend.
-Set the required `IQM_*` environment variables and run them only when live IQM
-access is explicitly intended.
+- Inspect the working tree and preserve unrelated changes. Keep reviews and
+  audits read-only unless changes are requested. Complete authorized work
+  through validation. If blocked, finish independent checks and report the gap.
+- Trace a real caller through the QDMI API, IQM request and response, and result
+  retrieval. Preserve released contracts and deliberate limits. Check whether a
+  constraint comes only from a fixture or an unreleased design.
+- Prevent unnecessary work at its source before adding a check, adapter or
+  cache. Prefer existing C++20 and MQT Core facilities. Check that native and
+  Python consumers can still use the device independently.
+- After a substantial change, revisit the largest remaining cost or complexity.
+  Test the strongest simpler alternative with a real caller. Continue within
+  scope while a feasible check could materially change the decision.
 
-## Python
+## IQM contracts
 
-- Run a single supported Python version during development:
-  `uvx nox -s tests-3.14`
-- Run the full supported-version matrix: `uvx nox -s tests`
-- Run minimum-dependency tests: `uvx nox -s minimums-3.14`
-- Run end-to-end examples on the simulator:
-  `uvx nox -s examples -- --backend sim`
-- Run a targeted test: `uvx nox -s tests-3.14 -- -k <test-expression>`
+- Preserve the QDMI C ABI, `IQM_` prefix and installed
+  [device IDs](docs/device_catalog.md). Never let C++ exceptions cross the C
+  boundary. Check handles, buffer sizes, size queries, status codes and resource
+  lifetimes.
+- In `src/iqm_device.cpp`, distinguish the session's calibration snapshot from
+  the calibration IQM reports for a job. A retrieved job may have used a
+  different calibration. Keep calibration jobs separate from circuit submission.
+- Preserve the [batch contract](docs/usage.md#submitting-jobs). Programs share a
+  format, shot count, calibration and job status. Return results by input index.
+  For IQM JSON, the first measured bit goes on the right, regardless of site
+  names. Reopening a job must not submit it again. Freeing a handle does not
+  cancel remote work.
+- Keep provider-specific adapters in `python/iqm/qdmi/`. Check installed
+  discovery without optional frameworks. Keep shared QDMI behavior in MQT Core.
+- Follow `.clang-format` and `.clang-tidy`. Use `///` for Doxygen at
+  declarations, `//` for implementation comments and Google-style Python
+  docstrings. Fix Ruff and ty findings at the source. Explain narrow exceptions.
 
-The examples session defaults to local simulation. Live checks require an
-explicit invocation, valid credentials, and an appropriate target.
+## Offline validation
 
-## Documentation
+- Add or update tests for every code change. Extend an existing test first. Use
+  local HTTP stubs in `test/unit/` and check Python behavior in `test/python/`.
+  Derive expected results independently. Before removing a test, verify that the
+  remaining assertions catch its regression.
+- Run `cmake --preset release`, `cmake --build --preset release` and
+  `ctest --preset release`. Use `-R DeviceConformance` for shared QDMI checks
+  and `cmake -P test/install.cmake` for relocation and a standalone C consumer.
+- Choose a Python session with `uvx nox --list`. Start with
+  `uvx nox -s tests-3.14 -- -k <expression>`. Use `uvx nox -s tests minimums`
+  for the matrix. Before opening or updating a PR, run the local examples with
+  `uvx nox -s examples -- --backend sim`.
+- For performance claims, compare end-to-end cost and output quality on the
+  original workload, an independent case and one that could regress. Include the
+  baseline and variation. Keep experiments outside the repository.
+- Run `uvx nox -s lint` after each batch of changes. For C++ changes, match the
+  [Clang checks](.github/workflows/CI.yml). Inspect the final diff and status,
+  rerun affected checks after edits and distinguish local, hosted and live
+  results.
 
-- Sources: `docs/`
-- Build documentation: `uvx nox -s docs`
-- Check links: `uvx nox -s docs -- -b linkcheck`
-- Generated HTML: `docs/_build/html/`
+## Live access
 
-## Tech Stack
+IQM mocks on Resonance use a live service. Run `test/integration/`, tests with
+the `live` CTest label, `uvx nox -s live-tests`, live examples and Slurm
+workflows only when the task explicitly requires them. Check authorization for
+the specific backend and operation. Mock access does not authorize hardware or
+calibration jobs. Never expose, print, store or commit tokens or token-file
+contents.
 
-### General
+## Documentation and contributions
 
-- `prek` for pre-commit hooks
-- `uv` for Python dependency and environment management
-- `nox` for test, lint, examples, and documentation automation
-
-### C++
-
-- C++20
-- CMake 3.28+
-- `FetchContent` for dependency management in `cmake/ExternalDependencies.cmake`
-- GoogleTest for tests in `test/unit/` and `test/integration/`
-- `clang-format` and `clang-tidy` configured by `.clang-format` and
-  `.clang-tidy`
-
-### Python
-
-- Python 3.11+
-- `scikit-build-core` as the build backend
-- `pytest` for tests in `test/python/`
-- `ruff` for formatting and linting
-- `ty` for type checking
-
-### Documentation
-
-- Sphinx and MyST
-- Furo theme
-- Doxygen for C/C++ API documentation
-- AutoAPI for Python API documentation
-
-## Development Guidelines
-
-### General
-
-- MUST read and follow `docs/contributing.md`.
-- MUST run `uvx nox -s lint` after every batch of changes. This runs the full
-  `prek` hook set from `.pre-commit-config.yaml`, including formatting, linting,
-  spelling, license-header, metadata, lockfile, and type checks.
-- MUST add or update tests for every code change, including regression tests for
-  bug fixes.
-- MUST keep changes focused and avoid unrelated refactors or formatting.
-- DO NOT leak conversation, prompt, or iteration history into code comments,
-  pull request descriptions, or other maintainer-facing prose. Write for readers
-  who have not seen the conversation.
-- PREFER comments that explain the current behavior and rationale. Avoid
-  past-facing wording such as "preserve the existing behavior"; explain the
-  actual backwards-compatibility constraint instead.
-- MUST follow existing patterns in neighboring source and test files.
-- MUST document new user-facing behavior and update `CHANGELOG.md` for
-  noteworthy user-facing changes.
-- MUST format changelog entries with the pull request reference and every
-  contributing author, for example `([#123]) ([**@username**])`, and define the
-  corresponding links at the bottom of `CHANGELOG.md`. Omit the trailing period
-  after the contributor links.
-- MUST keep each changelog entry focused on one user-visible change. Split
-  independent changes even when they share a pull request.
-- Fold follow-ups into an existing `[Unreleased]` entry only when they describe
-  the same change; retain the relevant PR links and author credits.
-- MUST update `docs/examples.md` when changing an example.
-- MUST preserve the existing license header and SPDX identifier appropriate to
-  the file's component.
-- MUST include a commit footer attribution in the form
-  `Assisted-by: [Model Name] via [Tool Name]` if AI tools are used to prepare a
-  commit. For example: `Assisted-by: gpt-5.6-sol via Codex CLI`.
-- NEVER expose, print, store, or commit IQM tokens or token-file contents.
-- NEVER run live IQM, Resonance, or Slurm integration workflows unless the task
-  explicitly requires them.
-- PREFER targeted tests during development before running broader checks.
-
-### GitHub Pull Requests
-
-- Agents MAY create, submit, and edit pull requests and MAY comment on pull
-  requests when doing so is part of the requested task.
-
-- When the repository provides a GitHub pull request template, agents MUST use
-  and follow that template when creating or editing a pull request.
-
-- Every agent-authored or agent-edited text submitted to a pull request MUST
-  begin with the following disclaimer:
-
-  `🤖 *AI text below* 🤖`
-
-- This requirement applies to pull request descriptions, review bodies, inline
-  review comments, issue-style comments, replies, and other agent-produced text
-  bodies. Pull request titles are exempt and MUST NOT include the disclaimer.
-
-- Put the disclaimer on the first line of every applicable text body.
-
-- When editing existing human-authored text, preserve the original content and
-  add the disclaimer at the very beginning of the edited field.
-
-- The disclaimer MUST be visible in the submitted text; do not hide it in an
-  HTML comment, metadata field, attachment, or linked document.
-
-### C++
-
-- MUST use Doxygen-style comments for public APIs and new documented code.
-- MUST follow the LLVM-based style configured in `.clang-format` and the naming
-  conventions in `.clang-tidy`.
-- MUST add unit tests under `test/unit/` when behavior can be tested without a
-  live backend.
-- PREFER C++20 standard-library features over custom implementations.
-- PREFER hermetic HTTP stubs and fixtures over network-dependent tests.
-
-### Python
-
-- MUST use Google-style docstrings.
-- MUST add tests under `test/python/` for Python behavior.
-- PREFER running one Python version locally before the full version matrix.
-- PREFER fixing `ruff` and `ty` findings over adding suppression comments;
-  document suppressions that are genuinely necessary.
-
-## Self-Review Checklist
-
-- Did `uvx nox -s lint` pass without errors?
-- Are all behavior changes covered by automated tests?
-- Did the relevant C++ unit or Python tests pass?
-- Were documentation and `CHANGELOG.md` updated where appropriate?
-- Were example documentation and component-specific license headers preserved?
-- Were live integration tests avoided, or explicitly authorized and reported?
+- Explain the current behavior and rationale without prompts or review history.
+  Update [examples](docs/examples.md) with example changes. Build with
+  `uvx nox --non-interactive -s docs`. Mark cells that need credentials or Slurm
+  with `:tags: [skip-execution]`.
+- Document user-facing changes. In `CHANGELOG.md`, give each noteworthy change
+  its own entry. Fold related follow-ups into that entry, retaining all PR and
+  author links. End with `([#123]) ([**@username**])` without a period and
+  define links at the bottom.
+- Preserve component-specific license headers, SPDX identifiers and human
+  credit. For AI-assisted commits, include
+  `Assisted-by: [Model Name] via [Tool Name]`. Never credit AI as a co-author.
+- Push or change GitHub content only within explicit authorization. Use the PR
+  template when present. Start every agent-authored or agent-edited public body
+  with `🤖 *AI text below* 🤖` on its first line, including reviews, comments
+  and replies. Keep the disclosure out of titles. Preserve human-authored text.
+  Describe AI assistance in the PR. Never attest to human review.
