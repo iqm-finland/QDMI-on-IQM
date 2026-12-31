@@ -36,7 +36,7 @@ extern "C" {
  * QDMI_PROGRAM_FORMAT_IQMJSON containing the IQM Server calibration
  * configuration as a JSON string with exactly one trailing NUL byte.
  * The program format, shot count, and circuit-specific parameters are ignored.
- * Calibration support is checked during session initialization.
+ * The first call checks calibration support and caches it for the session.
  *
  * On success, use the normal QDMI job check, wait, cancel, and free functions.
  * IQM_QDMI_JOB_RESULT_CALIBRATION_SET_ID returns the new calibration set ID.

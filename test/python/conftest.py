@@ -80,7 +80,6 @@ def offline_service(
         "/api/v1/quantum-computers/default/artifacts/static-quantum-architectures": metadata[1],
         f"/api/v1/calibration-sets/default/{selection}/dynamic-quantum-architecture": metadata[2],
         f"/api/v1/calibration-sets/default/{calibration}/metrics": metadata[3],
-        "/cocos/health": metadata[4],
     }
 
     if variant == "missing_measure":

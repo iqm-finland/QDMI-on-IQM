@@ -275,20 +275,22 @@ Server API:
 These steps correspond to the initialization sequence described in the
 [Usage Guide](configuration.md#session-initialization-details).
 
-1. `GET_QUANTUM_COMPUTERS`: Fetches the list of available quantum computers.
-2. The appropriate quantum computer is selected based on ID, alias, or first
-   available.
-3. `GET_STATIC_QUANTUM_ARCHITECTURE`: Retrieves the static architecture (qubits,
-   connectivity).
-4. `GET_DYNAMIC_QUANTUM_ARCHITECTURE`: Fetches calibrated gates for the selected
-   calibration set, or resolves the default when none was selected.
-5. `GET_CALIBRATION_SET_QUALITY_METRICS`: Retrieves quality metrics (T1, T2,
-   fidelities) if available.
-6. `COCOS_HEALTH`: Checks whether calibration jobs are supported.
+1. `GET_QUANTUM_COMPUTERS` selects the first available computer or resolves a
+   UUID or alias. An explicit URL-safe alias skips this step.
+2. `GET_STATIC_QUANTUM_ARCHITECTURE` supplies the qubits and connectivity.
+   `GET_DYNAMIC_QUANTUM_ARCHITECTURE` supplies the calibrated gates and the
+   calibration set ID. With a direct alias, these requests can run concurrently.
+3. `GET_CALIBRATION_SET_QUALITY_METRICS` requests T1, T2 and fidelities using
+   that calibration set ID.
+
+The first payload capability query can reuse both connections for channel
+properties and the chip design when the calibrated gates support feedback.
 
 **During Job Submission and Management:**
 
 - `SUBMIT_CIRCUIT_JOB`: Called by `IQM_QDMI_device_job_submit`.
+- `COCOS_HEALTH`: Checks support on the first calibration submission per
+  session.
 - `SUBMIT_CALIBRATION_JOB`: Called by the IQM extension
   `IQM_QDMI_device_job_submit_calibration`.
 - `GET_JOB_STATUS` or `GET_CALIBRATION_JOB_STATUS`: Polled when
@@ -324,9 +326,8 @@ quantum computer alias, calibration set ID, and job ID.
 
 - If an API call fails, the HTTP client returns an appropriate QDMI status code.
 - Error messages are logged using the logging system.
-- For calibration job endpoints, if the server doesn't support them (e.g.,
-  `COCOS_HEALTH` check fails), the `supports_calibration_jobs_` flag is set to
-  false, and calibration job submissions will return `QDMI_ERROR_NOTSUPPORTED`.
+- If the optional `COCOS_HEALTH` request fails, calibration submissions return
+  `QDMI_ERROR_NOTSUPPORTED` for the rest of the session.
 
 ### API Response Expectations
 

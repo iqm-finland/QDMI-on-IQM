@@ -122,15 +122,18 @@ Include `<iqm-qdmi-device/constants.h>` for IQM-specific names.
 
 ## Session initialization details
 
-When you initialize a session, the device authenticates and looks up the
-selected computer by UUID, then by alias. If you did not select one, it uses the
-first available computer. Architecture and job requests use the alias.
-Availability queries use the UUID.
+When you specify a URL-safe alias such as `emerald:mock`, the device requests
+the static and calibrated architectures directly and can fetch them in parallel.
+For a UUID or an alias requiring URL escaping, the device looks up the computer
+in the server catalogue. With no selection, it uses the first entry.
+
+Availability queries use the selected alias or the UUID obtained during
+discovery. If the server requires a UUID, the device looks it up once and
+retries the query.
 
 The session caches the static architecture and the calibrated gates for the
 requested or default calibration set. Jobs use that set's ID. When available,
-the device also fetches T1 and T2 times and gate fidelities. A COCOS health
-check determines whether you can submit calibration jobs.
+the device also fetches T1 and T2 times and gate fidelities.
 
 For the REST API endpoints called during each of these steps, see
 [IQM API Usage in QDMI Device Implementation](contributing.md#iqm-api-usage-in-qdmi-device-implementation)

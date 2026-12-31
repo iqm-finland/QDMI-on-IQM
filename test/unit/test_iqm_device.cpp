@@ -555,19 +555,6 @@ protected:
         ]
       }
     )";
-  const std::string cocos_health_response = R"({
-      "services": [
-        {
-          "name": "CoCoS",
-          "status": "alive"
-        },
-        {
-          "name": "Station Control",
-          "status": "alive"
-        }
-      ],
-      "warnings": []
-    })";
 
   void SetUp() override {
     ASSERT_EQ(IQM_QDMI_device_initialize(), QDMI_SUCCESS);
@@ -589,15 +576,30 @@ protected:
   /**
    * @brief Queue the sequence of GET responses that a successful session
    * initialization requires: the quantum-computer listing, the static and
-   * dynamic quantum architectures, the calibration set quality metrics, and
-   * the optional CoCoS health probe.
+   * dynamic quantum architectures, and the calibration set quality metrics.
    */
   void queue_successful_initialization() {
     http_stub.queue_get(200, list_quantum_computers_response);
     http_stub.queue_get(200, get_static_quantum_architectures_response);
     http_stub.queue_get(200, get_dynamic_quantum_architectures_response);
     http_stub.queue_get(200, get_calibration_set_quality_metrics_response);
-    http_stub.queue_get(200, cocos_health_response);
+  }
+
+  // Serve static discovery separately from the sequential response queue.
+  void queue_alias_initialization(int status = 200) {
+    auto &get = iqm::http::internal::Get_hooks().get;
+    get = [this, status, scripted = get](const cpr::Url &url,
+                                         const auto &...args) {
+      if (!url.str().ends_with("/static-quantum-architectures")) {
+        return scripted(url, args...);
+      }
+      cpr::Response response;
+      response.status_code = status;
+      response.text = get_static_quantum_architectures_response;
+      return response;
+    };
+    http_stub.queue_get(status, get_dynamic_quantum_architectures_response);
+    http_stub.queue_get(status, get_calibration_set_quality_metrics_response);
   }
 
   static constexpr auto PRX_CZ_MEASURE_QB1 = std::to_array(R"(
@@ -716,9 +718,12 @@ TEST_F(DeviceIntegrationMockTest, RemovedSelectorsDoNotOverrideFirstBackend) {
 
 TEST_F(DeviceIntegrationMockTest, SessionSelectsBackendFromEnvironment) {
   ASSERT_EQ(Set_env_var_raw("IQM_QUANTUM_COMPUTER", "other"), 0);
-  queue_successful_initialization();
+  queue_alias_initialization();
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
   EXPECT_EQ(QDMIClient{session}.get_name(), "other");
+  ASSERT_EQ(http_stub.get_urls().size(), 2U);
+  EXPECT_TRUE(http_stub.get_urls().front().ends_with(
+      "/other/default/dynamic-quantum-architecture"));
 }
 
 TEST_F(DeviceIntegrationMockTest, ExplicitBackendOverridesEnvironment) {
@@ -727,9 +732,42 @@ TEST_F(DeviceIntegrationMockTest, ExplicitBackendOverridesEnvironment) {
                 session, QDMI_DEVICE_SESSION_PARAMETER_BACKEND, sizeof("other"),
                 "other"),
             QDMI_SUCCESS);
-  queue_successful_initialization();
+  queue_alias_initialization();
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
   EXPECT_EQ(QDMIClient{session}.get_name(), "other");
+  http_stub.queue_get(200, R"({"queue_length": 7})");
+  size_t count = 0;
+  ASSERT_EQ(IQM_QDMI_device_session_query_device_property(
+                session, QDMI_DEVICE_PROPERTY_QUEUELENGTH, sizeof(count),
+                &count, nullptr),
+            QDMI_SUCCESS);
+  EXPECT_EQ(count, 7U);
+  EXPECT_TRUE(
+      http_stub.get_urls().back().ends_with("/other/queue-availability"));
+}
+
+TEST_F(DeviceIntegrationMockTest, LegacyAvailabilityResolvesIdOnce) {
+  ASSERT_EQ(Set_env_var_raw("IQM_QUANTUM_COMPUTER", "other"), 0);
+  queue_alias_initialization();
+  ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
+
+  http_stub.queue_get(404);
+  http_stub.queue_get(200, list_quantum_computers_response);
+  http_stub.queue_get(200, R"({"healthy":true})");
+  http_stub.queue_get(200, R"({"queue_length":0,"available":[{}]})");
+  QDMI_Device_Status status{};
+  ASSERT_EQ(IQM_QDMI_device_session_query_device_property(
+                session, QDMI_DEVICE_PROPERTY_STATUS, sizeof(status), &status,
+                nullptr),
+            QDMI_SUCCESS);
+  EXPECT_EQ(status, QDMI_DEVICE_STATUS_IDLE);
+  const auto &urls = http_stub.get_urls();
+  ASSERT_EQ(urls.size(), 6U);
+  EXPECT_TRUE(urls[2].ends_with("/other/health"));
+  EXPECT_TRUE(
+      urls[4].ends_with("/01966208-f3ec-73b7-890d-100000000001/health"));
+  EXPECT_TRUE(urls[5].ends_with(
+      "/01966208-f3ec-73b7-890d-100000000001/queue-availability"));
 }
 
 TEST_F(DeviceIntegrationMockTest, UnknownBackendDoesNotFallBack) {
@@ -738,9 +776,8 @@ TEST_F(DeviceIntegrationMockTest, UnknownBackendDoesNotFallBack) {
                 session, QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
                 sizeof("missing"), "missing"),
             QDMI_SUCCESS);
-  queue_successful_initialization();
+  queue_alias_initialization(404);
   EXPECT_EQ(IQM_QDMI_device_session_init(session), QDMI_ERROR_FATAL);
-  EXPECT_EQ(http_stub.get_urls().size(), 1);
 }
 
 TEST_F(DeviceIntegrationMockTest,
@@ -772,7 +809,7 @@ TEST_F(DeviceIntegrationMockTest,
   EXPECT_EQ(queue_length, 0U);
 
   const auto &connection_pools = http_stub.get_connection_pools();
-  ASSERT_EQ(connection_pools.size(), 6U);
+  ASSERT_EQ(connection_pools.size(), 5U);
   EXPECT_TRUE(std::ranges::all_of(connection_pools, [&](const auto *pool) {
     return pool == connection_pools.front();
   }));
@@ -1043,7 +1080,6 @@ TEST_F(DeviceIntegrationMockTest, QubitCountExcludesComputationalResonators) {
       }
     })");
   http_stub.queue_get(200, R"({"observations": []})");
-  http_stub.queue_get(200, cocos_health_response);
 
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
 
@@ -1929,7 +1965,7 @@ class TracedJobRun : public DeviceJobMockTest {
     auto events = read_events();
     EXPECT_EQ(std::ranges::count(events, "accepted"), 1);
     EXPECT_EQ(std::ranges::count(events, "http_transfer"), 6);
-    EXPECT_EQ(std::ranges::count(events, "fetch_calibrated_gates"), 1);
+    EXPECT_EQ(std::ranges::count(events, "fetch_architectures"), 1);
     // The flush follows the outermost span of the call.
     ASSERT_FALSE(events.empty());
     EXPECT_EQ(events.back(), "job_submit");
@@ -2737,6 +2773,7 @@ constexpr auto TEST_CALIBRATION_CONFIG = R"(
 
 TEST_F(DeviceJobMockTest,
        CalibrationSubmissionQueuePositionDoesNotSkipTheRefresh) {
+  http_stub.queue_get(200);
   // The calibration path reads the submission response the same way the circuit
   // path does, so the position it reports must not stand in for the refresh
   // there either.
@@ -2761,6 +2798,7 @@ TEST_F(DeviceJobMockTest,
 }
 
 TEST_F(DeviceJobMockTest, CancelCalibration) {
+  http_stub.queue_get(200);
   ASSERT_EQ(Set_program(job, strlen(TEST_CALIBRATION_CONFIG) + 1,
                         TEST_CALIBRATION_CONFIG),
             QDMI_SUCCESS);
@@ -2774,6 +2812,7 @@ TEST_F(DeviceJobMockTest, CancelCalibration) {
 }
 
 TEST_F(DeviceJobMockTest, FullLifecycleCalibration) {
+  http_stub.queue_get(200);
   EXPECT_EQ(IQM_QDMI_device_job_submit_calibration(nullptr),
             QDMI_ERROR_INVALIDARGUMENT);
   EXPECT_EQ(IQM_QDMI_device_job_submit_calibration(job),
@@ -2880,7 +2919,7 @@ TEST_F(DeviceIntegrationMockTest,
   queue_successful_initialization();
 
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
-  EXPECT_EQ(http_stub.get_timeouts().size(), 5U);
+  EXPECT_EQ(http_stub.get_timeouts().size(), 4U);
   EXPECT_TRUE(
       std::ranges::all_of(http_stub.get_timeouts(), [](const auto timeout) {
         return timeout == std::chrono::milliseconds{1'234};
@@ -2906,54 +2945,6 @@ TEST_F(DeviceIntegrationMockTest, HTTPAuthenticationFailure) {
   http_stub.queue_get(401);
 
   EXPECT_EQ(IQM_QDMI_device_session_init(session), QDMI_ERROR_PERMISSIONDENIED);
-}
-
-TEST_F(DeviceIntegrationMockTest,
-       MissingCocosHealthEndpointDisablesCalibrationJobs) {
-  struct Logger_guard {
-    iqm::Logger *logger;
-    iqm::LOG_LEVEL original_level;
-
-    Logger_guard(iqm::Logger *logger_in, const iqm::LOG_LEVEL level)
-        : logger(logger_in), original_level(level) {}
-
-    Logger_guard(const Logger_guard &) = delete;
-    Logger_guard &operator=(const Logger_guard &) = delete;
-    Logger_guard(Logger_guard &&) = delete;
-    Logger_guard &operator=(Logger_guard &&) = delete;
-
-    ~Logger_guard() {
-      logger->set_output(std::cerr);
-      logger->set_level(original_level);
-    }
-  };
-
-  std::stringstream log_stream{};
-  auto &logger = iqm::Logger::get_instance();
-  const Logger_guard logger_guard{&logger, logger.get_level()};
-  logger.set_level(iqm::LOG_LEVEL::DEBUG);
-  logger.set_output(log_stream);
-
-  http_stub.queue_get(200, list_quantum_computers_response);
-  http_stub.queue_get(200, get_static_quantum_architectures_response);
-  http_stub.queue_get(200, get_dynamic_quantum_architectures_response);
-  http_stub.queue_get(200, get_calibration_set_quality_metrics_response);
-  // Optional CoCoS health probe: 404 means calibration jobs are unsupported.
-  http_stub.queue_get(404);
-
-  ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
-
-  IQM_QDMI_Device_Job job = nullptr;
-  ASSERT_EQ(IQM_QDMI_device_session_create_device_job(session, &job),
-            QDMI_SUCCESS);
-
-  EXPECT_EQ(IQM_QDMI_device_job_submit_calibration(job),
-            QDMI_ERROR_NOTSUPPORTED);
-
-  const auto logs = log_stream.str();
-  EXPECT_EQ(logs.find("ERROR"), std::string::npos);
-
-  IQM_QDMI_device_job_free(job);
 }
 
 TEST_F(DeviceIntegrationMockTest, MalformedJSONResponse) {
@@ -3025,8 +3016,8 @@ TEST_F(DeviceIntegrationMockTest,
   http_stub.queue_get(200, qc_list_without_identifiers);
   EXPECT_EQ(IQM_QDMI_device_session_init(session), QDMI_ERROR_FATAL);
 
-  // Selection by alias.
-  const std::string alias = "default";
+  // An alias that cannot be inserted into a URL path requires discovery.
+  const std::string alias = "untrusted/path";
   ASSERT_EQ(IQM_QDMI_device_session_set_parameter(
                 session, QDMI_DEVICE_SESSION_PARAMETER_BACKEND,
                 alias.size() + 1, alias.c_str()),
@@ -3132,7 +3123,6 @@ TEST_F(DeviceIntegrationMockTest, QualityMetricObservationsMayOmitInvalidFlag) {
   http_stub.queue_get(
       200,
       R"({"observations":[{"dut_field":"characterization.model.QB1.t1_time","value":0.00002}]})");
-  http_stub.queue_get(200, cocos_health_response);
 
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
 
@@ -3179,6 +3169,19 @@ private:
   iqm::LOG_LEVEL previous_level_;
 };
 
+TEST_F(DeviceJobMockTest, MissingCocosHealthEndpointDisablesCalibrationJobs) {
+  const ScopedLogCapture logs;
+  http_stub.queue_get(404);
+
+  EXPECT_EQ(IQM_QDMI_device_job_submit_calibration(job),
+            QDMI_ERROR_NOTSUPPORTED);
+  EXPECT_EQ(IQM_QDMI_device_job_submit_calibration(job),
+            QDMI_ERROR_NOTSUPPORTED);
+  ASSERT_EQ(http_stub.get_urls().size(), 5U);
+  EXPECT_TRUE(http_stub.get_urls().back().ends_with("/cocos/health"));
+  EXPECT_TRUE(http_stub.post_urls().empty());
+  EXPECT_TRUE(logs.str().empty());
+}
 TEST_F(DeviceIntegrationMockTest,
        BackendFailureMessagesAreLoggedWhenRetrievingOrPolling) {
   constexpr auto token = std::to_array("mock-credential");
@@ -3321,7 +3324,6 @@ TEST_F(DeviceIntegrationMockTest, DelayWithoutCalibrationUsesOnlyQubitSites) {
   http_stub.queue_get(200, static_arch.dump());
   http_stub.queue_get(200, dynamic_arch.dump());
   http_stub.queue_get(200, R"({"observations":[]})");
-  http_stub.queue_get(200, cocos_health_response);
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
 
   // Timing still needs channel properties. No probe lines are needed.
@@ -3365,7 +3367,6 @@ TEST_F(DeviceIntegrationMockTest, ExplicitDelayPlacementsArePreserved) {
   http_stub.queue_get(200, get_static_quantum_architectures_response);
   http_stub.queue_get(200, dynamic_arch.dump());
   http_stub.queue_get(200, get_calibration_set_quality_metrics_response);
-  http_stub.queue_get(200, cocos_health_response);
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
 
   const QDMIClient client{session};
@@ -3441,7 +3442,6 @@ TEST_F(DeviceIntegrationMockTest, RelaxationAloneDoesNotProvideReset) {
   http_stub.queue_get(200, get_static_quantum_architectures_response);
   http_stub.queue_get(200, arch.dump());
   http_stub.queue_get(200, get_calibration_set_quality_metrics_response);
-  http_stub.queue_get(200, cocos_health_response);
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
   EXPECT_EQ(Query_operation(session, "reset"), nullptr);
   http_stub.queue_get(200, R"({
@@ -3469,7 +3469,6 @@ TEST_F(DeviceIntegrationMockTest, ExplicitResetPlacementsTakePrecedence) {
   http_stub.queue_get(200, get_static_quantum_architectures_response);
   http_stub.queue_get(200, arch.dump());
   http_stub.queue_get(200, get_calibration_set_quality_metrics_response);
-  http_stub.queue_get(200, cocos_health_response);
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
   const QDMIClient client{session};
   auto *const reset = client.get_operation_map().at("reset");
@@ -3595,7 +3594,6 @@ TEST_F(DeviceIntegrationMockTest, TwoQubitGateLocusWithOneSiteIsSkipped) {
       }
     })");
   http_stub.queue_get(200, SINGLE_QUBIT_QUALITY_METRICS);
-  http_stub.queue_get(200, cocos_health_response);
 
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
   EXPECT_NE(log_capture.str().find("Gate 'cz' reports loci of 1 site(s)"),
@@ -3634,7 +3632,6 @@ TEST_F(DeviceIntegrationMockTest, SingleQubitGateLocusWithTwoSitesIsSkipped) {
       }
     })");
   http_stub.queue_get(200, SINGLE_QUBIT_QUALITY_METRICS);
-  http_stub.queue_get(200, cocos_health_response);
 
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
   EXPECT_NE(log_capture.str().find("Gate 'measure' reports loci of 2 site(s)"),
@@ -3670,7 +3667,6 @@ TEST_F(DeviceIntegrationMockTest, GateWithASiteLessLocusIsNotRegistered) {
       }
     })");
   http_stub.queue_get(200, SINGLE_QUBIT_QUALITY_METRICS);
-  http_stub.queue_get(200, cocos_health_response);
 
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
   EXPECT_NE(log_capture.str().find("Gate 'prx' reports a locus without sites"),
@@ -3764,7 +3760,6 @@ TEST_F(DeviceIntegrationMockTest, GateWithLociOfDifferingSizesIsNotRegistered) {
       }
     })");
   http_stub.queue_get(200, SINGLE_QUBIT_QUALITY_METRICS);
-  http_stub.queue_get(200, cocos_health_response);
 
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
   EXPECT_NE(log_capture.str().find("Gate 'cz' reports loci of differing sizes"),
@@ -3803,7 +3798,6 @@ TEST_F(DeviceIntegrationMockTest, GateWithoutAnyLocusIsNotRegistered) {
       }
     })");
   http_stub.queue_get(200, SINGLE_QUBIT_QUALITY_METRICS);
-  http_stub.queue_get(200, cocos_health_response);
 
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
   EXPECT_NE(log_capture.str().find("Gate 'prx' reports no loci"),
@@ -3844,7 +3838,6 @@ TEST_F(DeviceIntegrationMockTest, CoherenceTimesOutsideUint64RangeAreIgnored) {
         }
       ]
     })");
-  http_stub.queue_get(200, cocos_health_response);
 
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
   EXPECT_NE(log_capture.str().find("characterization.model.QB1.t1_time"),
@@ -4063,6 +4056,7 @@ TEST_F(DeviceJobMockTest, JobEntryPointsContainCxxExceptions) {
       },
   };
 
+  http_stub.queue_get(200); // Calibration support
   ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
   for (const auto &[exception, expected_status] : mappings) {
     throw_from_transport(exception);
@@ -4074,6 +4068,7 @@ TEST_F(DeviceJobMockTest, JobEntryPointsContainCxxExceptions) {
     ASSERT_EQ(IQM_QDMI_device_session_create_device_job(session, &job),
               QDMI_SUCCESS);
     ASSERT_EQ(Set_program(job, PRX_CZ_MEASURE_QB1), QDMI_SUCCESS);
+    hooks.get = stub_get; // Only the submission POST should throw.
     EXPECT_EQ(IQM_QDMI_device_job_submit_calibration(job), expected_status);
     EXPECT_EQ(IQM_QDMI_device_job_submit_calibration(job), QDMI_ERROR_BADSTATE);
 
@@ -4111,6 +4106,7 @@ TEST_F(DeviceJobMockTest, JobEntryPointsContainCxxExceptions) {
 }
 
 TEST_F(DeviceJobMockTest, CalibrationResultsRejectMalformedStatusResponses) {
+  http_stub.queue_get(200);
   ASSERT_EQ(Set_program(job, strlen(TEST_CALIBRATION_CONFIG) + 1,
                         TEST_CALIBRATION_CONFIG),
             QDMI_SUCCESS);
@@ -4249,7 +4245,6 @@ TEST_F(DeviceIntegrationMockTest,
   http_stub.queue_get(200, get_static_quantum_architectures_response);
   http_stub.queue_get(200, architecture.dump());
   http_stub.queue_get(200, get_calibration_set_quality_metrics_response);
-  http_stub.queue_get(200, cocos_health_response);
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
   EXPECT_NE(http_stub.get_urls().at(2).find(selected), std::string::npos);
   EXPECT_NE(http_stub.get_urls().at(3).find(selected), std::string::npos);

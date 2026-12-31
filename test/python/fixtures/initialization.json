@@ -249,18 +249,5 @@
         "value": 0.97
       }
     ]
-  },
-  {
-    "services": [
-      {
-        "name": "CoCoS",
-        "status": "alive"
-      },
-      {
-        "name": "Station Control",
-        "status": "alive"
-      }
-    ],
-    "warnings": []
   }
 ]
