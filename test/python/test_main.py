@@ -15,58 +15,64 @@
 #
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-"""Tests for the Python distribution of the IQM QDMI device library."""
+"""Tests for the QDMI device command line interface."""
 
 from __future__ import annotations
 
-import importlib.metadata
+from importlib.metadata import version
 from typing import TYPE_CHECKING
 
-from iqm.qdmi import IQM_QDMI_CATALOG_PATH, IQM_QDMI_CMAKE_DIR, IQM_QDMI_INCLUDE_DIR, IQM_QDMI_LIBRARY_PATH
+import pytest
+
+from iqm.qdmi import (
+    IQM_QDMI_CATALOG_PATH,
+    IQM_QDMI_CMAKE_DIR,
+    IQM_QDMI_INCLUDE_DIR,
+    IQM_QDMI_LIBRARY_PATH,
+)
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from pytest_console_scripts import ScriptRunner
 
 
 def test_cli_help(script_runner: ScriptRunner) -> None:
-    """Test CLI with --help."""
+    """Show the same help with no arguments and with --help."""
     result = script_runner.run(["iqm-qdmi", "--help"])
     assert result.success
     assert "Command line interface" in result.stdout
     assert "--include_dir" in result.stdout
     assert "--catalog_path" in result.stdout
+    default = script_runner.run(["iqm-qdmi"])
+    assert default.success
+    assert default.stdout == result.stdout
+
+
+def test_cli_exclusive_paths(script_runner: ScriptRunner) -> None:
+    """Reject requests for more than one path."""
+    result = script_runner.run(["iqm-qdmi", "--include_dir", "--lib_path"])
+    assert result.returncode == 2
 
 
 def test_cli_version(script_runner: ScriptRunner) -> None:
     """Test CLI with --version."""
     result = script_runner.run(["iqm-qdmi", "--version"])
     assert result.success
-    assert result.stdout.strip() == importlib.metadata.version("iqm-qdmi")
+    assert result.stdout.strip() == version("iqm-qdmi")
 
 
-def test_cli_include_dir(script_runner: ScriptRunner) -> None:
-    """Test CLI with --include_dir."""
-    result = script_runner.run(["iqm-qdmi", "--include_dir"])
+@pytest.mark.parametrize(
+    ("option", "expected"),
+    [
+        ("--include_dir", IQM_QDMI_INCLUDE_DIR),
+        ("--cmake_dir", IQM_QDMI_CMAKE_DIR),
+        ("--lib_path", IQM_QDMI_LIBRARY_PATH),
+        ("--catalog_path", IQM_QDMI_CATALOG_PATH),
+    ],
+)
+def test_cli_path(script_runner: ScriptRunner, option: str, expected: Path) -> None:
+    """Print only the requested path."""
+    result = script_runner.run(["iqm-qdmi", option])
     assert result.success
-    assert str(IQM_QDMI_INCLUDE_DIR) in result.stdout
-
-
-def test_cli_cmake_dir(script_runner: ScriptRunner) -> None:
-    """Test CLI with --cmake_dir."""
-    result = script_runner.run(["iqm-qdmi", "--cmake_dir"])
-    assert result.success
-    assert str(IQM_QDMI_CMAKE_DIR) in result.stdout
-
-
-def test_cli_lib_path(script_runner: ScriptRunner) -> None:
-    """Test CLI with --lib_path."""
-    result = script_runner.run(["iqm-qdmi", "--lib_path"])
-    assert result.success
-    assert str(IQM_QDMI_LIBRARY_PATH) in result.stdout
-
-
-def test_cli_catalog_path(script_runner: ScriptRunner) -> None:
-    """Print the installed manifest path."""
-    result = script_runner.run(["iqm-qdmi", "--catalog_path"])
-    assert result.success
-    assert result.stdout.strip() == str(IQM_QDMI_CATALOG_PATH)
+    assert result.stdout.strip() == str(expected)
