@@ -184,18 +184,23 @@ Messages containing the request's bearer token are redacted.
 
 ### Queue Length and Queue Position
 
-The device reports how busy the quantum computer is, so a client can decide
-whether to submit now or wait:
+With
+[MQT Core's status snapshot API](https://github.com/munich-quantum-toolkit/core/pull/4226),
+the device can request health and queue availability in parallel. It uses the
+same queue reading to determine the status and the number of waiting jobs. Jobs
+already executing do not count towards the queue length.
 
 ```{code-cell} ipython3
 :tags: [skip-execution]
 
-waiting = device.queue_length()  # jobs waiting, excluding those executing
+snapshot = device.status_snapshot()
+print(snapshot.status, snapshot.queue_length)
 ```
 
-`queue_length()` returns `None` when the IQM API does not supply a trustworthy
-value. A queued job reports how many jobs are ahead of it; querying it refreshes
-the job's status first:
+The queue length is `None` when IQM supplies no reliable count. Use
+`device.queue_length()` or `device.status()` if you need just one value.
+Querying a job's queue position refreshes its status and returns the number of
+jobs ahead of it.
 
 ```{code-cell} ipython3
 :tags: [skip-execution]

@@ -766,6 +766,52 @@ TEST_F(DeviceIntegrationMockTest, DeviceConformance) {
                                   PRX_CZ_MEASURE_QB1, MEASURE_QB2);
 }
 
+TEST_F(DeviceIntegrationMockTest, StatusSnapshotReadsEachEndpointOnce) {
+  queue_successful_initialization();
+  ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
+  size_t health_calls = 0;
+  size_t queue_calls = 0;
+  int queue_response = 200;
+  iqm::http::internal::Get_hooks().get = [&](const cpr::Url &url,
+                                             const auto &...) {
+    cpr::Response response;
+    response.status_code = 200;
+    if (url.str().ends_with("/health")) {
+      ++health_calls;
+      response.text = R"({"healthy":true})";
+    } else if (url.str().ends_with("/queue-availability")) {
+      ++queue_calls;
+      response.status_code = queue_response;
+      response.text = R"({"queue_length":7})";
+    }
+    return response;
+  };
+
+  QDMI_Device_Status_Snapshot snapshot{};
+  const auto query = [&](size_t size, void *value, size_t *size_ret) {
+    return IQM_QDMI_device_session_query_device_property(
+        session, QDMI_DEVICE_PROPERTY_STATUSSNAPSHOT, size, value, size_ret);
+  };
+  size_t bytes = 0;
+  ASSERT_EQ(query(0, nullptr, &bytes), QDMI_SUCCESS);
+  ASSERT_EQ(bytes, sizeof(snapshot));
+  EXPECT_EQ(query(bytes - 1, &snapshot, nullptr), QDMI_ERROR_INVALIDARGUMENT);
+  ASSERT_EQ(query(bytes, &snapshot, nullptr), QDMI_SUCCESS);
+  EXPECT_EQ(health_calls, 1U);
+  EXPECT_EQ(queue_calls, 1U);
+  EXPECT_EQ(snapshot.has_status, 1);
+  EXPECT_EQ(snapshot.status, QDMI_DEVICE_STATUS_BUSY);
+  EXPECT_EQ(snapshot.has_queue_length, 1);
+  EXPECT_EQ(snapshot.queue_length, 7U);
+
+  queue_response = 404;
+  ASSERT_EQ(query(bytes, &snapshot, nullptr), QDMI_SUCCESS);
+  EXPECT_EQ(snapshot.status, QDMI_DEVICE_STATUS_IDLE);
+  EXPECT_EQ(snapshot.has_queue_length, 0);
+  queue_response = 403;
+  EXPECT_EQ(query(bytes, &snapshot, nullptr), QDMI_ERROR_PERMISSIONDENIED);
+}
+
 TEST_F(DeviceIntegrationMockTest, QueryQueueLength) {
   queue_successful_initialization();
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);

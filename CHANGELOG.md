@@ -12,6 +12,9 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Read device status and queue length together with one health and one queue
+  availability request
+
 - ⚡ Wait for distinct IQM jobs and collect their results concurrently in one
   QDMI session ([#434]) ([**@burgholzer**])
 

@@ -107,6 +107,9 @@ The following properties about the device can be queried via the
   servers without an explicit operational status, an empty list of queue windows
   indicates maintenance. An online mock can accept jobs without any
   pay-as-you-go windows.
+- `QDMI_DEVICE_PROPERTY_STATUSSNAPSHOT`: Request health and queue availability
+  together. The same queue reading informs both the device status and the number
+  of waiting jobs.
 - `QDMI_DEVICE_PROPERTY_QUEUELENGTH`: The current number of jobs waiting in the
   selected quantum computer's queue, if the IQM backend exposes queue
   availability.
