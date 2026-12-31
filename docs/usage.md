@@ -106,7 +106,13 @@ The following properties about the device can be queried via the
   reading under `health`. An unhealthy device also reports maintenance. On older
   servers without an explicit operational status, an empty list of queue windows
   indicates maintenance. An online mock can accept jobs without any
-  pay-as-you-go windows.
+  pay-as-you-go windows. A missing health endpoint leaves the status
+  unsupported. Failed requests and malformed health readings return errors, so
+  an admission check can distinguish them from a busy device.
+- `QDMI_DEVICE_PROPERTY_STATUSSNAPSHOT`: Request health and queue availability
+  together. The same queue reading informs both the device status and the number
+  of waiting jobs. A missing endpoint leaves its field unset. A failed request
+  fails the entire query.
 - `QDMI_DEVICE_PROPERTY_QUEUELENGTH`: The current number of jobs waiting in the
   selected quantum computer's queue, if the IQM backend exposes queue
   availability.

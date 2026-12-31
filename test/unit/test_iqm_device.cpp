@@ -838,6 +838,69 @@ TEST_F(DeviceIntegrationMockTest, DeviceConformance) {
                                   PRX_CZ_MEASURE_QB1, MEASURE_QB2);
 }
 
+TEST_F(DeviceIntegrationMockTest, StatusSnapshotReadsEachEndpointOnce) {
+  queue_successful_initialization();
+  ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
+  size_t health_calls = 0;
+  size_t queue_calls = 0;
+  int queue_response = 200;
+  int health_response = 200;
+  std::string health = R"({"healthy":true})";
+  iqm::http::internal::Get_hooks().get = [&](const cpr::Url &url,
+                                             const auto &...) {
+    cpr::Response response;
+    response.status_code = 200;
+    if (url.str().ends_with("/health")) {
+      ++health_calls;
+      response.status_code = health_response;
+      response.text = health;
+    } else if (url.str().ends_with("/queue-availability")) {
+      ++queue_calls;
+      response.status_code = queue_response;
+      response.text = R"({"queue_length":7})";
+    }
+    return response;
+  };
+
+  QDMI_Device_Status_Snapshot snapshot{};
+  const auto query = [&](size_t size, void *value, size_t *size_ret) {
+    return IQM_QDMI_device_session_query_device_property(
+        session, QDMI_DEVICE_PROPERTY_STATUSSNAPSHOT, size, value, size_ret);
+  };
+  size_t bytes = 0;
+  ASSERT_EQ(query(0, nullptr, &bytes), QDMI_SUCCESS);
+  ASSERT_EQ(bytes, sizeof(snapshot));
+  EXPECT_EQ(query(bytes - 1, &snapshot, nullptr), QDMI_ERROR_INVALIDARGUMENT);
+  ASSERT_EQ(query(bytes, &snapshot, nullptr), QDMI_SUCCESS);
+  EXPECT_EQ(health_calls, 1U);
+  EXPECT_EQ(queue_calls, 1U);
+  EXPECT_EQ(snapshot.has_status, 1);
+  EXPECT_EQ(snapshot.status, QDMI_DEVICE_STATUS_BUSY);
+  EXPECT_EQ(snapshot.has_queue_length, 1);
+  EXPECT_EQ(snapshot.queue_length, 7U);
+
+  queue_response = 404;
+  ASSERT_EQ(query(bytes, &snapshot, nullptr), QDMI_SUCCESS);
+  EXPECT_EQ(snapshot.status, QDMI_DEVICE_STATUS_IDLE);
+  EXPECT_EQ(snapshot.has_queue_length, 0);
+  health_response = 404;
+  ASSERT_EQ(query(bytes, &snapshot, nullptr), QDMI_SUCCESS);
+  EXPECT_EQ(snapshot.has_status, 0);
+  EXPECT_EQ(snapshot.has_queue_length, 0);
+  queue_response = 200;
+  ASSERT_EQ(query(bytes, &snapshot, nullptr), QDMI_SUCCESS);
+  EXPECT_EQ(snapshot.has_status, 0);
+  EXPECT_EQ(snapshot.has_queue_length, 1);
+  EXPECT_EQ(snapshot.queue_length, 7U);
+
+  health_response = 200;
+  health = R"({"operational_status":"online"})";
+  EXPECT_EQ(query(bytes, &snapshot, nullptr), QDMI_ERROR_FATAL);
+  health = R"({"operational_status":"maintenance"})";
+  queue_response = 403;
+  EXPECT_EQ(query(bytes, &snapshot, nullptr), QDMI_ERROR_PERMISSIONDENIED);
+}
+
 TEST_F(DeviceIntegrationMockTest, QueryQueueLength) {
   queue_successful_initialization();
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
@@ -937,7 +1000,7 @@ TEST_F(DeviceIntegrationMockTest, ResonanceHealthAndOperationalStatus) {
   };
   check(R"({"operational_status":"maintenance"})",
         QDMI_DEVICE_STATUS_MAINTENANCE);
-  check(R"({"operational_status":"online"})", QDMI_DEVICE_STATUS_BUSY);
+  check(R"({"operational_status":"offline"})", QDMI_DEVICE_STATUS_OFFLINE);
   check(R"({"operational_status":"online","health":{"healthy":false}})",
         QDMI_DEVICE_STATUS_MAINTENANCE);
   check(R"({"operational_status":"online","health":{"healthy":true}})",
@@ -1002,41 +1065,37 @@ TEST_F(DeviceIntegrationMockTest, DeviceWithoutAvailabilityIsUnderMaintenance) {
   EXPECT_EQ(status, QDMI_DEVICE_STATUS_MAINTENANCE);
 }
 
-TEST_F(DeviceIntegrationMockTest, StatusSurvivesABackendWithoutThoseEndpoints) {
+TEST_F(DeviceIntegrationMockTest, FailedProbesDoNotAdmitWork) {
   queue_successful_initialization();
   ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
-
-  http_stub.queue_get(404);
-  http_stub.queue_get(404);
 
   QDMI_Device_Status status = QDMI_DEVICE_STATUS_OFFLINE;
-  EXPECT_EQ(IQM_QDMI_device_session_query_device_property(
-                session, QDMI_DEVICE_PROPERTY_STATUS, sizeof(status), &status,
-                nullptr),
-            QDMI_SUCCESS);
-  EXPECT_EQ(status, QDMI_DEVICE_STATUS_IDLE);
-}
-
-TEST_F(DeviceIntegrationMockTest, UnreachableBackendIsNotReportedAsIdle) {
-  queue_successful_initialization();
-  ASSERT_EQ(IQM_QDMI_device_session_init(session), QDMI_SUCCESS);
-
+  const auto query = [&] {
+    return IQM_QDMI_device_session_query_device_property(
+        session, QDMI_DEVICE_PROPERTY_STATUS, sizeof(status), &status, nullptr);
+  };
+  http_stub.queue_get(404);
+  EXPECT_EQ(query(), QDMI_ERROR_NOTSUPPORTED);
   http_stub.queue_get_connection_error();
+  EXPECT_EQ(query(), QDMI_ERROR_FATAL);
+  http_stub.queue_get(403);
+  EXPECT_EQ(query(), QDMI_ERROR_PERMISSIONDENIED);
+  http_stub.queue_get(200, R"({"healthy":"yes"})");
+  EXPECT_EQ(query(), QDMI_ERROR_FATAL);
+  http_stub.queue_get(200, R"({"operational_status":"online"})");
+  EXPECT_EQ(query(), QDMI_ERROR_FATAL);
+  http_stub.queue_get(200, R"({"healthy":true})");
+  http_stub.queue_get(500);
+  EXPECT_EQ(query(), QDMI_ERROR_FATAL);
+  EXPECT_EQ(status, QDMI_DEVICE_STATUS_OFFLINE);
 
-  QDMI_Device_Status status = QDMI_DEVICE_STATUS_OFFLINE;
+  size_t count = 42;
+  http_stub.queue_get(403);
   EXPECT_EQ(IQM_QDMI_device_session_query_device_property(
-                session, QDMI_DEVICE_PROPERTY_STATUS, sizeof(status), &status,
-                nullptr),
-            QDMI_SUCCESS);
-  EXPECT_EQ(status, QDMI_DEVICE_STATUS_BUSY);
-
-  // A malformed health payload is just as unusable as no response at all.
-  http_stub.queue_get(200, R"({"healthy": "yes"})");
-  EXPECT_EQ(IQM_QDMI_device_session_query_device_property(
-                session, QDMI_DEVICE_PROPERTY_STATUS, sizeof(status), &status,
-                nullptr),
-            QDMI_SUCCESS);
-  EXPECT_EQ(status, QDMI_DEVICE_STATUS_BUSY);
+                session, QDMI_DEVICE_PROPERTY_QUEUELENGTH, sizeof(count),
+                &count, nullptr),
+            QDMI_ERROR_PERMISSIONDENIED);
+  EXPECT_EQ(count, 42U);
 }
 
 TEST_F(DeviceIntegrationMockTest, QueueWithoutALengthIsNotReportedAsIdle) {
