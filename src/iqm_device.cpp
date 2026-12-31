@@ -407,6 +407,17 @@ bool Has_fewer_than_all_pairs(size_t num_sites, size_t num_entries) {
   return num_sites > 1 && num_entries / num_sites < num_sites - 1;
 }
 
+bool Canonical_uuid(std::string_view id);
+
+bool Has_direct_alias(IQM_QDMI_Device_Session session) {
+  const auto &backend = session->requested_backend_;
+  return backend && !Canonical_uuid(*backend) && *backend != "." &&
+         *backend != ".." &&
+         backend->find_first_not_of(
+             "abcdefghijklmnopqrstuvwxyz"
+             "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:-") == std::string::npos;
+}
+
 int Resolve_quantum_computer(IQM_QDMI_Device_Session session) try {
   const auto qc_list_url =
       session->api_config_->url(iqm::API_ENDPOINT::GET_QUANTUM_COMPUTERS);
@@ -448,18 +459,14 @@ int Resolve_quantum_computer(IQM_QDMI_Device_Session session) try {
       return QDMI_ERROR_FATAL;
     }
   }
-  const auto &alias = selected->at("alias").get_ref<const std::string &>();
+  if (session->quantum_computer_alias_.empty()) {
+    session->quantum_computer_alias_ = selected->at("alias").get<std::string>();
+  }
   const auto &id = selected->at("id").get_ref<const std::string &>();
-  if (alias.empty() || id.empty()) {
+  if (session->quantum_computer_alias_.empty() || id.empty()) {
     return QDMI_ERROR_FATAL;
   }
-  if (session->quantum_computer_alias_.empty()) {
-    session->quantum_computer_alias_ = alias;
-  }
   session->quantum_computer_id_ = id;
-  LOG_INFO("Using quantum computer ID: " + session->quantum_computer_id_);
-  LOG_INFO("Using quantum computer alias: " + session->quantum_computer_alias_);
-
   return QDMI_SUCCESS;
 } catch (const nlohmann::json::exception &) {
   LOG_ERROR("Invalid quantum computer identifiers");
@@ -669,8 +676,6 @@ void Register_feedback(
 }
 
 int Process_architectures(IQM_QDMI_Device_Session session) {
-  // Fetch independent architectures together on a cold session. After a
-  // catalogue lookup, reuse its open connection for both short requests.
   std::future<int> sites;
   if (session->quantum_computer_id_.empty()) {
     sites = std::async(Process_static_quantum_architecture, session);
@@ -1010,17 +1015,6 @@ Feedback_routes(IQM_QDMI_Device_Session session, const nlohmann::json &channels,
   return std::nullopt;
 }
 
-bool Canonical_uuid(std::string_view id);
-
-bool Has_direct_alias(IQM_QDMI_Device_Session session) {
-  const auto &backend = session->requested_backend_;
-  return backend && !Canonical_uuid(*backend) && *backend != "." &&
-         *backend != ".." &&
-         backend->find_first_not_of(
-             "abcdefghijklmnopqrstuvwxyz"
-             "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:-") == std::string::npos;
-}
-
 std::string Payload_capabilities(IQM_QDMI_Device_Session session) {
   const auto artifact = [session](iqm::API_ENDPOINT endpoint) {
     const auto url =
@@ -1036,8 +1030,6 @@ std::string Payload_capabilities(IQM_QDMI_Device_Session session) {
   std::future<nlohmann::json> design;
   if (!session->feedback_->drives.empty() &&
       !session->feedback_->measured.empty()) {
-    // Direct discovery warmed two connections. Otherwise defer the second
-    // request until the first has returned its connection to the pool.
     const auto policy = Has_direct_alias(session)
                             ? std::launch::async | std::launch::deferred
                             : std::launch::deferred;
@@ -2537,8 +2529,7 @@ Probe_quantum_computer(IQM_QDMI_Device_Session session,
     return request.get(session->api_config_->url(endpoint, selector),
                        iqm::http::ERROR_LOG_POLICY::LOG_AS_DEBUG);
   };
-  // Only the first successful UUID lookup can change the selector. Independent
-  // availability requests can use the resolved ID or the immutable alias.
+  // A resolved UUID never changes. Keep both probes outside the lock.
   std::unique_lock lock(session->http_->availability);
   const auto &id = session->quantum_computer_id_;
   const bool use_alias = id.empty();
