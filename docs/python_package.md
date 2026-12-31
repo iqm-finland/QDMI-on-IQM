@@ -197,10 +197,11 @@ snapshot = device.status_snapshot()
 print(snapshot.status, snapshot.queue_length)
 ```
 
-The queue length is `None` when IQM supplies no reliable count. Use
-`device.queue_length()` or `device.status()` if you need just one value.
-Querying a job's queue position refreshes its status and returns the number of
-jobs ahead of it.
+The status is `None` if the server has no health endpoint. The queue length is
+`None` when IQM supplies no reliable count. Failed requests and malformed health
+readings raise an exception. Use `device.queue_length()` or `device.status()` if
+you need just one value. Querying a job's queue position refreshes its status
+and returns the number of jobs ahead of it.
 
 ```{code-cell} ipython3
 :tags: [skip-execution]

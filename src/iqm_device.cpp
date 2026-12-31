@@ -2489,28 +2489,8 @@ constexpr std::array SUPPORTED_PROGRAM_FORMATS = {
     QDMI_PROGRAM_FORMAT_IQMJSON,
 };
 
-/// A device with at least this many queued jobs is reported as busy. The IQM
-/// on-demand queue is FIFO and executes one job at a time, so a single queued
-/// job already occupies the device.
-constexpr size_t QUEUE_BUSY_THRESHOLD = 1;
-
-/**
- * @brief Payload of the queue availability endpoint.
- */
-struct Queue_availability {
-  /// Number of queued jobs, if the payload reported one.
-  std::optional<size_t> queue_length = std::nullopt;
-  /// Whether an availability window covers the queue, if the payload listed
-  /// windows at all.
-  std::optional<bool> is_available = std::nullopt;
-};
-
-/**
- * @brief Probe an optional per-quantum-computer endpoint.
- * @param session Initialized device session
- * @param endpoint Endpoint to request for this session's quantum computer
- * @return The request status and JSON payload. A missing endpoint is optional.
- */
+// A missing optional endpoint yields a null payload. Failed requests retain
+// their QDMI error so a caller cannot mistake a failed probe for a busy QPU.
 std::pair<int, nlohmann::json>
 Probe_quantum_computer(IQM_QDMI_Device_Session session,
                        const iqm::API_ENDPOINT endpoint) {
@@ -2541,8 +2521,7 @@ Probe_quantum_computer(IQM_QDMI_Device_Session session,
   }
   if (const auto status = iqm::http::Handle_response(http_response);
       status != QDMI_SUCCESS) {
-    return {status == QDMI_ERROR_NOTFOUND ? QDMI_ERROR_NOTSUPPORTED : status,
-            {}};
+    return {status == QDMI_ERROR_NOTFOUND ? QDMI_SUCCESS : status, {}};
   }
 
   auto response = nlohmann::json::parse(http_response.text, nullptr, false);
@@ -2553,104 +2532,68 @@ Probe_quantum_computer(IQM_QDMI_Device_Session session,
   return {QDMI_SUCCESS, std::move(response)};
 }
 
-/**
- * @brief Ask the IQM Server about the queue of the quantum computer.
- * @param session Initialized device session
- * @return The queue availability, paired with the outcome of the probe.
- */
-std::pair<int, Queue_availability>
-Get_queue_availability(IQM_QDMI_Device_Session session) {
-  const auto [outcome, response] = Probe_quantum_computer(
-      session, iqm::API_ENDPOINT::GET_QUEUE_AVAILABILITY);
-  if (outcome != QDMI_SUCCESS) {
-    return {outcome, {}};
+// A healthy device may still be busy. Consult the queue only in that case
+// unless the caller explicitly requested both readings.
+int Read_availability(IQM_QDMI_Device_Session session,
+                      QDMI_Device_Property prop,
+                      QDMI_Device_Status_Snapshot &snapshot) {
+  constexpr auto queue_endpoint = iqm::API_ENDPOINT::GET_QUEUE_AVAILABILITY;
+  std::future<std::pair<int, nlohmann::json>> pending;
+  if (prop == QDMI_DEVICE_PROPERTY_STATUSSNAPSHOT) {
+    pending = std::async(std::launch::async, Probe_quantum_computer, session,
+                         queue_endpoint);
   }
 
-  Queue_availability availability{};
-  const auto queue_length = response.find("queue_length");
-  if (queue_length != response.end() && queue_length->is_number_unsigned()) {
-    availability.queue_length = queue_length->get<size_t>();
-  } else {
-    LOG_DEBUG("Queue availability response does not contain a non-negative "
-              "integer queue_length");
-  }
-  if (const auto available = response.find("available");
-      available != response.end() && available->is_array()) {
-    availability.is_available = !available->empty();
-  }
-  return {QDMI_SUCCESS, availability};
-}
-
-// A decisive health reading lets a status-only query skip the queue.
-std::optional<QDMI_Device_Status>
-Health_status(const nlohmann::json &response) {
-  if (response.is_null()) {
-    return std::nullopt;
-  }
-  const auto status = response.find("operational_status");
-  // Older servers return the health reading directly.
-  const auto *reading = &response;
-  if (status != response.end()) {
-    if (*status == "maintenance") {
-      return QDMI_DEVICE_STATUS_MAINTENANCE;
+  bool legacy = false;
+  if (prop != QDMI_DEVICE_PROPERTY_QUEUELENGTH) {
+    const auto [result, health] = Probe_quantum_computer(
+        session, iqm::API_ENDPOINT::GET_QUANTUM_COMPUTER_HEALTH);
+    if (result != QDMI_SUCCESS) {
+      return result;
     }
-    const auto health = response.find("health");
-    if (*status != "online" || health == response.end()) {
-      return QDMI_DEVICE_STATUS_BUSY;
+    if (!health.is_null()) {
+      // Older servers return the health reading directly.
+      const auto state = health.find("operational_status");
+      legacy = state == health.end();
+      snapshot.has_status = 1;
+      if (legacy || *state == "online") {
+        const auto &reading = legacy ? health : health.at("health");
+        snapshot.status = reading.at("healthy").get<bool>()
+                              ? QDMI_DEVICE_STATUS_IDLE
+                              : QDMI_DEVICE_STATUS_MAINTENANCE;
+      } else if (*state == "maintenance") {
+        snapshot.status = QDMI_DEVICE_STATUS_MAINTENANCE;
+      } else if (*state == "offline") {
+        snapshot.status = QDMI_DEVICE_STATUS_OFFLINE;
+      } else {
+        return QDMI_ERROR_FATAL;
+      }
     }
-    reading = &*health;
-  }
-  const auto healthy = reading->find("healthy");
-  if (healthy == reading->end() || !healthy->is_boolean()) {
-    return QDMI_DEVICE_STATUS_BUSY;
-  }
-  if (!healthy->get<bool>()) {
-    return QDMI_DEVICE_STATUS_MAINTENANCE;
-  }
-  return std::nullopt;
-}
-
-int Read_status(IQM_QDMI_Device_Session session, bool include_queue,
-                QDMI_Device_Status_Snapshot &snapshot) {
-  std::future<std::pair<int, Queue_availability>> queue;
-  if (include_queue) {
-    queue = std::async(Get_queue_availability, session);
-  }
-  const auto [health_result, response] = Probe_quantum_computer(
-      session, iqm::API_ENDPOINT::GET_QUANTUM_COMPUTER_HEALTH);
-  if (health_result != QDMI_SUCCESS &&
-      health_result != QDMI_ERROR_NOTSUPPORTED) {
-    return health_result;
+    if (!pending.valid() && snapshot.status != QDMI_DEVICE_STATUS_IDLE) {
+      return QDMI_SUCCESS;
+    }
   }
 
-  const auto status = Health_status(response);
-  snapshot.has_status = 1;
-  if (status && !include_queue) {
-    snapshot.status = *status;
-    return QDMI_SUCCESS;
-  }
-
-  const auto [result, availability] =
-      include_queue ? queue.get() : Get_queue_availability(session);
-  if (result != QDMI_SUCCESS && result != QDMI_ERROR_NOTSUPPORTED) {
+  const auto [result, queue] =
+      pending.valid() ? pending.get()
+                      : Probe_quantum_computer(session, queue_endpoint);
+  if (result != QDMI_SUCCESS || queue.is_null()) {
     return result;
   }
-  snapshot.has_queue_length =
-      static_cast<uint8_t>(availability.queue_length.has_value());
-  snapshot.queue_length = availability.queue_length.value_or(0);
-  if (status) {
-    snapshot.status = *status;
-  } else if (result == QDMI_ERROR_NOTSUPPORTED) {
-    snapshot.status = QDMI_DEVICE_STATUS_IDLE;
-  } else if (!response.contains("operational_status") &&
-             availability.is_available == false) {
-    // Older servers list pay-as-you-go windows. Online mocks can have none.
-    snapshot.status = QDMI_DEVICE_STATUS_MAINTENANCE;
-  } else {
-    snapshot.status = availability.queue_length.value_or(
-                          QUEUE_BUSY_THRESHOLD) >= QUEUE_BUSY_THRESHOLD
-                          ? QDMI_DEVICE_STATUS_BUSY
-                          : QDMI_DEVICE_STATUS_IDLE;
+  if (const auto count = queue.find("queue_length");
+      count != queue.end() && count->is_number_unsigned()) {
+    snapshot.has_queue_length = 1;
+    snapshot.queue_length = count->get<size_t>();
+  }
+  if (snapshot.status == QDMI_DEVICE_STATUS_IDLE) {
+    // Online mocks can have no pay-as-you-go windows.
+    const auto windows = queue.find("available");
+    if (legacy && windows != queue.end() && windows->is_array() &&
+        windows->empty()) {
+      snapshot.status = QDMI_DEVICE_STATUS_MAINTENANCE;
+    } else if (snapshot.has_queue_length == 0 || snapshot.queue_length > 0) {
+      snapshot.status = QDMI_DEVICE_STATUS_BUSY;
+    }
   }
   return QDMI_SUCCESS;
 }
@@ -2688,36 +2631,36 @@ int IQM_QDMI_device_session_query_device_property(
   // NOLINTNEXTLINE(misc-include-cleaner)
   ADD_STRING_PROPERTY(QDMI_DEVICE_PROPERTY_LIBRARYVERSION, QDMI_VERSION, prop,
                       size, value, size_ret)
-  if (prop == QDMI_DEVICE_PROPERTY_STATUS) {
-    // A standalone status query conservatively reports BUSY on probe failure.
+  if (prop == QDMI_DEVICE_PROPERTY_STATUS ||
+      prop == QDMI_DEVICE_PROPERTY_QUEUELENGTH ||
+      prop == QDMI_DEVICE_PROPERTY_STATUSSNAPSHOT) {
     QDMI_Device_Status_Snapshot snapshot{};
-    const auto device_status =
-        Read_status(session, false, snapshot) == QDMI_SUCCESS
-            ? snapshot.status
-            : QDMI_DEVICE_STATUS_BUSY;
-    ADD_SINGLE_VALUE_PROPERTY(QDMI_DEVICE_PROPERTY_STATUS, QDMI_Device_Status,
-                              device_status, prop, size, value, size_ret)
-  }
-  if (prop == QDMI_DEVICE_PROPERTY_STATUSSNAPSHOT) {
-    QDMI_Device_Status_Snapshot snapshot{};
-    if (value != nullptr && size >= sizeof(snapshot)) {
-      if (const auto status = Read_status(session, true, snapshot);
-          status != QDMI_SUCCESS) {
-        return status;
+    const auto read = [&](const auto &field, const uint8_t &present) -> int {
+      if (value != nullptr) {
+        if (size < sizeof(field)) {
+          return QDMI_ERROR_INVALIDARGUMENT;
+        }
+        if (const auto result = Read_availability(session, prop, snapshot);
+            result != QDMI_SUCCESS) {
+          return result;
+        }
+        if (present == 0) {
+          return QDMI_ERROR_NOTSUPPORTED;
+        }
+        std::memcpy(value, &field, sizeof(field));
       }
+      if (size_ret != nullptr) {
+        *size_ret = sizeof(field);
+      }
+      return QDMI_SUCCESS;
+    };
+    if (prop == QDMI_DEVICE_PROPERTY_STATUS) {
+      return read(snapshot.status, snapshot.has_status);
     }
-    ADD_SINGLE_VALUE_PROPERTY(QDMI_DEVICE_PROPERTY_STATUSSNAPSHOT,
-                              QDMI_Device_Status_Snapshot, snapshot, prop, size,
-                              value, size_ret)
-  }
-  if (prop == QDMI_DEVICE_PROPERTY_QUEUELENGTH) {
-    const auto queue_length =
-        Get_queue_availability(session).second.queue_length;
-    if (!queue_length.has_value()) {
-      return QDMI_ERROR_NOTSUPPORTED;
+    if (prop == QDMI_DEVICE_PROPERTY_QUEUELENGTH) {
+      return read(snapshot.queue_length, snapshot.has_queue_length);
     }
-    ADD_SINGLE_VALUE_PROPERTY(QDMI_DEVICE_PROPERTY_QUEUELENGTH, size_t,
-                              *queue_length, prop, size, value, size_ret)
+    return read(snapshot, 1);
   }
   // The site list includes computational resonators, which are not qubits.
   ADD_SINGLE_VALUE_PROPERTY(QDMI_DEVICE_PROPERTY_QUBITSNUM, size_t,

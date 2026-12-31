@@ -28,6 +28,10 @@ releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Report failed availability queries and malformed health readings as errors
+  so schedulers can distinguish them from a busy device ([#437])
+  ([**@burgholzer**])
+
 - 🐛 Prevent a race when concurrent IQM requests initialize HTTP sessions
   ([#434]) ([**@burgholzer**])
 
