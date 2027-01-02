@@ -1,4 +1,4 @@
-# Copyright (c) 2025 - 2026 IQM Finland Oy
+# Copyright (c) 2025 - 2027 IQM Finland Oy
 # All rights reserved.
 #
 # Licensed under the Apache License v2.0 with LLVM Exceptions (the "License");
@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 
 project = "QDMI on IQM"
 author = "IQM Finland Oy"
-project_copyright = "2025 - 2026 IQM Finland Oy"
+project_copyright = "2025 - 2027 IQM Finland Oy"
 repository = "https://github.com/iqm-finland/QDMI-on-IQM/"
 version = importlib.metadata.version("iqm-qdmi")
 device_export = "IQM_QDMI_EXPORT"

@@ -1,4 +1,4 @@
-# Copyright (c) 2025 - 2026 IQM Finland Oy
+# Copyright (c) 2025 - 2027 IQM Finland Oy
 # All rights reserved.
 #
 # Licensed under the Apache License v2.0 with LLVM Exceptions (the "License");
